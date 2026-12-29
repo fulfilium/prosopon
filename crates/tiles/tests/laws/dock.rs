@@ -2,57 +2,64 @@
 //! changes no act of a person's, and an open from it is the open from the page before it.
 
 use proptest::prelude::*;
-use tiles::{Act, Id, Leaf, Node, Page, Part, Pin, Tiles, Tree, act, follow};
+use tiles::{Act, Id, Leaf, Page, Pane, Panes, Pin, Place, Tabs, Tiles, Tree, act, follow};
 
+use super::check::{Part, pages, shape, unlined};
 use super::page::{Kind, Pg, pg};
-use super::runs::{Made, apply, run, states};
+use super::runs::{Made, apply, dir, place, run, slide, states};
 
-/// The pages of the tree without the leaf `gone`, each node left with one child replaced by it:
-/// what `Release` must give, read apart from it.
-pub(super) fn without(n: &Node<Leaf<Pg>>, gone: Id) -> Node<Pg> {
-    fn tree(t: &Tree<Leaf<Pg>>, gone: Id) -> Option<Tree<Pg>> {
-        match t {
-            Tree::Leaf(l) if l.id() == gone => None,
-            Tree::Leaf(l) => Some(Tree::Leaf(l.page().clone())),
-            Tree::Node(n) => {
-                let parts: Vec<(bool, Part<Pg>)> = n
-                    .parts()
-                    .enumerate()
-                    .filter_map(|(i, p)| {
-                        tree(&p.tree, gone).map(|t| (i == n.index(), Part::new(p.share, t)))
-                    })
-                    .collect();
-                let at = parts.iter().position(|(f, _)| *f).unwrap_or(0);
-                let mut parts = parts.into_iter().map(|(_, p)| p);
-                let first = parts.next()?;
-                let rest: Vec<_> = parts.collect();
-                if rest.is_empty() {
-                    return Some(first.tree);
-                }
-                Some(Tree::Node(Node::new(n.axis, n.fit, first, rest, at)))
-            }
-        }
-    }
-    let parts: Vec<Part<Pg>> = n
-        .parts()
-        .map(|p| {
-            Part::new(
-                p.share,
-                tree(&p.tree, gone).expect("a workspace keeps a page"),
-            )
-        })
-        .collect();
-    let mut parts = parts.into_iter();
-    let first = parts.next().expect("a root has a workspace");
-    Node::new(n.axis, n.fit, first, parts.collect(), n.index())
+/// The pages of the tree without the leaf `gone`: the pane before it has its room, or the pane
+/// after it where it is the first, and a row left with one pane is that pane, a part of the row
+/// around it where the two run along one axis. What `Release` must give, read apart from it.
+pub(super) fn without(t: &Tiles<Pg>, gone: Id) -> Tabs<Tree<Pg>> {
+    let left = |w| less(Part::of(w), gone).expect("a workspace keeps a page");
+    let all: Vec<_> = t.root().iter().map(left).collect();
+    super::runs::tabs(all, |_| t.root().index())
 }
 
-pub(super) fn pages(t: &Tiles<Pg>) -> Node<Pg> {
-    t.root().map(&|l: &Leaf<Pg>| l.page().clone())
+fn less(part: Part<'_>, gone: Id) -> Option<Tree<Pg>> {
+    let row = match part {
+        Part::Leaf(l) => return (l.id() != gone).then(|| Tree::Leaf(l.page().clone())),
+        Part::Row(row) => row,
+    };
+    // Each pane with the line before it; the first has none.
+    let mut left: Vec<(Option<Place>, Pane<Pg>)> = Vec::new();
+    let mut at = 0;
+    let starts = std::iter::once(None).chain(row.panes.lines().map(Some));
+    for (i, (part, start)) in row.parts().into_iter().zip(starts).enumerate() {
+        let first = left.len();
+        let start = start.filter(|_| first > 0);
+        let mut inner = 0;
+        match less(part, gone) {
+            None => continue,
+            Some(Tree::Leaf(p)) => left.push((start, Pane::Leaf(p))),
+            Some(Tree::Row(axis, panes)) if axis == row.axis => {
+                inner = panes.index();
+                let starts = std::iter::once(start).chain(panes.lines().map(Some));
+                left.extend(starts.zip(panes.panes().cloned()));
+            }
+            Some(Tree::Row(_, panes)) => left.push((start, Pane::Cross(Box::new(panes)))),
+        }
+        if i == row.panes.index() {
+            at = first + inner;
+        }
+    }
+    let mut rest = Vec::new();
+    let mut left = left.into_iter();
+    let (_, first) = left.next()?;
+    rest.extend(left.map(|(start, p)| (start.expect("a line before it"), p)));
+    if rest.is_empty() {
+        return Some(match first {
+            Pane::Leaf(p) => Tree::Leaf(p),
+            Pane::Cross(panes) => Tree::Row(super::check::other(row.axis), *panes),
+        });
+    }
+    let second = rest.remove(0);
+    Some(Tree::Row(row.axis, Panes::new(first, second, rest, at)))
 }
 
 fn workspace(t: &Tiles<Pg>) -> Vec<&Leaf<Pg>> {
-    t.root().focus.tree.leaves()
+    t.root().focus.leaves()
 }
 
 /// The focused workspace's pinned end, if it has one.
@@ -68,7 +75,7 @@ pub(super) fn side() -> impl Strategy<Value = Pg> {
 }
 
 /// A person's act from a free leaf of the focused workspace: any page but a pinned one, and any
-/// leaf focused or resized by its place.
+/// leaf focused and any line moved by its place.
 #[derive(Debug, Clone)]
 enum Person {
     Open(Pg),
@@ -77,31 +84,23 @@ enum Person {
     Below(Pg),
     Focus(prop::sample::Index),
     Move(tiles::Dir),
-    Resize(prop::sample::Index, [tiles::Share; 2]),
+    Slide(prop::sample::Index, Place),
 }
 
 fn person() -> impl Strategy<Value = Person> {
-    use tiles::{Dir, Share};
-    let share = || prop_oneof![Just(Share::ONE), Just(Share::TWO), Just(Share::THREE)];
     let free = (
         prop_oneof![Just(Kind::List), Just(Kind::Column), Just(Kind::Slide)],
         0u8..4,
     )
         .prop_map(|(k, n)| pg(k, n));
-    let dir = prop_oneof![
-        Just(Dir::Left),
-        Just(Dir::Right),
-        Just(Dir::Up),
-        Just(Dir::Down)
-    ];
     prop_oneof![
         2 => free.clone().prop_map(Person::Open),
         2 => free.clone().prop_map(Person::Follow),
         2 => Just(Person::Close),
         1 => free.prop_map(Person::Below),
         2 => any::<prop::sample::Index>().prop_map(Person::Focus),
-        1 => dir.prop_map(Person::Move),
-        2 => (any::<prop::sample::Index>(), share(), share()).prop_map(|(i, a, b)| Person::Resize(i, [a, b])),
+        1 => dir().prop_map(Person::Move),
+        2 => (any::<prop::sample::Index>(), place()).prop_map(|(i, p)| Person::Slide(i, p)),
     ]
 }
 
@@ -109,8 +108,8 @@ fn person() -> impl Strategy<Value = Person> {
 fn the_act(t: &Tiles<Pg>, p: &Person, docked: Option<Id>) -> Made {
     let ids: Vec<Id> = t
         .root()
-        .parts()
-        .flat_map(|q| q.tree.leaves())
+        .iter()
+        .flat_map(Tree::leaves)
         .map(Leaf::id)
         .filter(|id| Some(*id) != docked)
         .collect();
@@ -121,14 +120,7 @@ fn the_act(t: &Tiles<Pg>, p: &Person, docked: Option<Id>) -> Made {
         Person::Below(q) => Act::Below(q.clone()),
         Person::Focus(i) => Act::Focus(ids[i.index(ids.len())]),
         Person::Move(d) => Act::Move(*d),
-        Person::Resize(i, shares) => {
-            let k = i.index(ids.len());
-            Act::Resize {
-                before: ids[k],
-                after: ids[(k + 1) % ids.len()],
-                shares: *shares,
-            }
-        }
+        Person::Slide(i, to) => slide(t, *i, *to, docked),
     })
 }
 
@@ -145,10 +137,11 @@ proptest! {
             prop_assert_eq!(held.focused().id(), t.focused().id());
             prop_assert_eq!(released.focused().id(), t.focused().id());
             let here = t.root().index();
-            for (i, ((w, h), r)) in t.root().parts().zip(held.root().parts()).zip(released.root().parts()).enumerate() {
-                // A pinned end that is its workspace's focused leaf is the person's, in every workspace.
-                let ends = |w: &tiles::Part<Leaf<Pg>>| w.tree.leaves().last().filter(|l| l.page().pin() == Pin::Pinned).map(|l| l.id());
-                let persons = ends(w).is_some_and(|e| e == w.tree.focused().id());
+            for (i, ((w, h), r)) in t.root().iter().zip(held.root().iter()).zip(released.root().iter()).enumerate() {
+                // A pinned end that is its workspace's focused leaf is the person's, in every
+                // workspace.
+                let ends = |w: &Tree<Leaf<Pg>>| w.leaves().last().filter(|l| l.page().pin() == Pin::Pinned).map(|l| l.id());
+                let persons = ends(w).is_some_and(|e| e == w.focused().id());
                 if persons {
                     prop_assert_eq!(h, w);
                     prop_assert_eq!(r, w);
@@ -180,8 +173,8 @@ proptest! {
             let none = follow(act(t, Act::Release), p.clone());
             prop_assert_eq!(held.focused().page(), &p);
             prop_assert_eq!(none.focused().page(), &p);
-            let beside = |t: &Tiles<Pg>| without(t.root(), t.focused().id());
-            prop_assert_eq!(beside(&held), beside(&none));
+            let beside = |t: &Tiles<Pg>| without(t, t.focused().id());
+            prop_assert_eq!(unlined(beside(&held)), unlined(beside(&none)));
         }
     }
 
@@ -194,8 +187,8 @@ proptest! {
     }
 
     /// `Release` after `Hold` is `Release`: the held page goes and nothing else moves, ids and
-    /// shares and every node's focus, whatever the workspace's shape: a leaf, a node down, a tab
-    /// node, a node across.
+    /// lines and every row's focus, whatever the workspace's shape: a leaf, a row down, a row
+    /// across.
     #[test]
     fn release_after_hold_gives_the_tree_back((home, _m, first, steps) in run(), p in side()) {
         for (_, _, t, _) in states(home, first, &steps) {
@@ -221,8 +214,8 @@ proptest! {
         }
     }
 
-    /// An open, a follow, or a `Below`, of a page the workspace does not show, from a pinned leaf, is the
-    /// same act from the free leaf before it: the leaf its node's child before it is focused on. A
+    /// An open, a follow, or a `Below`, of a page the workspace does not show, from a pinned leaf,
+    /// is the same act from the free leaf before it: the leaf the pane before it is focused on. A
     /// page shown is focused, and nothing else moves (`an_open_of_a_page_shown_focuses_it`).
     #[test]
     fn an_open_from_a_pinned_leaf_is_the_open_from_the_leaf_before_it(
@@ -248,38 +241,27 @@ proptest! {
     }
 }
 
-/// The leaf the child before the focused workspace's end is focused on, where the end has a
-/// child before it in its node.
+/// The leaf the pane before the focused workspace's end is focused on, where the end has a pane
+/// before it in its row.
 pub(super) fn before_end(t: &Tiles<Pg>) -> Option<Id> {
-    let mut tree = &t.root().focus.tree;
-    while let Tree::Node(n) = tree {
-        let last = n.after.last().unwrap_or(&n.focus);
-        match &last.tree {
-            Tree::Leaf(_) => {
-                let prev = n
-                    .after
-                    .len()
-                    .checked_sub(2)
-                    .map(|i| &n.after[i])
-                    .or_else(|| {
-                        if n.after.is_empty() {
-                            n.before.last()
-                        } else {
-                            Some(&n.focus)
-                        }
-                    })?;
-                return Some(prev.tree.focused().id());
-            }
-            Tree::Node(_) => tree = &last.tree,
+    let mut part = Part::of(&t.root().focus);
+    while let Part::Row(row) = part {
+        let parts = row.parts();
+        let last = parts.len() - 1;
+        if let Part::Leaf(_) = parts[last] {
+            let before = row.panes.panes().nth(last - 1);
+            return before.map(|p| p.focused().id());
         }
+        part = parts[last];
     }
     None
 }
 
 /// Erasure: a page held at the end of the workspace a person acts in changes none of their acts.
 /// Any act from a free leaf, `Close` among them, the held page then taken away, gives the tree
-/// the same act gives without it, the policy's `most` among the rules it reads. The law reaches its comparison
-/// in at least half its runs.
+/// the same act gives without it, the policy's `most` among the rules it reads. A line that opens
+/// divides the pane there is, which is smaller beside a held page, so where the new lines stand is
+/// not compared. The law reaches its comparison in at least half its runs.
 #[test]
 fn a_held_page_changes_no_act_of_a_person() {
     let config = super::laws::cases(256);
@@ -306,11 +288,15 @@ fn a_held_page_changes_no_act_of_a_person() {
                     with = apply(with, aw);
                     bare = apply(bare, ab);
                     acted.set(acted.get() + 1);
-                    prop_assert_eq!(without(with.root(), docked), pages(&bare), "after {:?}", a);
+                    prop_assert_eq!(
+                        unlined(without(&with, docked)),
+                        shape(&bare),
+                        "after {:?}",
+                        a
+                    );
                     let free = with
                         .root()
                         .focus
-                        .tree
                         .leaves()
                         .iter()
                         .filter(|l| l.page().pin() == Pin::Free)
@@ -331,35 +317,4 @@ fn a_held_page_changes_no_act_of_a_person() {
         acted.get()
     );
     assert!(reached.get() * 2 >= total, "{} of {total}", reached.get());
-}
-
-/// A leaf the held page keeps in a node of its own, with the share its old node gave it, opens a
-/// page as the bare leaf does: with its page's share. From one list, a `Below`, a `Close` of the
-/// list and an `Open` found this.
-#[test]
-fn an_open_beside_the_only_free_leaf_ignores_the_share_it_had() {
-    use tiles::{Axis, Fit, Policy, Share};
-    let home = Node::of(
-        Axis::Across,
-        Fit::Never,
-        Part::new(Share::ONE, Tree::Leaf(pg(Kind::List, 0))),
-    );
-    let bare = Tiles::new(home, Policy::default()).expect("a home of one list");
-    let held = act(bare.clone(), Act::Hold(pg(Kind::Side, 0)));
-    let (mut a, mut b) = (bare, held);
-    for step in [
-        Act::Below(pg(Kind::Column, 0)),
-        Act::Close,
-        Act::Open(pg(Kind::Slide, 0)),
-    ] {
-        for t in [&mut a, &mut b] {
-            let first = t.root().focus.tree.leaves()[0].id();
-            if matches!(step, Act::Close) {
-                *t = act(t.clone(), Act::Focus(first));
-            }
-            *t = act(t.clone(), step.clone());
-        }
-        let docked = end(&b).map(Leaf::id).expect("the page stays held");
-        assert_eq!(without(b.root(), docked), pages(&a), "after {step:?}");
-    }
 }

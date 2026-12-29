@@ -1,5 +1,5 @@
 //! A leaf's address inside the tree's print: every byte but a letter, a digit, `_` and `.` as
-//! `%XX`, and a leading digit too, so that no leaf reads as a share or a mark of the grammar. The
+//! `%XX`, so that no leaf reads as a mark of the grammar. The
 //! empty address is `:`, which no escaped address holds, so it never reads as a root child's home.
 
 pub(crate) fn escape(s: &str) -> String {
@@ -8,10 +8,8 @@ pub(crate) fn escape(s: &str) -> String {
     }
     let hex = b"0123456789ABCDEF";
     let mut out = String::with_capacity(s.len());
-    for (i, b) in s.bytes().enumerate() {
-        let plain =
-            b.is_ascii_alphabetic() || b == b'_' || b == b'.' || (b.is_ascii_digit() && i > 0);
-        if plain {
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b == b'_' || b == b'.' {
             out.push(char::from(b));
         } else {
             out.push('%');

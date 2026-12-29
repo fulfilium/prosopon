@@ -3,8 +3,8 @@
 //! with `cargo run -p tiles --example notes`; `cargo test -p tiles` runs it too.
 
 use tiles::{
-    Act, Arranged, At, Axis, Dir, Fit, Measures, Node, Page, Part, Pin, Policy, Px, RootRow, Shape,
-    Share, Tiles, Tree, Viewport, act, arrange, load, save,
+    Act, Arranged, At, Dir, Measures, Page, Pin, Policy, Px, RootRow, Shape, Share, Tabs, Tiles,
+    Tree, Viewport, act, arrange, load, save,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,12 +61,8 @@ impl Page for Pane {
 }
 
 fn main() {
-    // One workspace: a root of one child has nothing behind it, so it draws no crumb row.
-    let home = Node::of(
-        Axis::Across,
-        Fit::Never,
-        Part::new(Share::ONE, Tree::Leaf(Pane::Notes)),
-    );
+    // One workspace has nothing behind it, so it draws no crumb row.
+    let home = Tabs::of(Tree::Leaf(Pane::Notes));
     let start = Tiles::new(home, Policy::default()).expect("one list is a well-formed home");
     let tiles = start.clone();
     let tiles = act(tiles, Act::Open(Pane::Note(1)));
@@ -88,7 +84,7 @@ fn main() {
     // Wide: the list, the note and the outline side by side, with no crumb row.
     let pages: Vec<&Pane> = wide.tiles.iter().map(|t| &t.page).collect();
     assert_eq!(pages, [&Pane::Notes, &Pane::Note(2), &Pane::Outline]);
-    assert!(wide.rows.is_empty());
+    assert_eq!(wide.rows.len(), 0);
     // Narrow: the focused note alone, with the list before it and the outline after it as crumbs.
     let pages: Vec<&Pane> = narrow.tiles.iter().map(|t| &t.page).collect();
     assert_eq!(pages, [&Pane::Note(2)]);

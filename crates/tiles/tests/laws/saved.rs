@@ -3,17 +3,17 @@
 
 use proptest::prelude::*;
 use std::num::NonZeroU8;
-use tiles::{Axis, Fit, Node, Page, Part, Pin, Share, Tiles, Tree, Unfit, load, save};
+use tiles::{Axis, Page, Pane, Panes, Pin, Place, Saved, Tabs, Tiles, Tree, Unfit, load, save};
 
 use super::laws::cases;
 use super::page::{Kind, Pg, pg};
-use super::runs::{home, run, states};
+use super::runs::{home, run, states, tabs};
 
 fn free(t: &Tiles<Pg>) -> usize {
     t.root()
-        .parts()
+        .iter()
         .map(|w| {
-            let leaves = w.tree.leaves();
+            let leaves = w.leaves();
             leaves
                 .iter()
                 .filter(|l| l.page().pin() == Pin::Free)
@@ -26,8 +26,9 @@ fn free(t: &Tiles<Pg>) -> usize {
 proptest! {
     #![proptest_config(cases(256))]
 
-    /// `load` of what `save` wrote is the same pages, shares, axes, fits and focus, into a fresh
-    /// lineage and into the tiles it was saved from; ids are a running page's, so they are fresh.
+    /// `load` of what `save` wrote is the same pages, axes, lines and focus, and what is remembered
+    /// of the lines a person moved, into a fresh lineage and into the tiles it was saved from; ids
+    /// are a running page's, so they are fresh.
     #[test]
     fn a_saved_layout_loads_as_the_same_tree((home, policy) in home(), run in run()) {
         let (_, _, first, steps) = run;
@@ -66,68 +67,45 @@ proptest! {
     }
 }
 
-fn leaf(kind: Kind, n: u8) -> Tree<Pg> {
-    Tree::Leaf(pg(kind, n))
-}
-
-fn across(parts: Vec<Tree<Pg>>) -> Node<Pg> {
-    let mut parts = parts.into_iter().map(|t| Part::new(Share::ONE, t));
-    let first = parts.next().expect("a node has a child");
-    Node::new(Axis::Across, Fit::Fits, first, parts.collect(), 0)
+/// A row of leaves, a line before each but the first.
+fn row(first: Pg, rest: Vec<(u16, Pg)>) -> Tree<Pg> {
+    let mut rest = rest
+        .into_iter()
+        .map(|(at, p)| (Place::at(at).expect("inside the whole"), Pane::Leaf(p)));
+    let second = rest.next().expect("a second pane");
+    let panes = Panes::new(Pane::Leaf(first), second, rest.collect(), 0);
+    Tree::Row(Axis::Across, panes)
 }
 
 /// Each way a tree is not well formed is refused with its own reason.
 #[test]
 fn a_layout_that_is_not_well_formed_is_refused_with_the_reason() {
-    let home = Node::of(
-        Axis::Across,
-        Fit::Never,
-        Part::new(Share::ONE, leaf(Kind::List, 0)),
-    );
-    let lineage = Tiles::new(home.clone(), tiles::Policy::default()).expect("a list is a home");
-    let root = |tree: Tree<Pg>| Node::of(Axis::Across, Fit::Never, Part::new(Share::ONE, tree));
-    let node = |parts: Vec<Tree<Pg>>| Tree::Node(across(parts));
-    let one_child = Tree::Node(Node::of(
-        Axis::Down,
-        Fit::Fits,
-        Part::new(Share::ONE, leaf(Kind::List, 0)),
-    ));
+    let list = |n| pg(Kind::List, n);
+    let side = |n| pg(Kind::Side, n);
+    let home = Tabs::of(Tree::Leaf(list(0)));
+    let lineage = Tiles::new(home, tiles::Policy::default()).expect("a list is a home");
+    let lists = (1..5).map(|n| (1000 * u16::from(n), list(n))).collect();
     let cases = [
-        (root(leaf(Kind::List, 1)), Ok(())),
-        (root(one_child), Err(Unfit::Single)),
+        (vec![Tree::Leaf(list(1))], Ok(())),
+        (vec![row(list(0), vec![(0, list(1))])], Ok(())),
         (
-            root(node(vec![leaf(Kind::Side, 0), leaf(Kind::List, 1)])),
-            Err(Unfit::Pin),
+            vec![row(list(0), vec![(2000, list(1)), (1000, list(2))])],
+            Err(Unfit::Lines),
         ),
+        (vec![row(side(0), vec![(2000, list(1))])], Err(Unfit::Pin)),
+        (vec![row(side(0), vec![(2000, side(1))])], Err(Unfit::Pin)),
+        (vec![row(list(0), lists)], Err(Unfit::Crowded)),
         (
-            root(node(vec![leaf(Kind::Side, 0), leaf(Kind::Side, 1)])),
-            Err(Unfit::Pin),
-        ),
-        (
-            root(node((0..5).map(|n| leaf(Kind::List, n)).collect())),
-            Err(Unfit::Crowded),
-        ),
-        (
-            Node::of(
-                Axis::Down,
-                Fit::Never,
-                Part::new(Share::ONE, leaf(Kind::List, 0)),
-            ),
-            Err(Unfit::Root),
-        ),
-        (
-            Node::new(
-                Axis::Across,
-                Fit::Never,
-                Part::new(Share::ONE, leaf(Kind::List, 0)),
-                vec![Part::new(Share::ONE, leaf(Kind::List, 1))],
-                0,
-            ),
+            vec![Tree::Leaf(list(0)), Tree::Leaf(list(1))],
             Err(Unfit::Root),
         ),
     ];
-    for (tree, want) in cases {
-        let got = load(&tree, &lineage).map(|t| save(&t));
-        assert_eq!(got, want.map(|()| tree), "{want:?}");
+    for (all, want) in cases {
+        let saved = Saved {
+            root: tabs(all, |_| 0),
+            habits: Vec::new(),
+        };
+        let got = load(&saved, &lineage).map(|t| save(&t));
+        assert_eq!(got, want.map(|()| saved), "{want:?}");
     }
 }

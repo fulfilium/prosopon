@@ -4,17 +4,18 @@
 use std::cell::Cell;
 
 use proptest::prelude::*;
-use tiles::{Act, Axis, Dir, Fit, Id, Leaf, Page, Pin, Tiles, Tree, act};
+use tiles::{Act, Axis, Dir, Id, Leaf, Page, Pin, Tiles, act};
 
-use super::dock::{end, pages, side, without};
-use super::laws::{all_nodes, cases};
+use super::check::{Part, rows, shape, unlined};
+use super::dock::{end, side, without};
+use super::laws::cases;
 use super::page::Pg;
-use super::runs::{Run, ids, run, states};
+use super::runs::{Run, dir, ids, run, states};
 
 fn workspace_of(t: &Tiles<Pg>, id: Id) -> Option<usize> {
     t.root()
-        .parts()
-        .position(|w| w.tree.leaves().iter().any(|l| l.id() == id))
+        .iter()
+        .position(|w| w.leaves().iter().any(|l| l.id() == id))
 }
 
 fn page_of(t: &Tiles<Pg>, id: Id) -> Option<Pg> {
@@ -25,32 +26,26 @@ fn pin_of(t: &Tiles<Pg>, id: Id) -> Option<Pin> {
     t.page(id).map(Page::pin)
 }
 
-/// A direct child leaf's place in each node that holds both leaves as children.
+/// The place of the leaf `id` among the panes of the row, where it is one of them.
+fn place(parts: &[Part<'_>], id: Id) -> Option<usize> {
+    parts
+        .iter()
+        .position(|p| matches!(p, Part::Leaf(l) if l.id() == id))
+}
+
+/// The row that both leaves are panes of: its axis and their places.
 fn siblings(t: &Tiles<Pg>, x: Id, at: Id) -> Option<(Axis, usize, usize)> {
-    all_nodes(t).into_iter().find_map(|(n, _)| {
-        let at_of = |id: Id| {
-            n.parts()
-                .position(|p| matches!(&p.tree, Tree::Leaf(l) if l.id() == id))
-        };
-        Some((n.axis, at_of(x)?, at_of(at)?))
+    rows(t).into_iter().find_map(|(row, _)| {
+        let parts = row.parts();
+        Some((row.axis, place(&parts, x)?, place(&parts, at)?))
     })
 }
 
-/// The axis and fit of the node that holds the leaf `id` as a child.
-fn parent_of(t: &Tiles<Pg>, id: Id) -> Option<(Axis, Fit)> {
-    all_nodes(t).into_iter().find_map(|(n, _)| {
-        n.parts()
-            .any(|p| matches!(&p.tree, Tree::Leaf(l) if l.id() == id))
-            .then_some((n.axis, n.fit))
-    })
-}
-
-fn share_of(t: &Tiles<Pg>, id: Id) -> Option<tiles::Share> {
-    all_nodes(t).into_iter().find_map(|(n, _)| {
-        n.parts()
-            .find(|p| matches!(&p.tree, Tree::Leaf(l) if l.id() == id))
-            .map(|p| p.share)
-    })
+/// The axis of the row that the leaf `id` is a pane of.
+fn axis_around(t: &Tiles<Pg>, id: Id) -> Option<Axis> {
+    rows(t)
+        .into_iter()
+        .find_map(|(row, _)| place(&row.parts(), id).map(|_| row.axis))
 }
 
 fn pick(t: &Tiles<Pg>, i: prop::sample::Index, j: prop::sample::Index) -> (Id, Id) {
@@ -73,14 +68,14 @@ fn moves(t: &Tiles<Pg>, x: Id, at: Id) -> bool {
 proptest! {
     #![proptest_config(cases(256))]
 
-    /// A put keeps every leaf, its page, its id and its share, and the focused leaf; it moves no
+    /// A put keeps every leaf, its page and its id, and the focused leaf; it moves no
     /// leaf to another workspace and keeps the tree well formed, the pinned ends among it. A leaf
-    /// that moves then stands next to `beside` in a node of the edge's axis, on the edge's side,
+    /// that moves then stands next to `beside` in a row of the edge's axis, on the edge's side,
     /// and before a pinned `beside`. Any other put changes nothing.
     #[test]
     fn a_put_stands_the_leaf_beside_the_other_and_keeps_all_else(
         (home, _m, first, steps) in run(),
-        (i, j, edge) in (any::<prop::sample::Index>(), any::<prop::sample::Index>(), prop_oneof![Just(Dir::Left), Just(Dir::Right), Just(Dir::Up), Just(Dir::Down)]),
+        (i, j, edge) in (any::<prop::sample::Index>(), any::<prop::sample::Index>(), dir()),
     ) {
         for (_, _, t, _) in states(home, first, &steps) {
             let (x, at) = pick(&t, i, j);
@@ -99,7 +94,6 @@ proptest! {
                 prop_assert_eq!(workspace_of(&put, id), workspace_of(&t, id));
             }
             prop_assert_eq!(put.focused().id(), t.focused().id());
-            prop_assert_eq!(share_of(&put, x), share_of(&t, x));
             let (axis, here, there) = siblings(&put, x, at).expect("the leaf stands beside the other");
             let before = matches!(edge, Dir::Left | Dir::Up) || pin_of(&t, at) == Some(Pin::Pinned);
             prop_assert_eq!(axis, axis_of(edge));
@@ -108,29 +102,30 @@ proptest! {
     }
 }
 
-/// A free leaf that is not the focused child of a node of three children or more that fits, with
-/// a free neighbour: the leaf, the neighbour, and the edge that puts the leaf back on the
-/// neighbour's side of where it stood.
+/// A free leaf that is not the focused pane of a row of three panes or more, with a free
+/// neighbour: the leaf, the neighbour, and the edge that puts the leaf back on the neighbour's
+/// side of where it stood.
 fn neighbour(t: &Tiles<Pg>, which: prop::sample::Index) -> Option<(Id, Id, Dir)> {
-    let nodes: Vec<_> = all_nodes(t)
+    let rows: Vec<_> = rows(t)
         .into_iter()
-        .filter(|(node, path)| !path.is_empty() && node.fit == Fit::Fits && node.len() >= 3)
+        .filter(|(row, _)| row.panes.len() >= 3)
         .collect();
-    let (node, _) = nodes.get(which.index(nodes.len().max(1)))?;
-    let leaves: Vec<Option<&Leaf<Pg>>> = node
+    let (row, _) = rows.get(which.index(rows.len().max(1)))?;
+    let leaves: Vec<Option<&Leaf<Pg>>> = row
         .parts()
-        .map(|part| match &part.tree {
-            Tree::Leaf(leaf) => Some(leaf),
-            Tree::Node(_) => None,
+        .into_iter()
+        .map(|part| match part {
+            Part::Leaf(leaf) => Some(leaf),
+            Part::Row(_) => None,
         })
         .collect();
     let free = |leaf: &&Leaf<Pg>| leaf.page().pin() == Pin::Free;
-    let (after, before) = match node.axis {
+    let (after, before) = match row.axis {
         Axis::Across => (Dir::Right, Dir::Left),
         Axis::Down => (Dir::Down, Dir::Up),
     };
     (0..leaves.len())
-        .filter(|&place| place != node.index())
+        .filter(|&place| place != row.panes.index())
         .find_map(|place| {
             let leaf = leaves[place].filter(free)?;
             let prev = place.checked_sub(1).and_then(|k| leaves[k]).filter(free);
@@ -143,9 +138,10 @@ fn neighbour(t: &Tiles<Pg>, which: prop::sample::Index) -> Option<(Id, Id, Dir)>
         })
 }
 
-/// A put and a put back: a free leaf that is not a node's focused child, taken from a node of
-/// three children or more that fits and put beside a free leaf as a sibling (no node is made), goes back beside the neighbour
-/// it left, and the tree is the one it was, ids, shares and every node's focus.
+/// A put and a put back: a free leaf that is not a row's focused pane, taken from a row of three
+/// panes or more and put beside a free leaf as a sibling (no row is made), goes back beside the
+/// neighbour it left, and the tree is the one it was, ids and every row's focus. The lines at the
+/// two places are new ones: each put is a close and an open.
 #[test]
 fn a_put_and_a_put_back_is_the_identity() {
     let config = cases(256);
@@ -156,12 +152,7 @@ fn a_put_and_a_put_back_is_the_identity() {
         run(),
         any::<prop::sample::Index>(),
         any::<prop::sample::Index>(),
-        prop_oneof![
-            Just(Dir::Left),
-            Just(Dir::Right),
-            Just(Dir::Up),
-            Just(Dir::Down)
-        ],
+        dir(),
     );
     runner
         .run(
@@ -179,7 +170,7 @@ fn a_put_and_a_put_back_is_the_identity() {
                     let Some(&at) = frees.get(j.index(frees.len().max(1))) else {
                         continue;
                     };
-                    let sibling = parent_of(&t, at) == Some((axis_of(edge), Fit::Fits));
+                    let sibling = axis_around(&t, at) == Some(axis_of(edge));
                     if !sibling {
                         continue;
                     }
@@ -200,7 +191,7 @@ fn a_put_and_a_put_back_is_the_identity() {
                             edge: back,
                         },
                     );
-                    prop_assert_eq!(&home, &t);
+                    prop_assert_eq!((shape(&home), ids(&home)), (shape(&t), ids(&t)));
                 }
                 reached.set(reached.get() + u32::from(any));
                 Ok(())
@@ -217,8 +208,7 @@ fn a_put_and_a_put_back_is_the_identity() {
 
 /// Erasure for one put: a page held at the end of the focused workspace changes no put of a
 /// person's. The put on the tree with the held page, the page then taken away, is the put on the
-/// tree without it. A run of acts that ends in an open reads shares in a way that does not erase
-/// (`a_held_page_changes_no_act_of_a_person` leaves it out), so the law is stated for the put alone.
+/// tree without it, but for where the new line stands.
 #[test]
 fn a_held_page_changes_no_put() {
     let config = cases(256);
@@ -230,12 +220,7 @@ fn a_held_page_changes_no_put() {
         side(),
         any::<prop::sample::Index>(),
         any::<prop::sample::Index>(),
-        prop_oneof![
-            Just(Dir::Left),
-            Just(Dir::Right),
-            Just(Dir::Up),
-            Just(Dir::Down)
-        ],
+        dir(),
     );
     runner
         .run(
@@ -258,8 +243,8 @@ fn a_held_page_changes_no_put() {
                     let put = Act::Put { leaf, beside, edge };
                     any = true;
                     prop_assert_eq!(
-                        without(act(held, put.clone()).root(), docked),
-                        pages(&act(bare, put))
+                        unlined(without(&act(held, put.clone()), docked)),
+                        shape(&act(bare, put))
                     );
                 }
                 reached.set(reached.get() + u32::from(any));

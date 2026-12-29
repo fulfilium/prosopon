@@ -1,35 +1,36 @@
 //! One tree of pages, arranged for a viewport.
 //!
-//! `Tiles` holds the tree. Its root's children are the workspaces, and a node's children are a
-//! zipper on the focused one. `act` changes the tree and reads no viewport. `arrange` answers what
-//! is drawn where on a viewport. The page type `P` declares its kind, shape and pin through
-//! `Page`; a page with an address (`Address`) also has `print`, `parse` and `follow`. `save` and
-//! `load` keep the tree as plain values, for a host with no printed pages. Nothing here names a
-//! page.
+//! `Tiles` holds the tree. Its root has the workspaces, and a workspace is a page or a row of panes
+//! with a line between each two; a line has a place, and a pane has the room between its lines.
+//! `act` changes the tree and reads no viewport. `arrange` answers what is drawn where on a
+//! viewport. The page type `P` declares its kind, shape and pin through `Page`; a page with an
+//! address (`Address`) also has `print`, `parse` and `follow`. `save` and `load` keep the tree as
+//! plain values, for a host with no printed pages. Nothing here names a page.
 #![forbid(unsafe_code)]
 
 mod act;
 mod address;
-mod apportion;
 mod arrange;
 mod arranged;
 mod entry;
 mod escape;
 mod form;
-mod hole;
 mod home;
 mod leaf;
 mod measures;
 mod needs;
-mod node;
 mod open;
+mod opening;
 mod page;
+mod panes;
+mod place;
 mod policy;
 mod put;
 mod px;
 mod running;
 mod saved;
 mod switch;
+mod tabs;
 mod tree;
 mod walk;
 
@@ -39,27 +40,31 @@ use std::rc::Rc;
 pub use act::{Act, Dir, act};
 pub use address::{go, parse, print};
 pub use arrange::arrange;
-pub use arranged::{Arranged, At, Crumb, Divider, Opens, Placed, Row, Stop};
+pub use arranged::{Arranged, At, Crumb, Divider, Opens, Placed, Pull, Row};
 pub use entry::{Entry, entry};
 pub use form::Unfit;
 pub use home::follow;
 pub use leaf::{Id, Leaf};
 pub use measures::{Measures, RootRow};
-pub use node::{Axis, Fit, Node, Part, Share};
-pub use page::{Address, Home, Page, Pin, Ratio, Shape};
+pub use opening::Habit;
+pub use page::{Address, Home, Page, Pin, Ratio, Shape, Share};
+pub use panes::{Axis, Pane, Panes, Side, Sides};
+pub use place::Place;
 pub use policy::{Beside, Policy};
 pub use px::{Px, Rect, Viewport};
 pub use running::{Fate, Running, Wanted, kept};
-pub use saved::{load, save};
+pub use saved::{Saved, load, save};
 pub use switch::switch;
+pub use tabs::Tabs;
 pub use tree::Tree;
 
-/// The root's children are the workspaces. Below the root, every node has two children or more.
+/// The workspaces, and where the person last put a line between two kinds of page.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Tiles<P> {
-    pub(crate) root: Node<Leaf<P>>,
-    pub(crate) home: Rc<Node<P>>,
+pub struct Tiles<P: Page> {
+    pub(crate) root: Tabs<Tree<Leaf<P>>>,
+    pub(crate) home: Rc<Tabs<Tree<P>>>,
     pub(crate) policy: Policy,
+    pub(crate) habits: Vec<Habit<P::Kind>>,
     pub(crate) next: u64,
 }
 
@@ -67,7 +72,7 @@ impl<P: Page> Tiles<P> {
     /// The tiles of `home`, which is also what an address leaves out (`print`), grown by
     /// `policy`. Refused unless `home` is well formed under it and names each workspace with its
     /// own page (`Unfit`).
-    pub fn new(home: Node<P>, policy: Policy) -> Result<Tiles<P>, Unfit> {
+    pub fn new(home: Tabs<Tree<P>>, policy: Policy) -> Result<Tiles<P>, Unfit> {
         form::named_apart(&home)?;
         form::check(&home, &home, &Page::pin, policy.bound())?;
         let next = Cell::new(0);
@@ -76,6 +81,7 @@ impl<P: Page> Tiles<P> {
             root,
             home: Rc::new(home),
             policy,
+            habits: Vec::new(),
             next: next.get(),
         })
     }
@@ -97,32 +103,32 @@ impl<P: Page> Tiles<P> {
     }
 
     #[must_use]
-    pub fn root(&self) -> &Node<Leaf<P>> {
+    pub fn root(&self) -> &Tabs<Tree<Leaf<P>>> {
         &self.root
     }
 
     #[must_use]
     pub fn focused(&self) -> &Leaf<P> {
-        self.root.focus.tree.focused()
+        self.root.focus.focused()
     }
 
     /// The declared home of the focused workspace: the page the root's crumb for it names.
     #[must_use]
     pub fn workspace(&self) -> P {
         let home = (*self.home).clone().select(self.root.index());
-        home.focus.tree.focused().clone()
+        home.focus.focused().clone()
     }
 
     /// Each workspace's declared home, in the root's order.
     pub(crate) fn homes(&self) -> impl Iterator<Item = &P> {
-        self.home.parts().map(|p| p.tree.focused())
+        self.home.iter().map(Tree::focused)
     }
 
     /// The page of the leaf `id`; `None` where no leaf of these tiles has that id.
     pub fn page(&self, id: Id) -> Option<&P> {
         self.root
-            .parts()
-            .flat_map(|p| p.tree.leaves())
+            .iter()
+            .flat_map(Tree::leaves)
             .find(|l| l.id() == id)
             .map(Leaf::page)
     }
@@ -131,32 +137,32 @@ impl<P: Page> Tiles<P> {
     #[must_use]
     pub fn by_key(&self, key: u64) -> Option<Id> {
         self.root
-            .parts()
-            .flat_map(|p| p.tree.leaves())
+            .iter()
+            .flat_map(Tree::leaves)
             .map(Leaf::id)
             .find(|id| id.key() == key)
     }
 
-    /// The same tiles, each node's children given the shares `f` answers for the node, where it
-    /// answers one share for each child; nothing but shares changes.
-    #[must_use]
-    pub fn reshared(self, f: &impl Fn(&Node<Leaf<P>>) -> Option<Vec<Share>>) -> Tiles<P> {
-        Tiles {
-            root: reshare(self.root, f),
-            ..self
-        }
-    }
-
-    /// A tree of pages as tiles of this lineage: same home, ids from this counter on.
-    pub(crate) fn grow(&self, root: &Node<P>) -> Tiles<P> {
+    /// A tree of pages as tiles of this lineage: same home and habits, ids from this counter on.
+    pub(crate) fn grow(&self, root: &Tabs<Tree<P>>) -> Tiles<P> {
         let next = Cell::new(self.next);
         let root = mint(root, &next);
         Tiles {
             root,
             home: Rc::clone(&self.home),
             policy: self.policy,
+            habits: self.habits.clone(),
             next: next.get(),
         }
+    }
+
+    /// The tiles with the focused workspace made by `f` from itself and the habits.
+    pub(crate) fn on_workspace(
+        self,
+        f: impl FnOnce(Tree<Leaf<P>>, &[Habit<P::Kind>]) -> Tree<Leaf<P>>,
+    ) -> Tiles<P> {
+        let root = self.root.on_focus(|tree| f(tree, &self.habits));
+        Tiles { root, ..self }
     }
 
     pub(crate) fn mint(&mut self, page: P) -> Leaf<P> {
@@ -166,35 +172,13 @@ impl<P: Page> Tiles<P> {
     }
 }
 
-fn reshare<L>(n: Node<L>, f: &impl Fn(&Node<L>) -> Option<Vec<Share>>) -> Node<L> {
-    let shares = f(&n).filter(|s| s.len() == n.len());
-    n.map_parts(|k, part| {
-        let tree = match part.tree {
-            Tree::Node(c) => Tree::Node(reshare(c, f)),
-            leaf @ Tree::Leaf(_) => leaf,
-        };
-        let share = shares
-            .as_ref()
-            .and_then(|s| s.get(k).copied())
-            .unwrap_or(part.share);
-        Part { share, tree }
-    })
-}
-
-fn mint<P: Clone>(home: &Node<P>, next: &Cell<u64>) -> Node<Leaf<P>> {
-    home.map(&|p: &P| {
+fn mint<P: Clone>(root: &Tabs<Tree<P>>, next: &Cell<u64>) -> Tabs<Tree<Leaf<P>>> {
+    let leaf = |p: &P| {
         let id = next.get();
         next.set(id.saturating_add(1));
         Leaf::new(id, p.clone())
-    })
-}
-
-impl<P: Page> Part<Leaf<P>> {
-    /// Whether the child holds a pinned leaf.
-    #[must_use]
-    pub fn holds_pinned(&self) -> bool {
-        open::pinned(self)
-    }
+    };
+    root.clone().map(|_, tree| tree.map(&leaf))
 }
 
 /// What the walk, the open rule and the arrangement read of a leaf.
@@ -202,7 +186,6 @@ pub(crate) trait Tile {
     /// `None` for the ghost a probe opens.
     fn id(&self) -> Option<Id>;
     fn pin(&self) -> Pin;
-    fn share(&self) -> Share;
     fn shape(&self) -> Shape;
 }
 
@@ -212,9 +195,6 @@ impl<P: Page> Tile for Leaf<P> {
     }
     fn pin(&self) -> Pin {
         self.page().pin()
-    }
-    fn share(&self) -> Share {
-        self.page().share()
     }
     fn shape(&self) -> Shape {
         self.page().shape()
