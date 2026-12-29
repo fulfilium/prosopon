@@ -305,8 +305,8 @@ impl<P: Hosted> Host<P> {
         self.asks.kind(handle)
     }
 
-    /// The host will not answer the effect that carries `handle`. The patches that draw a control
-    /// that waited for this ask alone as the view says, empty if there are none.
+    /// The host will not answer the effect that carries `handle`. The patches that take the mark off a control
+    /// that waited for this ask alone, empty if there are none.
     pub fn let_go(&mut self, handle: Handle) -> Vec<u8> {
         self.asks.let_go(handle);
         self.theirs.remove(&handle);
@@ -380,7 +380,7 @@ impl<P: Hosted> Host<P> {
         self.took(frame, whose).0
     }
 
-    /// `patches` of a step, if there was one, and the patches that draw as the view says each
+    /// `patches` of a step, if there was one, and the patches that take the mark off each
     /// pressed element whose step no longer waits for any ask. `None` when neither is.
     fn settled(&mut self, patches: Option<Vec<u8>>) -> Option<Vec<u8>> {
         let asks = &self.asks;

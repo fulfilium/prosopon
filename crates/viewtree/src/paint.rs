@@ -11,6 +11,10 @@ use crate::still::{Path, Place, Turn, Window};
 
 type Painted<M> = Node<M, u32, Never>;
 
+/// The mark on a control whose press waits, which is the painter's alone. [`Attr::Unfinished`] has the same name in the
+/// page and is never set on a control, so no view sets or takes off the mark.
+const BUSY: &str = "aria-busy";
+
 /// Also the hash of each lazy part, by the id of the node it drew.
 #[derive(Debug)]
 pub struct Painter<M> {
@@ -86,16 +90,16 @@ impl<M: Clone> Painter<M> {
     pub fn mark_busy(&mut self, id: u32) -> Option<Patch> {
         (is_element(&self.painted, id) && self.busy.insert(id)).then(|| Patch::Set {
             id,
-            name: Attr::AriaBusy.name(),
+            name: BUSY.to_owned(),
             value: "true".to_owned(),
         })
     }
 
-    /// Draws the element `id` as the view says, if it was busy and is still painted.
+    /// Takes the mark off the element `id`, if it was busy and is still painted.
     pub fn clear_busy(&mut self, id: u32) -> Option<Patch> {
         self.busy.remove(&id).then(|| Patch::Unset {
             id,
-            name: Attr::AriaBusy.name(),
+            name: BUSY.to_owned(),
         })
     }
 

@@ -8,7 +8,7 @@ use partnames::gap::{Mark, STILL_TRYING, TRY_AGAIN};
 use partnames::node::{Element, Kids, On, Place};
 use partnames::optic::{Draw, Optic, Prism, Put, Then, over};
 use partnames::part::LIBRARY;
-use partnames::{Attr, Moment, Node, Painter, view};
+use partnames::{Attr, Moment, Node, Painter, Patch, view};
 
 use crate::disclosure::Fold;
 use crate::field::{AnyKind, Case, Keyed, Said};
@@ -113,6 +113,25 @@ pub fn thumb_size<M>(node: &Node<M>) {
             e.class
         );
     }
+}
+
+/// What waits and what it becomes are one element: the patches from one to the other make and remove none, so the press
+/// that follows the wait is not dropped as one on a thing that has just come.
+#[doc(alias = "button_waiting")]
+pub fn waiting_is_the_button<M: Clone + 'static>(waiting: Node<M>, button: Node<M>) {
+    let (mut painter, _) = Painter::start(waiting);
+    let patches = painter.paint(button);
+    assert!(
+        !patches.iter().any(|p| matches!(
+            p,
+            Patch::Element { .. }
+                | Patch::Text { .. }
+                | Patch::Foreign { .. }
+                | Patch::Block { .. }
+                | Patch::Remove { .. }
+        )),
+        "{patches:?}"
+    );
 }
 
 /// It reads in order.

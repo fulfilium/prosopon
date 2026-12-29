@@ -1,5 +1,5 @@
 use crate::catalogue::Catalogued;
-use partnames::Attr::AriaDisabled;
+use partnames::Attr::{AriaDisabled, Data};
 use partnames::node::{El, Never, text};
 use partnames::part::el_for;
 use partnames::{Node, Shortcut, Tag, view};
@@ -98,14 +98,48 @@ pub fn button_unavailable<A: Clone + 'static>(
     why: impl Into<String>,
 ) -> Node<A> {
     let shows = shows.into();
-    unavailable(&shows.class("tap button"), &shows, &why.into())
+    inert(
+        &shows.class("tap button"),
+        &shows,
+        Inert::Refused(&why.into()),
+    )
 }
 
-fn unavailable<A: Clone + 'static>(class: &str, shows: &Shows, why: &str) -> Node<A> {
+/// A button that the view says waits: the program cannot take its press yet. It has no handler, and what it shows is
+/// all that says the wait, so show words or a drawing that do. Its words are ink, not the act colour; a drawing keeps
+/// its colours. No wheel is drawn on it, also while the host's mark for an unanswered press is on it. [`button`] in
+/// its place is the same element, which takes a press at once unless that mark is still on it; a button that goes to a
+/// link is another element.
+///
+/// ```
+/// use components::button_waiting;
+/// let disc = button_waiting::<&str>("Waiting for the microphone");
+/// ```
+#[must_use]
+pub fn button_waiting<A: Clone + 'static>(shows: impl Into<Shows>) -> Node<A> {
+    let shows = shows.into();
+    inert(&shows.class("tap button"), &shows, Inert::Waiting)
+}
+
+/// Why a button takes no press.
+#[derive(Clone, Copy)]
+enum Inert<'a> {
+    Waiting,
+    Refused(&'a str),
+}
+
+fn inert<A: Clone + 'static>(class: &str, shows: &Shows, inert: Inert) -> Node<A> {
     let mut kids = shows.nodes();
-    kids.push(view! { Span "why" [why] });
+    match inert {
+        Inert::Waiting => {}
+        Inert::Refused(why) => kids.push(view! { Span "why" [why] }),
+    }
     Go::tap(None, class, kids, |e, _| {
-        shows.named(e.set(AriaDisabled, "true"), Some(why))
+        let e = e.set(AriaDisabled, "true");
+        match inert {
+            Inert::Waiting => shows.named(e.set(Data("waiting"), "true"), None),
+            Inert::Refused(why) => shows.named(e, Some(why)),
+        }
     })
 }
 
@@ -114,7 +148,7 @@ pub(crate) fn main_act<A: Clone + 'static>(label: &Label, go: Result<Go<A>, Stri
     let class = "tap button main";
     match go {
         Ok(go) => Go::tap(Some(go), class, label.nodes(), |e, _| e),
-        Err(why) => unavailable(class, &label.clone().into(), &why),
+        Err(why) => inert(class, &label.clone().into(), Inert::Refused(&why)),
     }
 }
 
@@ -123,10 +157,12 @@ pub(crate) fn way_back<A: Clone + 'static>(label: &Label, go: Go<A>) -> Node<A> 
     Go::tap(Some(go), "tap button back", label.nodes(), |e, _| e)
 }
 
-/// An edged button, or one that is a drawing, in the states a finger, a key, an answer and a refusal give it. The first
-/// four are drawn alike here: what holds a press, a ring or a wait is the browser, and the gallery's scene makes it so.
-fn held(piece: &'static str, shows: &Shows, why: &str) -> Vec<Catalogued> {
+/// An edged button, or one that is a drawing, in the states a finger, a key, an answer, a refusal and a wait of the
+/// view's give it; `waits` is what it shows then. What holds a press, a ring or the host's mark is the browser, and the
+/// gallery's scene makes it so.
+fn held(piece: &'static str, shows: &Shows, why: &str, waits: &Shows) -> Vec<Catalogued> {
     let can = || button(shows.clone(), Go::Act(()));
+    let own = || button_waiting(waits.clone());
     crate::catalogue::states(
         piece,
         [
@@ -135,6 +171,10 @@ fn held(piece: &'static str, shows: &Shows, why: &str) -> Vec<Catalogued> {
             ("keyboard ring", can()),
             ("waiting", can()),
             ("refused", button_unavailable(shows.clone(), why)),
+            ("own wait", own()),
+            ("own wait, pressed", own()),
+            ("own wait, keyboard ring", own()),
+            ("own wait, marked", own()),
         ],
     )
 }
@@ -142,9 +182,11 @@ fn held(piece: &'static str, shows: &Shows, why: &str) -> Vec<Catalogued> {
 /// The button in each of its states.
 #[must_use]
 pub(crate) fn catalogue() -> Vec<Catalogued> {
-    let dial = el_for::<Never>(Tag::Span, "", "dial")
-        .child(text("Record"))
-        .node();
+    let dial = |words: &str| {
+        el_for::<Never>(Tag::Span, "", "dial")
+            .child(text(words))
+            .node()
+    };
     let mut all = crate::catalogue::states(
         "button",
         [
@@ -164,11 +206,13 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
         "outlined_button",
         &"Stop".into(),
         "Nothing is playing",
+        &"Waiting for Ada".into(),
     ));
     all.extend(held(
         "round_button",
-        &Shows::drawn("Record", vec![dial]),
+        &Shows::drawn("Record", vec![dial("Record")]),
         "Allow the microphone first",
+        &Shows::drawn("Waiting for the microphone", vec![dial("Waiting")]),
     ));
     all
 }

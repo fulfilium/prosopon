@@ -374,8 +374,18 @@
 
 .button[aria-disabled="true"] {
   background: none;
-  color: var(--note);
   cursor: default;
+}
+
+/* Pale is refused. */
+.button[aria-disabled="true"]:not([data-waiting]) {
+  color: var(--note);
+}
+
+/* The act colour says "press me", so the words of a button that waits are ink. A drawing keeps the colour it
+   inherits. */
+.button[data-waiting]:not(.drawn) {
+  color: var(--ink);
 }
 
 .button:is(.main, .drawn):has(> .why) {
@@ -426,7 +436,7 @@
   opacity: 0.8;
 }
 
-.button.drawn[aria-disabled="true"] > :not(.why) {
+.button.drawn[aria-disabled="true"]:not([data-waiting]) > :not(.why) {
   opacity: 0.5;
 }
 
@@ -998,9 +1008,10 @@ textarea.field-input {
   border-radius: var(--r-control);
 }
 
-/* A control whose press waits for its answer (the host sets `aria-busy`; a message being written says its own, below). It takes no press. A wait that
-   passes 300 ms dims it, hides its label and shows a spinner; an answer sooner removes the mark before any of
-   that shows. The spinner is a ring of `currentColor` with a quarter masked away, so it holds no colour. */
+/* A control whose press waits for its answer (the host sets `aria-busy`; a message being written says its own,
+   below). It takes no press. A wait that passes 300 ms dims it, hides its label and shows a spinner, except on a
+   button that waits by the view's word (below); an answer sooner removes the mark before any of that shows. The
+   spinner is a ring of `currentColor` with a quarter masked away, so it holds no colour. */
 [aria-busy="true"] {
   position: relative;
   pointer-events: none;
@@ -1073,6 +1084,22 @@ textarea.field-input {
   [aria-busy="true"]:not(.choice > *, .toggle, .checkbox)::after {
     animation: busy-show 1ms linear 300ms forwards;
   }
+}
+
+/* What the view says waits (`button_waiting`) says it in what it shows. The veil and the wheel above are for the host's
+   mark, which tells of a press whose answer the view cannot know yet. */
+.button[data-waiting] {
+  animation: none;
+  cursor: progress;
+}
+
+.button.drawn[data-waiting] > * {
+  animation: none;
+}
+
+.button[data-waiting]::before,
+.button[data-waiting]::after {
+  content: none;
 }
 
 /* A field of Typst source (`web/src/prosopon/sourcefield.ts`): the textarea sits over its own shaded copy, so both must set

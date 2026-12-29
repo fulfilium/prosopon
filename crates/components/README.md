@@ -22,6 +22,8 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   `Tone::Destructive.button(label, go)` takes something away. An action of a sheet takes the same `Tone`. No button here is
   filled: that is the main act, which `Body` alone draws. `button_unavailable(label, why)` has no handler and
   says why to a screen reader (`aria-disabled`, and the words). A press that is on its way is the host's `aria-busy`.
+- `button_waiting(shows)` is a button that the view says waits, as while a browser asks for the microphone. What it shows
+  says the wait; it takes no press, and `button(shows, go)` in its place is the same element.
 - A button has an edge where the page sets `--control-edge` on an element around it, the property that is also the edge
   of a field. Its corners are `--r-control`.
 - A button shows `Shows`: words, or `Shows::drawn(name, nodes)`, a drawing with the name a screen reader says. A drawing
