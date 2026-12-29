@@ -169,6 +169,25 @@ impl<F: Faces> Circuit<F> {
     pub fn layer(&self, id: Id) -> &Node {
         &self.table.nodes[id.0]
     }
+
+    /// Each input, with each of its names, in the order in which they got the names: the input that
+    /// [`restart`](Circuit::restart) adds comes last.
+    pub fn inputs(&self) -> impl Iterator<Item = (Id, &str)> {
+        named(&self.table.names).filter(|(id, _)| self.is_input(*id))
+    }
+
+    /// The layer that comes out at each output, in the order of the outputs. Two of them may be one layer.
+    pub fn outputs(&self) -> impl Iterator<Item = (Id, &str)> {
+        named(&self.outputs)
+    }
+
+    pub(crate) fn is_input(&self, id: Id) -> bool {
+        matches!(self.layer(id).layer.term(), Some(Term::Input))
+    }
+}
+
+fn named(names: &[(Id, String)]) -> impl Iterator<Item = (Id, &str)> {
+    names.iter().map(|(id, name)| (*id, name.as_str()))
 }
 
 /// A circuit has more than one clock.

@@ -6,12 +6,15 @@
 //! - [`Circuit::start`] runs it, one tick at a time.
 //! - Its `Display` is its text, as equations.
 //! - [`Circuit::restart`] is the circuit that a truth starts again.
+//! - [`Circuit::delay`] is the delay from one layer to another, and [`Circuit::work`] counts the operations of a tick.
+//! - [`Circuit::same`] is which layers of a changed circuit are still the same.
 
 mod circuit;
 #[cfg(test)]
 mod laws;
 mod layer;
 pub mod numbers;
+mod readings;
 mod run;
 mod signal;
 mod store;

@@ -1,8 +1,8 @@
 //! The text of a circuit: the equations of `docs/circuit-language.md`.
 //!
 //! There is an equation for each output, for each layer with a name, and for each layer but a constant that is used more
-//! than once, which gets a name here when it has none. All others stand where they are used. So a loop always goes through a name: the
-//! layer where one enters it is used from outside and from the loop.
+//! than once, which gets a name here when it has none. All others stand where they are used. So a loop always goes
+//! through a name: the layer where one enters it is used from outside and from the loop.
 
 use std::collections::btree_map::{BTreeMap, Entry};
 use std::collections::{BTreeSet, HashMap};
@@ -87,7 +87,7 @@ impl<'a, F: Faces> Text<'a, F> {
         let mut taken = Taken(WORDS.map(str::to_owned).into());
         let mut inner = vec![];
         for (id, name) in &circuit.table.names {
-            if is_input(circuit, *id) && !text.names.contains_key(id) {
+            if circuit.is_input(*id) && !text.names.contains_key(id) {
                 text.name(*id, name, &mut taken);
             } else {
                 inner.push((id, name));
@@ -299,10 +299,6 @@ impl<'a, F: Faces> Text<'a, F> {
     }
 }
 
-fn is_input<F: Faces>(circuit: &Circuit<F>, id: Id) -> bool {
-    matches!(circuit.layer(id).layer.term(), Some(Term::Input))
-}
-
 /// A number as short as it can be and still the same.
 fn constant<K: Kind>(value: K) -> (Close, String) {
     let text = format!("{value:?}");
@@ -319,7 +315,7 @@ impl<F: Faces> fmt::Display for Circuit<F> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let text = Text::new(self);
         let (inputs, defined): (Vec<_>, Vec<_>) =
-            text.names.iter().partition(|(id, _)| is_input(self, **id));
+            text.names.iter().partition(|(id, _)| self.is_input(**id));
         let ports = |ports: &mut dyn Iterator<Item = (&Id, &String)>| {
             ports
                 .map(|(id, name)| text.port(*id, name))

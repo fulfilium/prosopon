@@ -18,8 +18,17 @@ pub struct Frame;
 impl Clock for Sound {}
 impl Clock for Frame {}
 
-/// What goes in at each tick, and what comes out: one of each kind and size.
-pub type Port = (f32, f64, bool, [f32; PLACES], [f64; PLACES], [bool; PLACES]);
+/// What goes in at each tick, and what comes out: one of each kind and size, and a second `f32`, so that two of them differ in
+/// nothing but which one they are.
+pub type Port = (
+    f32,
+    f64,
+    bool,
+    [f32; PLACES],
+    [f64; PLACES],
+    [bool; PLACES],
+    f32,
+);
 type Ports<'p, C> = <Port as Values>::Signals<'p, C>;
 type Names = <Port as Values>::Names;
 
@@ -30,7 +39,7 @@ pub fn values(ports: &<Port as Values>::Ports, values: Port) -> Vec<(Id, Vec<u64
     }
     let mut layers = vec![];
     Port::named(ports, &SOUND, &mut layers);
-    let (a, b, c, more, wides, truths) = values;
+    let (a, b, c, more, wides, truths, second) = values;
     let bits = [
         vec![a.bits()],
         vec![b.bits()],
@@ -38,6 +47,7 @@ pub fn values(ports: &<Port as Values>::Ports, values: Port) -> Vec<(Id, Vec<u64
         bank(more),
         bank(wides),
         bank(truths),
+        vec![second.bits()],
     ];
     layers.into_iter().map(|(id, _)| id).zip(bits).collect()
 }
@@ -74,7 +84,8 @@ impl<'a> Tape<'a> {
             std::array::from_fn(|_| tape.value())
         }
         let one = (self.value(), self.value(), self.value());
-        (one.0, one.1, one.2, bank(self), bank(self), bank(self))
+        let banks = (bank(self), bank(self), bank(self));
+        (one.0, one.1, one.2, banks.0, banks.1, banks.2, self.value())
     }
 }
 
@@ -201,8 +212,8 @@ impl<'p, C: Clock> Pool<'p, C> {
             one: Shelves::new(),
             many: Shelves::new(),
         };
-        if let Some((narrow, wide, truth, narrows, wides, truths)) = inputs {
-            (pool.one.narrow, pool.many.narrow) = (vec![narrow], vec![narrows]);
+        if let Some((narrow, wide, truth, narrows, wides, truths, second)) = inputs {
+            (pool.one.narrow, pool.many.narrow) = (vec![narrow, second], vec![narrows]);
             (pool.one.wide, pool.many.wide) = (vec![wide], vec![wides]);
             (pool.one.truth, pool.many.truth) = (vec![truth], vec![truths]);
         }
@@ -217,6 +228,7 @@ impl<'p, C: Clock> Pool<'p, C> {
             self.many.pick(sheet, tape),
             self.many.pick(sheet, tape),
             self.many.pick(sheet, tape),
+            self.one.pick(sheet, tape),
         )
     }
 }
@@ -410,10 +422,10 @@ impl<'t, 'c> Growth<'t, 'c> {
     }
 }
 
-const SOUND: Names = ("a", "b", "c", "as", "bs", "cs");
-const FRAME: Names = ("d", "e", "f", "ds", "es", "fs");
-const HEARD: Names = ("u", "v", "w", "us", "vs", "ws");
-const DRAWN: Names = ("x", "y", "z", "xs", "ys", "zs");
+const SOUND: Names = ("a", "b", "c", "as", "bs", "cs", "a2");
+const FRAME: Names = ("d", "e", "f", "ds", "es", "fs", "d2");
+const HEARD: Names = ("u", "v", "w", "us", "vs", "ws", "u2");
+const DRAWN: Names = ("x", "y", "z", "xs", "ys", "zs", "x2");
 
 pub fn one(tape: &mut Tape<'_>) -> Circuit<One> {
     Circuit::new("one", (SOUND, HEARD), |sheet, inputs| {

@@ -29,7 +29,7 @@ impl<'a, F: Faces> Meaning<'a, F> {
     ) -> Self {
         let known = circuit.layers().map(|(id, node)| {
             let ticks = order.iter().filter(|clock| **clock == node.clock).count();
-            let input = matches!(node.layer.term(), Some(Term::Input));
+            let input = circuit.is_input(id);
             let known = |at| input.then(|| inputs(id, at % node.places, at / node.places));
             (0..ticks * node.places).map(known).collect()
         });

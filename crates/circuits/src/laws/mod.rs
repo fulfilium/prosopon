@@ -7,14 +7,15 @@ mod meaning;
 use std::cell::RefCell;
 
 use clocked::Runner;
+use clocked::wiring::Delay;
 use proptest::prelude::*;
 use proptest::test_runner::TestRunner;
 
 use self::bits::row;
-use self::grow::{Frame, Port, Sound, Tape, Two, values};
+use self::grow::{Drawn, Frame, Port, Sound, Tape, Two, values};
 use self::meaning::Meaning;
 use crate::circuit::{Circuit, ClockName, Node, Table, Values};
-use crate::layer::{Held, Id, Term};
+use crate::layer::{Held, Id, Layer, Term};
 
 const TICKS: usize = 48;
 
@@ -38,6 +39,11 @@ fn clocks(order: &[bool]) -> Vec<ClockName> {
     order.iter().map(clock).collect()
 }
 
+/// The ticks of `clock` in the order of all of them.
+fn ticks(clocks: &[ClockName], clock: ClockName) -> impl Iterator<Item = usize> {
+    (0..clocks.len()).filter(move |at| clocks[*at] == clock)
+}
+
 /// One tick of a run.
 struct Heard {
     /// What each layer gives, whichever clock it is on.
@@ -46,6 +52,13 @@ struct Heard {
     given: Vec<(Id, Vec<u64>)>,
     /// What came out for each output of the clock.
     gave: Vec<(Id, Vec<u64>)>,
+}
+
+impl Heard {
+    fn given(&self, input: Id) -> &[u64] {
+        let given = self.given.iter().find(|(id, _)| *id == input);
+        &given.expect("an input of the clock").1
+    }
 }
 
 /// The run at each tick of the order. The inputs are those of `ports`.
@@ -103,7 +116,7 @@ fn written_out(circuit: &Circuit<Two>, written: impl Fn(Id) -> bool) -> (Circuit
 
         fn parts(&self, layer: Held) -> Held {
             layer.moved(|part| {
-                let input = matches!(self.circuit.layer(part).layer.term(), Some(Term::Input));
+                let input = self.circuit.is_input(part);
                 if !input && (self.written)(part) && self.nodes.borrow().len() < MOST {
                     self.put(part)
                 } else {
@@ -160,6 +173,22 @@ fn is_the_same_written_out(
     let circuit = grow::two(&mut tape);
     let written = written(&circuit, &mut tape);
     let (written, went) = written_out(&circuit, written);
+    let (classes, copies) = (circuit.same(&circuit), circuit.same(&written));
+    prop_assert_eq!(
+        copies.len(),
+        written.layers().count(),
+        "a copy is like nothing in {}",
+        circuit
+    );
+    for (id, class) in classes {
+        prop_assert_eq!(
+            copies[&went[id.0]],
+            class,
+            "the copy of {:?} of {}",
+            id,
+            circuit
+        );
+    }
     let (once, often) = (
         history(&circuit, order, ports),
         history(&written, order, ports),
@@ -186,18 +215,13 @@ proptest! {
         let circuit = grow::two(&mut Tape::new(&tape));
         let heard = history(&circuit, &order, &ports);
         let clocks = clocks(&order);
-        // The rows of the ticks of one clock, one for each.
-        let ticks = |clock: ClockName| heard.iter().zip(&clocks).filter(move |(_, at)| **at == clock);
         let at = |id: Id, tick: usize| {
-            let (heard, _) = ticks(circuit.layer(id).clock).nth(tick).expect("a tick of the order");
-            heard
+            let at = ticks(&clocks, circuit.layer(id).clock).nth(tick);
+            &heard[at.expect("a tick of the order")]
         };
-        let meaning = Meaning::new(&circuit, &clocks, |id, place, tick| {
-            let given = at(id, tick).given.iter().find(|(input, _)| *input == id);
-            given.expect("an input of the clock").1[place]
-        });
+        let meaning = Meaning::new(&circuit, &clocks, |id, place, tick| at(id, tick).given(id)[place]);
         for (id, node) in circuit.layers() {
-            for tick in 0..ticks(node.clock).count() {
+            for tick in 0..ticks(&clocks, node.clock).count() {
                 let meant: Vec<u64> = (0..node.places).map(|place| meaning.bits(id, place, tick)).collect();
                 prop_assert_eq!(&at(id, tick).rows[id.0], &meant, "{:?} at its tick {} of {}", id, tick, circuit);
             }
@@ -213,7 +237,7 @@ proptest! {
     fn a_definition_takes_the_place_of_its_name(tape in choices(300), order in order(), ports in choices(200)) {
         is_the_same_written_out(&tape, &order, &ports, |circuit, tape| {
             let used = circuit.layers().flat_map(|(_, node)| node.layer.parts());
-            let defined: Vec<Id> = used.filter(|id| !matches!(circuit.layer(*id).layer.term(), Some(Term::Input))).collect();
+            let defined: Vec<Id> = used.filter(|id| !circuit.is_input(*id)).collect();
             let name = (!defined.is_empty()).then(|| defined[tape.below(defined.len())]);
             Box::new(move |id| Some(id) == name)
         })?;
@@ -222,6 +246,54 @@ proptest! {
     #[test]
     fn a_shared_value_is_its_definition_at_each_use(tape in choices(300), order in order(), ports in choices(200)) {
         is_the_same_written_out(&tape, &order, &ports, |_, _| Box::new(|_| true))?;
+    }
+
+    #[test]
+    fn a_change_is_not_heard_before_its_delay(
+        tape in choices(300),
+        order in order(),
+        ports in choices(200),
+        others in choices(200),
+        which in any::<prop::sample::Index>(),
+        from in 0..TICKS,
+    ) {
+        let circuit = grow::two(&mut Tape::new(&tape));
+        let (heard, other) = (history(&circuit, &order, &ports), history(&circuit, &order, &others));
+        let clocks = clocks(&order);
+        let inputs: Vec<Id> = circuit.inputs().map(|(id, _)| id).collect();
+        let input = *which.get(&inputs);
+        let meaning = Meaning::new(&circuit, &clocks, |id, place, tick| {
+            let at = ticks(&clocks, circuit.layer(id).clock).nth(tick).expect("a tick of the order");
+            let heard = if id == input && at >= from { &other } else { &heard };
+            heard[at].given(id)[place]
+        });
+        for (id, node) in circuit.layers() {
+            let delay = circuit.delay(input, id);
+            for (tick, at) in ticks(&clocks, node.clock).enumerate() {
+                if Delay::After(at as u64) < Delay::After(from as u64) + delay {
+                    let meant: Vec<u64> = (0..node.places).map(|place| meaning.bits(id, place, tick)).collect();
+                    prop_assert_eq!(&heard[at].rows[id.0], &meant, "{:?} hears {:?} after {:?} in {}", id, input, delay, circuit);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn what_is_the_same_has_the_same_value(tape in choices(300), order in order(), ports in choices(200)) {
+        let (old, new) = changed(&tape);
+        let clocks = clocks(&order);
+        let (heard, heard_new) = (history(&old, &order, &ports), history(&new, &order, &ports));
+        prop_assert_eq!(old.same(&old).len(), old.layers().count());
+        for (of, heard_of) in [(&old, &heard), (&new, &heard_new)] {
+            for (id, first) in old.same(of) {
+                for at in ticks(&clocks, of.layer(id).clock) {
+                    prop_assert_eq!(
+                        &heard_of[at].rows[id.0], &heard[at].rows[first.0],
+                        "{:?} of {} is {:?} of {}", id, of, first, old
+                    );
+                }
+            }
+        }
     }
 
     #[test]
@@ -246,12 +318,35 @@ proptest! {
     }
 }
 
+/// The circuit of a tape, and the same one with a constant in the place of one of its layers. A circuit of inputs alone has
+/// no such layer, and stays as it is.
+fn changed(tape: &[u32]) -> (Circuit<Two>, Circuit<Two>) {
+    fn constant<K: Drawn>(tape: &mut Tape<'_>) -> Held {
+        K::layer(Term::Is(tape.value()))
+    }
+    let old = grow::two(&mut Tape::new(tape));
+    let mut tape = Tape::new(tape);
+    let mut new = grow::two(&mut tape);
+    let written: Vec<usize> = (0..old.table.nodes.len())
+        .filter(|at| !old.is_input(Id(*at)))
+        .collect();
+    if !written.is_empty() {
+        let layer = &mut new.table.nodes[written[tape.below(written.len())]].layer;
+        *layer = match layer {
+            Layer::Narrow(_) => constant::<f32>(&mut tape),
+            Layer::Wide(_) => constant::<f64>(&mut tape),
+            Layer::Truth(_) => constant::<bool>(&mut tape),
+        };
+    }
+    (old, new)
+}
+
 /// How many of 1,000 circuits do what the laws are about: a choice goes both ways, a crossing brings a value and then
-/// another, and a loop comes back to itself with a value that changes.
+/// another, a loop comes back to itself with a value that changes, and one change leaves a delay the same and not another.
 #[test]
 fn the_random_circuits_branch_cross_and_loop() {
     let mut runner = TestRunner::deterministic();
-    let (mut branch, mut cross, mut back) = (0, 0, 0);
+    let (mut branch, mut cross, mut back, mut split) = (0, 0, 0, 0);
     for _ in 0..1000 {
         let mut sample = |strategy: BoxedStrategy<Vec<u32>>| {
             strategy
@@ -300,12 +395,17 @@ fn the_random_circuits_branch_cross_and_loop() {
             matches!(term, Term::Earlier { of, .. } if circuit.layer(of).clock != circuit.layer(id).clock)
                 && changes(id)
         });
+        let (_, new) = changed(&tape);
+        let still = circuit.same(&new);
+        let delays = new.layers().filter(|(_, node)| node.layer.kept().is_some());
+        let (kept, lost): (Vec<_>, Vec<_>) = delays.partition(|(id, _)| still.contains_key(id));
+        split += usize::from(!kept.is_empty() && !lost.is_empty());
         back +=
             some(&|id, term| matches!(term, Term::Earlier { .. }) && comes_back(id) && changes(id));
     }
-    println!("of 1,000 circuits {branch} branch, {cross} cross and {back} loop");
+    println!("of 1,000 circuits {branch} branch, {cross} cross, {back} loop and {split} split");
     assert!(
-        branch.min(cross).min(back) > 400,
-        "{branch} branch, {cross} cross, {back} loop"
+        branch.min(cross).min(back).min(split) > 400,
+        "{branch} branch, {cross} cross, {back} loop, {split} split"
     );
 }
