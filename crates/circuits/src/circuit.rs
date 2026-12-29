@@ -3,6 +3,7 @@
 use std::any::{TypeId, type_name};
 use std::cell::RefCell;
 use std::marker::PhantomData;
+use std::ops::Deref;
 use std::sync::Arc;
 
 use clocked::Clock;
@@ -69,15 +70,22 @@ pub struct Table<S: Set> {
     pub calls: Vec<Call<S>>,
 }
 
-/// A call has its definition, which was finished before the call was written, so no definition calls itself. The layers that
-/// are its outputs stand next to each other in the table, in the order of the outputs.
+/// A call of a definition. It has its definition, which was finished before the call was written, so no definition calls
+/// itself. The layers that are its outputs stand next to each other in the table, in the order of the outputs.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Call<S: Set> {
     pub definition: Arc<Definition<S>>,
     /// How many layers stand before it. Its outputs come next, when it has some.
-    pub first: usize,
+    pub(crate) first: usize,
     /// The layer that each input of the definition hears.
     pub inputs: Vec<Id>,
+}
+
+impl<S: Set> Call<S> {
+    /// The layer of the caller that is each output of the definition, in their order.
+    pub fn outputs(&self) -> impl Iterator<Item = Id> {
+        (self.first..).map(Id).take(self.definition.outputs.len())
+    }
 }
 
 impl<S: Set> Table<S> {
@@ -116,12 +124,38 @@ impl<S: Set> Table<S> {
 }
 
 /// What a circuit is without the types of what goes in and out: a table with a name, inputs and outputs. The inputs are its
-/// first layers, in their order.
+/// first layers, in their order. A [`Circuit`] is one, and behind each of its [calls](Definition::calls) stands one, so a
+/// reading of a circuit that goes on into what it calls is one function of a definition.
+///
+/// ```
+/// use circuits::{Definition, On, numbers::{Circuit, Numbers}};
+/// struct Sound;
+/// impl clocked::Clock for Sound {}
+///
+/// let louder = Circuit::<On<Sound, f32, f32>>::new("louder", ("x", "out"), |_, x| x * 2.0);
+/// let both = Circuit::<On<Sound, (f32, f32), f32>>::new("both", (("a", "b"), "out"), |p, (a, b)| {
+///     let mix = (a + b).named("mix");
+///     p.call(&louder, mix)
+/// });
+/// fn outline(definition: &Definition<Numbers>) -> String {
+///     let names: Vec<_> = definition.names().into_values().collect();
+///     let calls: Vec<_> = definition.calls().iter().map(|call| outline(&call.definition)).collect();
+///     format!("{}: {} [{}]", definition.name(), names.join(" "), calls.join(", "))
+/// }
+/// assert_eq!(outline(&both), "both: a b mix out [louder: x out []]");
+///
+/// let [call] = both.calls() else { panic!() };
+/// assert_eq!(both.names()[&call.inputs[0]], "mix");
+/// assert_eq!(call.outputs().next(), both.outputs().next().map(|(out, _)| out));
+/// assert_eq!(call.definition.equations(), "louder(x) -> out\n  out = x * 2\n");
+/// ```
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Definition<S: Set> {
-    pub name: String,
-    pub table: Table<S>,
-    pub outputs: Vec<(Id, String)>,
+    pub(crate) name: String,
+    /// The clock that its text does not say.
+    pub(crate) home: ClockName,
+    pub(crate) table: Table<S>,
+    pub(crate) outputs: Vec<(Id, String)>,
 }
 
 /// A function from input signals to output signals, as data, over the operations of the set `S`. For numbers it is
@@ -132,6 +166,8 @@ pub struct Definition<S: Set> {
 ///
 /// A layer has only earlier layers of the table as its parts, except through a delay or a crossing, so the order of the
 /// table is an order in which a tick can be worked out.
+///
+/// It derefs to its [`Definition`], where its name, layers, calls, names and delays are asked.
 pub struct Circuit<S: Set, F: Faces<S>> {
     pub(crate) definition: Arc<Definition<S>>,
     pub(crate) ports: (F::Into, F::From),
@@ -227,6 +263,7 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
         let from = F::outputs(&names, &body(sheet, inputs), &mut outputs);
         let definition = Definition {
             name: name.to_owned(),
+            home: F::clock(),
             table: table.into_inner(),
             outputs,
         };
@@ -235,34 +272,55 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
             ports: (into, from),
         }
     }
+}
+
+impl<S: Set, F: Faces<S>> Deref for Circuit<S, F> {
+    type Target = Definition<S>;
+
+    fn deref(&self) -> &Definition<S> {
+        &self.definition
+    }
+}
+
+impl<S: Set> Definition<S> {
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
 
     /// The layers, each after its parts.
     pub fn layers(&self) -> impl Iterator<Item = (Id, &Node<S>)> {
-        let nodes = self.definition.table.nodes.iter().enumerate();
+        let nodes = self.table.nodes.iter().enumerate();
         nodes.map(|(at, node)| (Id(at), node))
     }
 
     #[must_use]
     pub fn layer(&self, id: Id) -> &Node<S> {
-        self.definition.table.node(id)
+        self.table.node(id)
     }
 
     /// The layers that `id` has as its parts, one for each place where it has one. An output of a call has what the call
     /// hears.
     #[must_use]
     pub fn parts(&self, id: Id) -> Vec<Id> {
-        self.definition.table.parts(id)
+        self.table.parts(id)
     }
 
     /// Each input, with each of its names, in the order in which they got the names: the input that
     /// [`restart`](Circuit::restart) adds comes last.
     pub fn inputs(&self) -> impl Iterator<Item = (Id, &str)> {
-        named(&self.definition.table.names).filter(|(id, _)| self.definition.table.is_input(*id))
+        named(&self.table.names).filter(|(id, _)| self.table.is_input(*id))
     }
 
     /// The layer that comes out at each output, in the order of the outputs. Two of them may be one layer.
     pub fn outputs(&self) -> impl Iterator<Item = (Id, &str)> {
-        named(&self.definition.outputs)
+        named(&self.outputs)
+    }
+
+    /// The calls, in the order in which they were written.
+    #[must_use]
+    pub fn calls(&self) -> &[Call<S>] {
+        &self.table.calls
     }
 }
 

@@ -190,6 +190,7 @@ fn with_copies<S: Grows>(
     let copies = Circuit {
         definition: Arc::new(Definition {
             name: circuit.definition.name.clone(),
+            home: circuit.definition.home,
             table: Table {
                 nodes: nodes.into_inner(),
                 ..Table::new()
@@ -381,7 +382,8 @@ fn a_change_is_not_heard_before_its_delay<S: Grows>(
         history(&circuit, order, ports),
         history(&circuit, order, others),
     );
-    let (written, went) = circuit.written_out_from();
+    let written = circuit.written_out();
+    let (_, went) = circuit.definition.written_out_from();
     let clocks = clocks(order);
     let inputs: Vec<Id> = circuit.inputs().map(|(id, _)| id).collect();
     let input = *which.get(&inputs);
@@ -730,6 +732,11 @@ macro_rules! laws {
                 #[test]
                 fn the_text_says_what_a_circuit_gives(tape in choices(300), order in order(), ports in choices(200)) {
                     super::the_text_says_what_a_circuit_gives::<$set>(&tape, &order, &ports)?;
+                }
+
+                #[test]
+                fn a_text_is_the_equations_of_what_it_calls(tape in choices(300)) {
+                    super::texts::a_text_is_the_equations_of_what_it_calls::<$set>(&tape)?;
                 }
 
                 #[test]
