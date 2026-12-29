@@ -164,6 +164,60 @@ pub(crate) fn hold<M: Clone>(older: &Node<M>, newest: &Node<M>) -> Node<M> {
     Node::Element(element)
 }
 
+/// The rows that stand in both views and draw something else in `now`.
+pub(crate) fn rewritten<M: Clone>(was: &Node<M>, now: &Node<M>) -> BTreeSet<Path> {
+    let now = rows(now);
+    let now = by_path(&now);
+    let differs = |(path, row): &(Path, &Node<M>)| now.get(path).is_some_and(|to| !alike(row, to));
+    let was = rows(was).into_iter().filter(differs);
+    was.map(|(path, _)| path).collect()
+}
+
+/// `older` with each row of `told` as `newest` draws it, in the place where `older` has it. A row that `newest` lacks
+/// stays as `older` draws it.
+pub(crate) fn retold<M: Clone>(older: Node<M>, newest: &Node<M>, told: &BTreeSet<Path>) -> Node<M> {
+    if told.is_empty() {
+        return older;
+    }
+    let newest = rows(newest);
+    let newest = newest.into_iter().filter(|(path, _)| told.contains(path));
+    retell(&older, &newest.collect(), &mut Vec::new())
+}
+
+fn retell<M: Clone>(node: &Node<M>, told: &BTreeMap<Path, &Node<M>>, at: &mut Path) -> Node<M> {
+    if !has_list(node) {
+        return node.clone();
+    }
+    match node {
+        Node::Lazy(lazy) => retell(lazy.drawn(), told, at),
+        Node::Element(element) => {
+            let mut element = element.clone();
+            element.kids = match element.kids {
+                Kids::Plain(kids) => {
+                    Kids::Plain(kids.iter().map(|kid| retell(kid, told, at)).collect())
+                }
+                Kids::Keyed(keying, mut run) => {
+                    for (key, kid) in &mut run.0 {
+                        at.push(key.clone());
+                        match keying {
+                            Keying::Rows => {
+                                if let Some(row) = told.get(at) {
+                                    *kid = (*row).clone();
+                                }
+                            }
+                            Keying::Named => *kid = retell(kid, told, at),
+                        }
+                        at.pop();
+                    }
+                    Kids::Keyed(keying, run)
+                }
+            };
+            Node::Element(element)
+        }
+        Node::Text(..) | Node::Foreign(..) | Node::Block(..) => node.clone(),
+    }
+}
+
 /// The two views of one model around a message.
 pub(crate) struct Around<'v, M> {
     pub(crate) before: &'v Node<M>,

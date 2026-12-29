@@ -75,7 +75,7 @@ fn a_reading_the_gate_takes_builds_one_view() {
     let (mut rt, _) = Runtime::<Counter>::start(());
     let views = built(|| {
         for n in 1..=5 {
-            rt.reading(n);
+            rt.hear(n, Hearing::Reading, &Covered::default()).0;
         }
     });
     assert_eq!(views, 5);
@@ -88,8 +88,8 @@ fn readings_to_a_hidden_page_build_no_view_and_showing_it_builds_one() {
         rt.hide();
         let hidden = built(|| {
             for n in 1..=readings {
-                assert!(rt.reading(n).patches.is_empty());
-                rt.hear(n, Hearing::Reading, &Covered::default());
+                let (sent, _) = rt.hear(n, Hearing::Reading, &Covered::default());
+                assert!(sent.patches.is_empty());
                 rt.look(None, &[]);
                 assert_eq!(rt.news(), News::None);
             }
@@ -118,7 +118,7 @@ fn a_message_of_the_persons_builds_a_view_on_a_hidden_page_only_after_a_reading(
     rt.hide();
     let mut own = |n| built(|| drop(rt.own(n)));
     assert_eq!([own(1), own(2)], [0, 0]);
-    rt.reading(3);
+    rt.hear(3, Hearing::Reading, &Covered::default()).0;
     assert_eq!(built(|| drop(rt.own(4))), 2);
     assert_eq!(built(|| drop(rt.own(5))), 0);
     assert_eq!(built(|| drop(rt.apply())), 1);

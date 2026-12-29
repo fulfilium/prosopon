@@ -673,15 +673,16 @@ fn a_device_whose_things_do_not_read_is_told_as_that() {
     assert!(!drawn(&runtime).contains(UNREAD));
 }
 
-/// Another device's write that would change a row in view waits. The store's answer to the person's own write, taken or
-/// refused, does not, and it brings that write too, since it says all that the store holds.
+/// Another device's write that would change a row in view waits. This page draws all marks in one row. The store's
+/// answer that takes the person's write leaves that row as the model already read, so the other write waits on. The one
+/// that refuses it rewrites the row, which is then told as the model has it.
 #[test]
-fn an_answer_to_the_persons_write_does_not_wait() {
+fn an_answer_to_the_persons_write_tells_the_row_it_rewrites() {
     let theirs = Entry {
         key: "x0000".to_owned(),
         row: 3,
     };
-    for own in [1, REFUSED_FROM] {
+    for (own, waiting) in [(1, 1), (REFUSED_FROM, 0)] {
         let (mut runtime, _) = Running::start(());
         runtime.look(None, &(1..=40).collect::<Vec<u32>>());
         runtime.send(Msg::Act(Act::Mark(own)));
@@ -691,7 +692,7 @@ fn an_answer_to_the_persons_write_does_not_wait() {
         let mut record = Record::default();
         for (sent, heard) in [
             (vec![theirs.clone()], (Whose::Outside, 1)),
-            (letter, (Whose::Person, 0)),
+            (letter, (Whose::Person, waiting)),
         ] {
             record.take(&sent);
             let answer = stored(Heard::Took(record.answer(&[])));
@@ -700,7 +701,7 @@ fn an_answer_to_the_persons_write_does_not_wait() {
         }
         assert!(
             known(&runtime).marks.value.contains(&3),
-            "what waited went too"
+            "the model took it"
         );
     }
 }

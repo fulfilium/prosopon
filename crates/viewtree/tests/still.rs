@@ -112,7 +112,14 @@ fn after(steps: &[Step]) -> Runtime<List> {
     let (mut rt, _) = Runtime::<List>::start(());
     for step in steps {
         match step {
-            Step::Reading(rows) => drop(rt.reading(Msg::Reading(rows.clone()))),
+            Step::Reading(rows) => drop(
+                rt.hear(
+                    Msg::Reading(rows.clone()),
+                    Hearing::Reading,
+                    &Covered::default(),
+                )
+                .0,
+            ),
             Step::Bump(key) => drop(rt.own(Msg::Bump(*key))),
             Step::Look(anchor, mask) => drop(rt.look(*anchor, &ids(*mask))),
         }
@@ -146,7 +153,7 @@ proptest! {
     fn a_reading_never_moves_the_window(before in steps(), reading in rows()) {
         let mut rt = after(&before);
         let shown = in_view(&rt, rt.seen());
-        let frame = rt.reading(Msg::Reading(reading));
+        let frame = rt.hear(Msg::Reading(reading), Hearing::Reading, &Covered::default()).0;
         prop_assert!(rt.waiting() == 0 || frame.patches.is_empty());
         prop_assert_eq!(in_view(&rt, rt.seen()), shown);
     }
@@ -155,8 +162,8 @@ proptest! {
     #[test]
     fn a_reading_taken_twice_patches_nothing_the_second_time(before in steps(), reading in rows()) {
         let mut rt = after(&before);
-        drop(rt.reading(Msg::Reading(reading.clone())));
-        let again = rt.reading(Msg::Reading(reading));
+        drop(rt.hear(Msg::Reading(reading.clone()), Hearing::Reading, &Covered::default()).0);
+        let again = rt.hear(Msg::Reading(reading), Hearing::Reading, &Covered::default()).0;
         prop_assert!(again.patches.is_empty() && again.effects.is_empty());
     }
 
@@ -165,7 +172,7 @@ proptest! {
     #[test]
     fn a_sources_first_message_is_always_taken(before in steps(), waiting in rows(), load in rows()) {
         let mut rt = after(&before);
-        drop(rt.reading(Msg::Reading(waiting)));
+        drop(rt.hear(Msg::Reading(waiting), Hearing::Reading, &Covered::default()).0);
         drop(rt.hear(Msg::Reading(load.clone()), Hearing::Load, &Covered::default()));
         prop_assert_eq!(rt.model(), &load);
         prop_assert_eq!(rt.waiting(), 0);
@@ -266,7 +273,7 @@ proptest! {
         let start = || {
             let mut rt = after(&before);
             drop(rt.own(Msg::Bump(0)));
-            drop(rt.reading(Msg::Fold(waiting.clone())));
+            drop(rt.hear(Msg::Fold(waiting.clone()), Hearing::Reading, &Covered::default()).0);
             rt
         };
         let mut early = start();
@@ -291,7 +298,7 @@ proptest! {
     ) {
         let mut rt = after(&before);
         let name = wrote(&mut rt, Msg::Bump(key), "w");
-        drop(rt.reading(Msg::Reading(waiting)));
+        drop(rt.hear(Msg::Reading(waiting), Hearing::Reading, &Covered::default()).0);
         let covered = Covered { includes: BTreeSet::from([name.clone()]), ends: BTreeSet::from([name.clone()]) };
         let (_, whose) = rt.hear(Msg::Fold(landed.clone()), Hearing::Reading, &covered);
         prop_assert_eq!(whose, Whose::Person);
@@ -322,7 +329,7 @@ proptest! {
         drop(rt.apply());
         drop(rt.own(Msg::Bump(key)));
         let model = rt.model().clone();
-        let frame = rt.reading(Msg::Reading(model));
+        let frame = rt.hear(Msg::Reading(model), Hearing::Reading, &Covered::default()).0;
         prop_assert!(frame.patches.is_empty());
         prop_assert_eq!(rt.waiting(), 0);
     }

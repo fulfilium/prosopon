@@ -7,7 +7,9 @@ use crate::node::{Node, On};
 use crate::paint::Painter;
 use crate::patch::{self, Patch};
 use crate::state::ObjectKey;
-use crate::still::{Around, News, Path, Still, Window, added, count, hold, still, withheld};
+use crate::still::{
+    Around, News, Path, Still, Window, added, count, hold, retold, rewritten, still, withheld,
+};
 use crate::subpatch::SubPatch;
 use crate::subs::Subs;
 
@@ -33,9 +35,9 @@ pub trait Program {
         None
     }
     /// The writes the model sealed itself and that the store of record has neither taken nor refused. A message that
-    /// takes one out answers the person, so its picture does not wait. A program that says of a write when it reached
-    /// somebody keeps it here until then. A program whose host writes for it
-    /// ([`Runtime::pend`]) leaves this as it is.
+    /// takes one out answers the person, so what it rewrites on a row shows at once, on that row, which keeps its key.
+    /// The rows that it brings wait as those of any reading do. A program that says of a write when it reached
+    /// somebody keeps it here until then. A program whose host writes for it ([`Runtime::pend`]) leaves this as it is.
     fn unanswered(_model: &Self::Model) -> BTreeSet<ObjectKey> {
         BTreeSet::new()
     }
@@ -88,7 +90,14 @@ enum Picture<M> {
     Now,
     /// An older one: the view of the model now would change `rows` rows and move one that is in view. The page lacks
     /// `new` of them.
-    Behind { model: M, rows: u32, new: u32 },
+    Behind {
+        model: M,
+        rows: u32,
+        new: u32,
+        /// The rows that stand where the view of `model` has them and read as the model reads them now: an answer to
+        /// a write of the person's rewrote them.
+        told: BTreeSet<Path>,
+    },
     /// The model now, which nobody looks at, so its view is not built. The painter keeps the view the page had when
     /// it was hidden.
     Hidden(Owed<M>),
@@ -355,7 +364,10 @@ impl<P: Program> Runtime<P> {
     fn page(&self) -> Node<P::Msg> {
         match &self.picture {
             Picture::Now => P::view(&self.model),
-            Picture::Behind { model, .. } => hold(&P::view(model), &P::view(&self.model)),
+            Picture::Behind { model, told, .. } => {
+                let now = P::view(&self.model);
+                hold(&retold(P::view(model), &now, told), &now)
+            }
             Picture::Hidden(_) => self.shown.clone(),
         }
     }
@@ -429,19 +441,19 @@ impl<P: Program<Model: Clone>> Runtime<P> {
 
     /// Draws the model now if that leaves the rows in view as the view of `seen` has them; else the lists stay
     /// those of `seen`. The rest of the page is of the model now either way, so it is there when the rows are weighed.
-    fn weigh(&mut self, seen: P::Model) -> Vec<Patch> {
-        let view;
-        let older = match self.picture {
+    /// The rows of `rewritten`, and those rewritten before while the page is behind, are those of the model now.
+    fn weigh(&mut self, seen: P::Model, mut rewritten: BTreeSet<Path>) -> Vec<Patch> {
+        let older = match &self.picture {
             // The view of `seen` is on the page already.
-            Picture::Now => &self.shown,
-            Picture::Behind { .. } => {
-                view = P::view(&seen);
-                &view
+            Picture::Now => self.shown.clone(),
+            Picture::Behind { told, .. } => {
+                rewritten.extend(told.iter().cloned());
+                P::view(&seen)
             }
             Picture::Hidden(_) => return Vec::new(),
         };
         let now = P::view(&self.model);
-        let shown = hold(older, &now);
+        let shown = hold(&retold(older, &now, &rewritten), &now);
         match still(&shown, &now, &self.window) {
             Still::Taken => {
                 self.picture = Picture::Now;
@@ -455,26 +467,21 @@ impl<P: Program<Model: Clone>> Runtime<P> {
                     model: seen,
                     rows,
                     new,
+                    told: rewritten,
                 };
                 self.paint(shown)
             }
         }
     }
 
-    /// A message the person did not make. The model takes it and its effects go; the page shows it when that leaves the
-    /// rows in view as they were.
-    pub fn reading(&mut self, msg: P::Msg) -> Sent<P> {
-        self.owe(Hearing::Reading);
-        let (effects, seen) = self.heard(msg);
-        let patches = self.weigh(seen);
-        self.stepped(patches, effects).printed()
-    }
-
-    /// A message from outside, as the host heard it. An answer to what the person asked, or to a write the model sealed,
-    /// a move of the address, what the person alone changed, and a source's first message are shown at once and let in
-    /// nothing else, as a step of the person's own does. But where the older model drops what the answer to an ask of
-    /// theirs does to the rows, the page shows the model now. Any other is a reading. A state that includes or ends
-    /// a write of theirs pending for its source then shows all that waited, as [`apply`](Self::apply) does.
+    /// A message from outside, as the host heard it. An answer to what the person asked, a move of the address, what
+    /// the person alone changed, and a source's first message are shown at once and let in nothing else, as a step of
+    /// the person's own does. But where the older model drops what the answer to an ask of theirs does to the rows, the
+    /// page shows the model now. Any other is a reading: the model takes it and its effects go, and the page shows it
+    /// when that leaves the rows in view as they were. A reading that answers a write the model sealed
+    /// ([`Program::unanswered`]) is one too, and the rows that it rewrote are told at once, where they stand. A state
+    /// that includes or ends a write of theirs pending for its source then shows all that waited, as
+    /// [`apply`](Self::apply) does.
     pub fn hear(&mut self, msg: P::Msg, hearing: Hearing, covered: &Covered) -> (Sent<P>, Whose) {
         let source = P::holds(&msg);
         let speaks = self
@@ -511,23 +518,25 @@ impl<P: Program<Model: Clone>> Runtime<P> {
                     Hearing::Own => added(&self.shown, &P::view(&self.model)),
                     Hearing::Asked | Hearing::Reading | Hearing::Load => BTreeSet::new(),
                 };
+                let was = match hearing {
+                    Hearing::Reading if !before.is_empty() => Some(P::view(&self.model)),
+                    Hearing::Asked | Hearing::Reading | Hearing::Own | Hearing::Load => None,
+                };
                 let (effects, seen) = self.heard(msg.clone());
                 let answers = answers(&self.model);
                 let patches = match hearing {
-                    // It may bring rows of somebody else's with its answer.
-                    Hearing::Reading if answers => {
-                        let before = self.shown.clone();
-                        let patches = self.both(msg);
-                        self.tell(&before);
-                        patches
-                    }
                     Hearing::Own => {
                         // The paint drops those that the message does not draw.
                         self.unseen.extend(waited);
                         self.both(msg)
                     }
                     Hearing::Asked | Hearing::Load => self.both(msg),
-                    Hearing::Reading => self.weigh(seen),
+                    Hearing::Reading => {
+                        let rewritten = was
+                            .filter(|_| answers)
+                            .map(|was| rewritten(&was, &P::view(&self.model)));
+                        self.weigh(seen, rewritten.unwrap_or_default())
+                    }
                 };
                 (effects, patches, answers)
             }
@@ -613,7 +622,7 @@ impl<P: Program<Model: Clone>> Runtime<P> {
             Picture::Behind { model, .. } => {
                 let mut seen = model.clone();
                 drop(P::update(&mut seen, msg));
-                self.weigh(seen)
+                self.weigh(seen, BTreeSet::new())
             }
         }
     }
@@ -624,7 +633,12 @@ impl<P: Program<Model: Clone>> Runtime<P> {
     /// rows of that model.
     fn answered(&mut self, older: P::Model, was: &Node<P::Msg>, msg: P::Msg) -> Vec<Patch> {
         let now = P::view(&self.model);
-        let page = P::view(&older);
+        let none = BTreeSet::new();
+        let told = match &self.picture {
+            Picture::Behind { told, .. } => told,
+            Picture::Now | Picture::Hidden(_) => &none,
+        };
+        let page = retold(P::view(&older), was, told);
         let mut seen = older;
         drop(P::update(&mut seen, msg));
         let newest = Around {
@@ -633,10 +647,10 @@ impl<P: Program<Model: Clone>> Runtime<P> {
         };
         let older = Around {
             before: &page,
-            after: &P::view(&seen),
+            after: &retold(P::view(&seen), &now, told),
         };
         if !withheld(&newest, &older) {
-            return self.weigh(seen);
+            return self.weigh(seen, BTreeSet::new());
         }
         self.unseen.extend(added(&self.shown, was));
         self.now()
@@ -671,7 +685,7 @@ impl<P: Program<Model: Clone>> Runtime<P> {
         match &self.picture {
             Picture::Now | Picture::Hidden(_) => Vec::new(),
             Picture::Behind { model, .. } => {
-                let patches = self.weigh(model.clone());
+                let patches = self.weigh(model.clone(), BTreeSet::new());
                 patch::encode(&patches)
             }
         }
