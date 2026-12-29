@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Debug;
 
-use crate::state::{Holder, KnownPart, ObjectKey, Part, Standing, Wait, Writers, Written};
+use crate::state::{Holder, KnownPart, ObjectKey, Part, Said, Standing, Wait, Writers, Written};
 
 /// A map from a store's name to the names of its heads.
 pub type Heads = BTreeMap<String, Vec<String>>;
@@ -202,7 +202,8 @@ pub enum Newest<V> {
     Unheard,
     /// No answer has come since that stands at anything more.
     Current(Answered<V>),
-    /// An answer without this value has come since, at heads that this one's do not cover.
+    /// An answer without this value has come since, at heads that this one's do not cover, or one after which the store
+    /// holds a write of the page's that a holder has and that this one's do not cover.
     Behind(Answered<V>),
 }
 
@@ -417,12 +418,41 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
     /// without this value, at heads the value kept does not cover, moves the value kept on to those heads, by the events
     /// that came since. Where [`Part::apply`] does not say what they give, the value kept is behind.
     ///
+    /// The value kept is behind also after an answer without it, the device's among them, that leaves outside its heads
+    /// a write of the page's that a holder has said it has. A tab that holds a part of the store cannot tell whether the
+    /// value counts that write: another tab may have sent it, and the server may have computed the value after it.
+    ///
     /// # Errors
     /// What the store holds has no honest reading.
     pub fn heard(&mut self, store: &S, said: Option<Computed<P::Value>>) -> Result<(), String> {
-        let (Self::Server { newest, .. }, Some(said)) = (self, said) else {
+        let Self::Server { newest, .. } = self else {
             return Ok(());
         };
+        let brought = said.as_ref().is_some_and(|said| said.value.is_some());
+        if let Some(said) = said {
+            Self::take(newest, store, said)?;
+        }
+        if !brought && let Newest::Current(answer) = newest {
+            let had = Writes::of(store)?.that(|write| {
+                let had = write
+                    .others
+                    .iter()
+                    .any(|(_, said)| matches!(said, Said::Has));
+                had && write.refused().is_none()
+            });
+            if store.under(&answer.heads, &had)? != had {
+                *newest = Newest::Behind(answer.clone());
+            }
+        }
+        Ok(())
+    }
+
+    /// Keeps in `newest` the value of `said` or of the answers before it, as [`Self::heard`] says.
+    fn take(
+        newest: &mut Newest<P::Value>,
+        store: &S,
+        said: Computed<P::Value>,
+    ) -> Result<(), String> {
         let Computed {
             heads,
             before,
