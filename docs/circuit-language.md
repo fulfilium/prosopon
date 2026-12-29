@@ -219,7 +219,7 @@ These were only tried, outside this repository:
 
 | Law | Tried on |
 |---|---|
-| a circuit compiled to WebAssembly is the circuit written by hand in Rust | the string above: a module of 99 bytes, 48,000 samples |
+| a circuit compiled to WebAssembly gives the samples of the same step written by hand in Rust | the string above: a module of 99 bytes, 48,000 samples |
 | a string at rest that hears 0 stays at rest, up to the sign of a zero | 200,000 pairs of finite factors |
 
 Not tried: places in a compiled circuit, places inside places, a box, the check of §4 by a circuit, and the speed of any of it.
@@ -250,8 +250,8 @@ What follows:
 - **One way in: Rust.** A circuit is written with values of Rust that stand for signals, and what comes out is this syntax.
   There is no parser. The kind, the places and the clock of a signal are in its type, so Rust refuses what §3 and §5 refuse.
   A choice is a function of three signals, so the hammer is written the same way as the string. A name for a later
-  definition is only given by a `delay` or a `latest`, so a loop without one cannot be written. A circuit that is written
-  by hand in Rust is held to that Rust by its samples, until that Rust is deleted. The string above is
+  definition is only given by a `delay` or a `latest`, so a loop without one cannot be written. A circuit that replaces a
+  `clocked::Circuit` written by hand is held to that Rust by its samples, until that Rust is deleted. The string above is
 
   ```rust
   p.feedback((delay(0.0), delay(0.0)), |(v, s)| {
