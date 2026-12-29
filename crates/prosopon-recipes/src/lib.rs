@@ -13,9 +13,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use components::stack::Named as _;
 use components::{
     Action, Actions, Answered, Back, Body, Chosen, Disclosure, Edge, Empty, Field, Fold, Go, Heard,
-    Inset, Keyed, News, Opener, Said, Sheet, Shell, Tick, Tone, Topline, Typed, action_sheet,
-    button, checkbox, chips, choice, column, entry, field, halves, item, label, list, numbered,
-    row, rows, section,
+    Inset, Keyed, Matter, News, Opener, Said, Sheet, Shell, Tick, Tone, Topline, Typed,
+    action_sheet, button, checkbox, chips, choice, column, entry, field, halves, item, label, list,
+    numbered, row, rows, section,
 };
 use prodrome::schema::headed::Constructors;
 use prodrome_json::FromJson;
@@ -30,7 +30,7 @@ use viewtree::Handle;
 use viewtree::gap::{Mark, Unkept};
 use viewtree::optic::{Each, Only};
 use viewtree::page::{HostedPage, Page, Writes};
-use viewtree::replica::Computes;
+use viewtree::replica::{Computes, Network};
 use viewtree::state::{Known, Set, Shared, Update};
 use viewtree::{Beside, Node, Parts, view};
 
@@ -394,6 +394,8 @@ fn news(unkept: &[Lost]) -> News {
         ),
     };
     News::Said {
+        matter: Matter::Failed,
+        network: Network::Online,
         longest,
         shorter: vec![shorter, count.to_string()],
         aside: aside(unkept),

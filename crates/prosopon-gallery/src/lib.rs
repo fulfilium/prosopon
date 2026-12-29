@@ -10,11 +10,12 @@ use components::catalogue::{self, Catalogued};
 use components::layers::LayerId;
 use components::stack::{Named, Stack};
 use components::{
-    Back, Bar, Body, Field, Fold, Go, News, Shell, Topline, Typed, Unkeyed, Write, button, column,
-    label, row,
+    Back, Bar, Body, Field, Fold, Go, Matter, News, Shell, Topline, Typed, Unkeyed, Write, button,
+    column, label, row,
 };
 use serde::{Deserialize, Serialize};
 use viewtree::node::{El, Never, Tag, el, text};
+use viewtree::replica::Network;
 use viewtree::{Attr, Node, Program};
 
 /// The page, as the host drives it.
@@ -189,6 +190,8 @@ impl Shown {
         let news = match self.turned(Part::News, said) {
             None => News::Quiet("Nothing needs you".to_owned()),
             Some([longest, shorter @ ..]) => News::Said {
+                matter: Matter::Failed,
+                network: Network::Online,
                 longest: longest.to_owned(),
                 shorter: shorter.map(str::to_owned).into(),
                 aside: None,

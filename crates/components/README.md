@@ -124,7 +124,9 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   `Topline::new(layer, news, fold, flip).over(place, shell, inside)` draws a page, which is then a `Shell::new(title,
   bar, body)`, under it, and the bar takes the page's two ends and the title of a page to write on. `News::Said` is one
   sentence in forms, the longest first: the bar shows the first that fits, and a screen reader hears the longest.
-  `News::Quiet` is a small mark. A press on the middle opens or shuts the panel, a `Sheet` at `Edge::Head`, and does
+  A mark stands before every form: its shape is a `Matter` (nothing, under way, needs you, failed), and a stroke through
+  it is `Network::Offline` (`viewtree::replica`). `News::Quiet` is the empty ring without words. No screen reader hears the mark, so the
+  longest form says the same in words. A press on the middle opens or shuts the panel, a `Sheet` at `Edge::Head`, and does
   nothing else. `with_tabs` puts the app's tabs between the way back and the middle in a wide window, and in a row of
   their own in a narrow one. The width of the window alone says where each part stands. The `aside` of
   `News::Said` hangs one sentence under the bar, for news that somebody who reads the page would miss in the middle. It

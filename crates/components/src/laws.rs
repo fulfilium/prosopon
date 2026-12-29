@@ -200,6 +200,25 @@ pub fn seen_once_and_heard_once<M>(view: &Node<M>, words: &str) {
     assert_eq!(said(view, &inert), words, "to a screen reader");
 }
 
+/// Each form that the middle of a bar can show has the one mark before its words, whatever the width chooses.
+#[doc(alias = "News")]
+#[doc(alias = "Topline")]
+pub fn every_form_has_the_mark<M>(view: &Node<M>, forms: usize) {
+    let mut all = Vec::new();
+    elements(view, &mut all);
+    // The elements stand in the order of the page, so what a form begins with comes right after it.
+    let drawn: Vec<_> = all
+        .windows(2)
+        .filter(|two| has(&two[0].class, "news-form"))
+        .map(|two| {
+            assert!(has(&two[1].class, "news-mark"), "a form without its mark");
+            &two[1].attrs
+        })
+        .collect();
+    assert_eq!(drawn.len(), forms, "the forms");
+    assert!(drawn.windows(2).all(|two| two[0] == two[1]), "two marks");
+}
+
 /// A film is a box with its shape before anything loads. In it is the one part that draws it, named by its source, with
 /// its label.
 #[doc(alias = "film")]

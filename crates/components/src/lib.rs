@@ -71,5 +71,5 @@ pub use shell::{Back, Bar, Body, Shell, Write, page};
 pub use talk::{By, Message, Reached, talk};
 pub use title::{Time, Title};
 pub use toggle::{Role, Switch, toggle};
-pub use topline::{News, Topline};
+pub use topline::{Matter, News, Topline};
 pub use unfolds::{Unfolds, unfolds};

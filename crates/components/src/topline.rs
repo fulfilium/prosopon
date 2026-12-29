@@ -2,6 +2,7 @@ use std::fmt::Display;
 
 use partnames::Attr::{Class, Data, Role};
 use partnames::node::{Never, el};
+use partnames::replica::Network;
 use partnames::{Node, Tag, view};
 
 use crate::catalogue::Catalogued;
@@ -11,19 +12,37 @@ use crate::layers::{LayerId, Opener};
 use crate::sheet::{Edge, Sheet};
 use crate::shell::{Bar, Body, Parts, Shell};
 
+/// What the matter in the middle of an app's bar asks of the person. Each is a shape of its own in the bar's mark.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Matter {
+    /// Nothing: an empty ring.
+    Nothing,
+    /// Nothing yet, because it is still at work: a ring filled by half.
+    UnderWay,
+    /// An answer or an act: a full disc.
+    NeedsYou,
+    /// To know that it failed: a full square with an exclamation mark cut out of it.
+    Failed,
+}
+
 /// What the middle of an app's bar says.
 ///
-/// The bar shows the first form that fits, and a screen reader hears the longest.
+/// The bar shows the first form that fits, each with the mark before it, and a screen reader hears the longest.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum News {
-    /// Nothing. The middle is its small mark alone, and a screen reader hears these words.
+    /// Nothing. The middle is its mark, an empty ring, without words, and a screen reader hears these words.
     Quiet(String),
     /// One sentence in forms, each shorter than the one before it.
+    ///
+    /// No screen reader hears the mark, so `longest` says in words what `matter` and `network` draw: `Offline` is a
+    /// stroke through the mark, whatever the matter.
     ///
     /// `aside` comes by itself under the bar, until the app gives `None`: for news that somebody who reads the page would
     /// miss in the middle. A press on it opens the panel. No line of the page moves as it comes or goes, and it is not
     /// drawn while the panel is open.
     Said {
+        matter: Matter,
+        network: Network,
         longest: String,
         shorter: Vec<String>,
         aside: Option<String>,
@@ -40,10 +59,16 @@ impl News {
 
     fn shows(&self) -> Shows {
         let drawn = match self {
-            Self::Quiet(_) => view! { Span "news-form" [chevron()] },
+            Self::Quiet(_) => {
+                view! { Span "news-form" [mark(Matter::Nothing, Network::Online), chevron()] }
+            }
             Self::Said {
-                longest, shorter, ..
-            } => forms(longest, shorter),
+                matter,
+                network,
+                longest,
+                shorter,
+                ..
+            } => forms(&|| mark(*matter, *network), longest, shorter),
         };
         Shows::drawn(self.longest(), vec![drawn])
     }
@@ -56,14 +81,29 @@ impl News {
     }
 }
 
+/// The mark is a shape without words, which a screen reader passes over.
+fn mark(matter: Matter, network: Network) -> Node<Never> {
+    let matter = match matter {
+        Matter::Nothing => "nothing",
+        Matter::UnderWay => "under-way",
+        Matter::NeedsYou => "needs-you",
+        Matter::Failed => "failed",
+    };
+    let network = match network {
+        Network::Online => "online",
+        Network::Offline => "offline",
+    };
+    view! { Span "news-mark" {Data("matter") => matter, Data("network") => network} [] }
+}
+
 /// A form, and before it the room where the shorter ones stand when the line does not hold it (`components.css`).
-fn forms(form: &str, shorter: &[String]) -> Node<Never> {
-    let form =
-        view! { Span "news-form" [view! { Span "news-words" [form.to_owned()] }, chevron()] };
+fn forms(mark: &dyn Fn() -> Node<Never>, form: &str, shorter: &[String]) -> Node<Never> {
+    let words = view! { Span "news-words" [form.to_owned()] };
+    let form = view! { Span "news-form" [mark(), words, chevron()] };
     match shorter.split_first() {
         None => form,
         Some((next, shorter)) => view! {
-            Span "news-fit" [view! { Span "news-rest" [forms(next, shorter)] }, form]
+            Span "news-fit" [view! { Span "news-rest" [forms(mark, next, shorter)] }, form]
         },
     }
 }
@@ -87,8 +127,11 @@ impl<A: Clone + 'static> Topline<A> {
     ///
     /// ```
     /// use components::layers::LayerId;
-    /// use components::{Back, Fold, News, Shell, Topline, label};
+    /// use components::{Back, Fold, Matter, News, Shell, Topline, label};
+    /// use viewtree::replica::Network;
     /// let news = News::Said {
+    ///     matter: Matter::Failed,
+    ///     network: Network::Online,
     ///     longest: "3 letters were not sent".into(),
     ///     shorter: vec!["3 not sent".into(), "3".into()],
     ///     aside: Some("Lunch? and 2 more were not sent.".into()),
@@ -221,6 +264,8 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
     use crate::{Back, Bar, Go, button};
     let quiet = || News::Quiet("Nothing needs you".to_owned());
     let saying = |aside: Option<&str>| News::Said {
+        matter: Matter::Failed,
+        network: Network::Online,
         longest: "3 letters were not sent".to_owned(),
         shorter: vec!["3 not sent".to_owned(), "3".to_owned()],
         aside: aside.map(str::to_owned),
@@ -243,42 +288,97 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             ("people", button("People", Go::Act(()))),
         ])
     };
-    crate::catalogue::states(
-        "topline",
-        [
-            (
-                "nothing to say",
-                topped(quiet(), Back::Nowhere.into(), None),
+    let states = [
+        (
+            "nothing to say",
+            topped(quiet(), Back::Nowhere.into(), None),
+        ),
+        (
+            "nothing to say, between two ends",
+            topped(quiet(), more(back("Talks")), None),
+        ),
+        ("said", topped(said(), Back::Nowhere.into(), None)),
+        (
+            "said, between two ends",
+            topped(said(), more(back("Talks")), None),
+        ),
+        (
+            "said, after a long way back",
+            topped(
+                said(),
+                more(back("Everything Ada wrote in the spring")),
+                None,
             ),
-            (
-                "nothing to say, between two ends",
-                topped(quiet(), more(back("Talks")), None),
+        ),
+        (
+            "said, with tabs",
+            topped(said(), more(back("Talks")), Some(tabs())),
+        ),
+        (
+            "said by itself",
+            topped(
+                saying(Some("Lunch on Friday? and 2 more were not sent.")),
+                more(back("Talks")),
+                None,
             ),
-            ("said", topped(said(), Back::Nowhere.into(), None)),
-            (
-                "said, between two ends",
-                topped(said(), more(back("Talks")), None),
-            ),
-            (
-                "said, after a long way back",
-                topped(
-                    said(),
-                    more(back("Everything Ada wrote in the spring")),
-                    None,
-                ),
-            ),
-            (
-                "said, with tabs",
-                topped(said(), more(back("Talks")), Some(tabs())),
-            ),
-            (
-                "said by itself",
-                topped(
-                    saying(Some("Lunch on Friday? and 2 more were not sent.")),
-                    more(back("Talks")),
-                    None,
-                ),
-            ),
-        ],
-    )
+        ),
+    ];
+    crate::catalogue::states("topline", states.into_iter().chain(marked()))
+}
+
+/// The other marks, in a bar with no page under it.
+fn marked() -> impl Iterator<Item = (&'static str, Node<()>)> {
+    use crate::{Back, Go, label};
+    let marks = [
+        (
+            "something new",
+            Matter::Nothing,
+            Network::Online,
+            "New version",
+            "New",
+        ),
+        (
+            "under way",
+            Matter::UnderWay,
+            Network::Online,
+            "Sending 2 letters",
+            "Sending",
+        ),
+        (
+            "needs an answer",
+            Matter::NeedsYou,
+            Network::Online,
+            "Grace asks you",
+            "1 asks",
+        ),
+        (
+            "offline",
+            Matter::Nothing,
+            Network::Offline,
+            "You are offline",
+            "Offline",
+        ),
+        (
+            "failed while offline",
+            Matter::Failed,
+            Network::Offline,
+            "3 letters were not sent, offline",
+            "3 failed",
+        ),
+    ];
+    marks
+        .into_iter()
+        .map(|(name, matter, network, longest, shorter)| {
+            let news = News::Said {
+                matter,
+                network,
+                longest: longest.to_owned(),
+                shorter: vec![shorter.to_owned()],
+                aside: None,
+            };
+            let back = Back::To("Talks".into(), Go::Link("#/".into()));
+            let line = Topline::new(LayerId("panel"), news, Fold::Shut, ());
+            let bar = back.beside("More", Go::Act(()));
+            (name, line.alone(bar, || label("Ada, Bo and Eve")))
+        })
 }

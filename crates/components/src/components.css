@@ -2580,6 +2580,80 @@ body:has(#view.tiled) {
   text-overflow: ellipsis;
 }
 
+/* The panel hangs under the bar, so the middle's chevron points down to it when shut, and up when open. */
+.news.fold .chevron {
+  transform: rotate(45deg) translate(-0.15em, -0.15em);
+}
+
+.news.fold[aria-expanded="true"] .chevron {
+  transform: rotate(225deg) translate(-0.15em, -0.15em);
+}
+
+/* The mark before the words (`Matter`, `Network`): each matter has a shape of its own, so its colour says nothing that the
+   shape does not. */
+.news-mark {
+  flex: none;
+  position: relative;
+  box-sizing: border-box;
+  --clear: var(--ground); /* what a line over a full shape is drawn in */
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid currentcolor;
+  border-radius: 50%;
+  color: var(--edge);
+  forced-color-adjust: none;
+}
+
+.news-mark[data-matter="under-way"] {
+  color: var(--ink);
+  background: linear-gradient(to right, currentcolor 50%, transparent 50%);
+}
+
+.news-mark[data-matter="needs-you"] {
+  color: var(--act);
+  background: currentcolor;
+}
+
+.news-mark[data-matter="failed"] {
+  border-radius: 2px;
+  color: var(--danger);
+  background:
+    linear-gradient(var(--clear), var(--clear)) 50% 10% / 2px 58% no-repeat,
+    linear-gradient(var(--clear), var(--clear)) 50% 95% / 2px 2px no-repeat,
+    currentcolor;
+}
+
+/* The stroke has the ground at its sides, so it is seen over a full shape too. */
+.news-mark[data-network="offline"]::after {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 1.7rem;
+  height: 2px;
+  background: currentcolor;
+  box-shadow: 0 0 0 1.5px var(--clear);
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+@media (forced-colors: active) {
+  .news-mark,
+  .news-mark[data-matter] {
+    --clear: Canvas;
+    color: ButtonText;
+  }
+}
+
+/* In the narrowest window the words take the chevron's room, and the mark beside them is what is pressed. */
+@media (width < 24rem) {
+  .topline-line {
+    column-gap: var(--s-near);
+  }
+
+  .news-words + .chevron {
+    display: none;
+  }
+}
+
 /* With text at twice its size on a phone the middle has a line of its own, no wider than it is in a wider window. What
    belongs to the page comes last, so it moves nothing of the app's, and takes no room without an end. */
 @media (width < 20rem) {
