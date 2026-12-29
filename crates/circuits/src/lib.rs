@@ -14,8 +14,9 @@
 //! - [`Circuit::start`] runs a circuit, one tick at a time.
 //! - [`Circuit::compile`] gives a WebAssembly module that plays it, a block of ticks at a time.
 //! - Its `Display` is its text, as equations.
+//! - Its [`Definition`] is it without the types of its ports, with its names, its calls and the equations of each.
 //! - [`Circuit::restart`] is the circuit that a truth starts again.
-//! - [`Circuit::delay`] is the delay from one layer to another, and [`Circuit::work`] counts the operations of a tick.
+//! - [`Definition::delay`] is the delay from one layer to another, and [`Circuit::work`] counts the operations of a tick.
 //! - [`Circuit::same`] is which layers of a changed circuit are still the same.
 
 mod circuit;
@@ -32,7 +33,7 @@ mod store;
 mod text;
 pub mod wasm;
 
-pub use circuit::{Circuit, ClockName, Face, Faces, Node, On, Values};
+pub use circuit::{Call, Circuit, ClockName, Definition, Face, Faces, Node, On, Values};
 pub use layer::{All, At, Id};
 pub use readings::{Counted, Counts, Same};
 pub use rewrite::TwoClocks;
