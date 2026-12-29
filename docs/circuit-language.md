@@ -33,7 +33,7 @@ the literature it is the free category with products and feedback over the opera
 | a constant `x` | `x` | starting again (§2) writes the first value of a delay into an equation, for each set |
 | `if c then a else b` | `a` at `t` where `c` holds at `t`, else `b` at `t` | starting again is written with it, for each kind of each set |
 | `latest k x a` | `a` at the last tick of the clock `k` before this one, or `x` when there was none | an operation sees one tick |
-| one value in each place, `a` for a group | `a` at `t`, in each place | starting again gives one truth to each place of a delay, and an operation cannot change the number of places of what it is given |
+| one value in each place, `a` for a group | `a` at `t`, in each place | starting again gives one truth to each place of a delay, and no operation gives more places than it is given |
 | an operation of the set, on its parts | what the set says, of the values of its parts at `t` | it is where the set comes in |
 
 These are written with the six:
@@ -95,7 +95,8 @@ What comes and goes is only whether a string sounds.
 `sum n: s[n]` puts them together. The size is in the type of the signal and is known before the circuit runs.
 
 **`sum` is an operation of the set and not a fold of the core.** An operation may hear all places of a part, and then it has
-one place itself, which the core sees to. In which order it takes them is the set's to say, because it is part of the value:
+one place itself. The type of the part says so, and Rust refuses an operation that hears all places where one with its own
+place is due. In which order it takes them is the set's to say, because it is part of the value:
 the sum of §5 adds down eight lanes, for the sake of a processor, and that order would give the letters of a text in disorder.
 
 **A place at rest can be left out**, and the equations say when. Put 0 for what wakes it, the first value for each delay,
@@ -227,7 +228,7 @@ That is the price of §2, and it is what to look at when judging how this reads.
 These are tests of `crates/circuits`, and `cargo test -p circuits` runs them. Numbers are compared bit for bit. Each law but
 that of the hammer is tested over two sets: the numbers of §5, and texts, with `after`, which puts one text after another,
 `joined`, which does so with all places, and `empty`, which gives a truth. A text is not a number, Rust does not copy it by
-itself, and `after` hears the order of its parts. The second set is a file of the tests and a line in the list of sets.
+itself, and `after` hears the order of its parts. The second set is a file of the tests and three lines that name it.
 
 | Law | Tested on |
 |---|---|
@@ -237,12 +238,17 @@ itself, and `after` hears the order of its parts. The second set is a file of th
 | a circuit started again is a new one that hears its inputs from there | 500 random circuits on one clock |
 | the circuit of §6 is the looper's hammer on a group of eight modes, and its text is the one above | 48,000 samples |
 | a change of one input from some tick on is not heard in a layer before that tick and the layer's delay from the input | the circuits on two clocks |
-| what `Circuit::same` pairs has the same value at each tick, also within one circuit | the circuits on two clocks, each beside itself with one equation changed to a constant, or with another first value |
+| what `Circuit::same` pairs has the same value at each tick, also within one circuit | the circuits on two clocks, each beside itself with one equation changed: a constant, another first value, the other way of a choice, or another operation |
 | the work of a tick is how many operations the meaning of §1 does for it | the circuits on two clocks |
 | two circuits with one text give the same | the circuits on two clocks, each beside itself changed in the same way |
 
-One more test counts how many random circuits choose, cross and loop, and in how many the change of one equation parts some
-delays and leaves others the same, for each set, because a circuit that does none of these proves little.
+The values are compared by their bytes and not by the sameness of the set, which is under test itself. That two values are
+the same, and have one constant in the text, just when their bytes are, is tested for each kind on the values where an
+operation is most likely to be wrong. (All NaN count as one.)
+
+One more test counts how many random circuits choose, cross and loop, in how many the change of one equation parts some
+delays and leaves others the same, and in how many a change of the inputs is heard at a delay exactly when its delay says,
+for each set, because a circuit that does none of these proves little.
 
 The law of the text is one for these pairs and not for any two circuits: the text leaves out what §5 says it does, so the sum
 of one value in eight places reads as the sum of it in four.
@@ -273,18 +279,20 @@ reading has one trait, and a set without it has the other readings.
 | Reading | What it asks of a kind and of its operations |
 |---|---|
 | the delay, the classes, starting again | the parts of an operation, and when two operations or two constants are the same |
-| the run | what an operation gives, and a value for a row that no tick has reached |
+| the run | what an operation gives, and a value to fill a row before its first tick, which no operation sees |
 | the text | how a constant and an operation are written, what the kind is called, and which words a name may not be |
 | the work | how many steps an operation takes |
 
-**The laws.** The core has its own, whatever the set: those of §7 but the hammer. A set owes three things. An operation
-gives the same value for the same parts, and has no state. Two values that are the same cannot be told apart by an
-operation, or the classes are wrong. And two constants that are not the same are written differently, or the text hides a
-difference.
+**The laws.** The core has its own, whatever the set: those of §7 but the hammer. A set owes four things. An operation
+gives the same value for the same values of its parts, and has no state. `Operation::moved` moves each of its parts, because
+that is how the readings find them. Two values that are the same cannot be told apart by an operation, or the classes are
+wrong. And two constants or two operations that are not the same are written differently, or the text hides a difference.
 
 **How Rust refuses what does not fit.** A signal has its set, its clock, its kind and its number of places in its type. An
 operation of a set is written with `Signal::with`, which takes a second signal on the same clock with the same places, and
-with `Signal::across`, which gives one place. So the author of a set cannot mix two clocks or two sizes either.
+with `Signal::across`, which gives one place. A part is only given out in
+there, so the author of a set does not mix two clocks or two sizes without setting out to: Rust does not refuse a part that
+is carried out of one operation into another.
 
 **The author of a circuit does not meet the set.** `circuits::numbers` has `Circuit`, `Sheet` and `Signal` with the set
 already in them, and the operators and the literals of the numbers. `v * sin + hit * cos` is written as Rust writes it.
@@ -333,12 +341,14 @@ What follows:
   ```
 
   where `v` and `s` are the values one tick earlier, and what the function returns first are the same two for the next tick.
-- **The text is a reading.** A circuit can be written out as the equations of this note, for a reader. - **A call leaves no
-layer yet.** It is a function of Rust, and the equations of what it calls stand in the circuit that calls it. - **`Wiring`
-becomes a reading.** It is this syntax with what the operations do forgotten, so it is computed and not a second
-description. - **A page stays outside.** It hears events and talks to a store. Turning it into a machine of `clocked` need
-not wait for this   language. - **Names mean nothing to the circuit and much to its reader.** `Circuit::same` does not read
-them. The text and the diagram keep them,   to group what is shown.
+- **The text is a reading.** A circuit can be written out as the equations of this note, for a reader.
+- **A call leaves no layer yet.** It is a function of Rust, and the equations of what it calls stand in the circuit that calls it.
+- **`Wiring` becomes a reading.** It is this syntax with what the operations do forgotten, so it is computed and not a second
+  description.
+- **A page stays outside.** It hears events and talks to a store. Turning it into a machine of `clocked` need not wait for this
+  language.
+- **Names mean nothing to the circuit and much to its reader.** `Circuit::same` does not read them. The text and the diagram keep them,
+  to group what is shown.
 
 **Changing a circuit while it runs.** State goes with a definition and not with a name. A delay of the new circuit that is in
 one class with a delay of the old one takes its value. Another starts at its first value, or is played again from the
