@@ -2416,6 +2416,11 @@ body:has(#view.tiled) {
   min-height: 0;
 }
 
+/* The bar with no page under it (`Topline::alone`) stays at the top of the element it is drawn in. */
+.topline-alone {
+  display: contents;
+}
+
 .topline {
   position: sticky;
   top: 0;

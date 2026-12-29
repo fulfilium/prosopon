@@ -309,7 +309,7 @@ embedding fail to compile.
 | `Fold`, `Folds` | yes: open or closed | a prism's case, keyed for `Folds` | a `clocked::Part`: close |
 | `Disclosure` | its `Fold` | structure: `disclosure(State::x, header, body: Node<A>)` | a leaf taking `Vec<Node<Never>>`: **wrong kind** |
 | `Sheet` | its `Fold` | structure: a layer over a body | a value whose `drawn(flip, body)` draws the layer: right |
-| `Topline` | the `Fold` of its panel | structure: a function from a page to the page under the app's bar | a value whose `over(place, shell, inside)` draws both: right |
+| `Topline` | the `Fold` of its panel | structure: a function from a page to the page under the app's bar | a value whose `over(place, shell, inside)` draws both, and whose `alone(bar, inside)` draws the bar without a page: right |
 | `Layers` | the layer order | the layers monoid | a structure over parts: right |
 | `Stack` | the layer order, kept by the browser | the same monoid | a stack of names; the page draws each name by hand: **wrong kind**, and a second `Layers` |
 

@@ -9,7 +9,7 @@ use crate::disclosure::{Disclosure, Fold, chevron};
 use crate::label::Shows;
 use crate::layers::{LayerId, Opener};
 use crate::sheet::{Edge, Sheet};
-use crate::shell::{Body, Parts, Shell};
+use crate::shell::{Bar, Body, Parts, Shell};
 
 /// What the middle of an app's bar says.
 ///
@@ -130,6 +130,44 @@ impl<A: Clone + 'static> Topline<A> {
             class,
             rest,
         } = shell.parts();
+        let (bar, panel) = self.drawn((back, beside), stays, inside);
+        let page = el(Tag::Section).set(Class, class).child(rest).node();
+        el(Tag::Div)
+            .set(Class, "topped")
+            .named(
+                [("bar".to_owned(), bar), (format!("page {place}"), page)]
+                    .into_iter()
+                    .chain(panel.map(|panel| ("panel".to_owned(), panel))),
+            )
+            .node()
+    }
+
+    /// The bar with no page under it, for an app that draws its pages another way: `bar` has the page's two ends, and
+    /// `inside` stands in the panel while the fold is open. It stays at the top of the element that it is drawn in.
+    #[must_use]
+    pub fn alone<B: Into<Body<A>>>(
+        self,
+        bar: impl Into<Bar<A>>,
+        inside: impl FnOnce() -> B,
+    ) -> Node<A> {
+        let (bar, panel) = self.drawn(bar.into().ends(), None, inside);
+        el(Tag::Div)
+            .set(Class, "topline-alone")
+            .named(
+                [("bar".to_owned(), bar)]
+                    .into_iter()
+                    .chain(panel.map(|panel| ("panel".to_owned(), panel))),
+            )
+            .node()
+    }
+
+    /// The bar between its two ends, with what `stays` in it of the page, and its panel while the fold is open.
+    fn drawn<B: Into<Body<A>>>(
+        self,
+        (back, beside): (Option<Node<A>>, Option<Node<A>>),
+        stays: Option<Node<A>>,
+        inside: impl FnOnce() -> B,
+    ) -> (Node<A>, Option<Node<A>>) {
         let body_id = format!("{}-body", self.layer.0);
         let shows = self.news.shows();
         let middle = Disclosure::new(shows.clone(), self.fold, &body_id)
@@ -173,16 +211,7 @@ impl<A: Clone + 'static> Topline<A> {
                 view! { Div "topline-says" {Data("head") => "", Role => "status"} [aside] },
             ]
         };
-        let page = el(Tag::Section).set(Class, class).child(rest).node();
-        let panel = panel.drawn(self.flip, inside);
-        el(Tag::Div)
-            .set(Class, "topped")
-            .named(
-                [("bar".to_owned(), bar), (format!("page {place}"), page)]
-                    .into_iter()
-                    .chain(panel.map(|panel| ("panel".to_owned(), panel))),
-            )
-            .node()
+        (bar, panel.drawn(self.flip, inside))
     }
 }
 
