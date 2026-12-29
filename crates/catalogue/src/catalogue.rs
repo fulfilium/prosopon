@@ -194,6 +194,7 @@ pub fn render(root: &Path, only: Option<&str>) -> Result<String, String> {
     };
     for (krate, c) in tree.crates.iter().enumerate().filter(|(_, c)| c.listed) {
         book.walk(c.root, krate, &mut Vec::new())?;
+        book.macros(krate)?;
     }
     book.evidence.borrow().finish()?;
     if let Some(name) = only {
@@ -233,8 +234,6 @@ impl Book<'_> {
             if is_public(item) && !host_side {
                 let at = here();
                 self.emit(m, i, at)?;
-            } else if is_macro_export(item) {
-                self.emit(m, i, (krate, String::new()))?;
             }
         }
         for u in tree.mods[m].uses.iter().filter(|u| u.public) {
@@ -280,6 +279,19 @@ impl Book<'_> {
                 path.push(tree.mods[kid].name.clone());
                 self.walk(kid, krate, path)?;
                 path.pop();
+            }
+        }
+        Ok(())
+    }
+
+    /// A user names an exported macro at the root of its crate, whichever module it is written in.
+    fn macros(&mut self, krate: usize) -> Result<(), String> {
+        let tree = self.tree;
+        for (m, module) in tree.mods.iter().enumerate() {
+            for (i, item) in module.items.iter().enumerate() {
+                if module.krate == krate && is_macro_export(item) {
+                    self.emit(m, i, (krate, String::new()))?;
+                }
             }
         }
         Ok(())

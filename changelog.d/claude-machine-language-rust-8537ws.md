@@ -5,3 +5,4 @@
 - `clocked::wiring::short` is public: the name of a type without its path.
 - `Circuit::delay` says after how many ticks a change of one layer of a circuit can be heard in another, `Circuit::work` how many operations a tick takes, and `Circuit::same` which layers of a changed circuit still have the value of a layer of the old one. `Circuit::inputs` and `Circuit::outputs` give the layers to ask about, with their names.
 - `circuits::named!` names each `let` in it after itself, so a name is said once. `docs/circuit-language.md` §6 says when a name is worth writing.
+- The catalogue lists every exported macro. It left out those written in a private module: `kinded!`, `export_application!`, `export_element!` and `export_machine!`.
