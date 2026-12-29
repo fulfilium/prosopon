@@ -46,6 +46,11 @@ impl<F: Faces> Program<F> {
 }
 
 impl<F: Faces> Run<'_, F> {
+    #[cfg(test)]
+    pub(crate) fn now(&self) -> &Store {
+        &self.now
+    }
+
     /// One tick of the clock `C`.
     pub fn step<C, P>(&mut self, _: Tick<C>, input: F::Input) -> F::Output
     where

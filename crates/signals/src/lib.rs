@@ -7,6 +7,8 @@
 //! - Its `Display` is its text, as equations.
 //! - [`Program::restart`] is the program that a truth starts again.
 
+#[cfg(test)]
+mod laws;
 mod layer;
 pub mod numbers;
 mod program;
