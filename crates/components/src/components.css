@@ -2640,6 +2640,13 @@ body:has(#view.tiled) {
   background-clip: content-box;
 }
 
+/* Under the stroke the exclamation mark stands over it, with a rim of its square's colour, and can still be read. The
+   inset shadow fills the gap over the dot. */
+.news-mark[data-matter="failed"][data-network="offline"]::before {
+  z-index: 1;
+  box-shadow: inset 0 -2px currentcolor, 0 0 0 1.5px currentcolor;
+}
+
 /* The stroke has the ground at its sides, so it is seen over a full shape too. */
 .news-mark[data-network="offline"]::after {
   content: "";
