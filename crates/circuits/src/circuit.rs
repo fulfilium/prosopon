@@ -170,7 +170,8 @@ impl<F: Faces> Circuit<F> {
         &self.table.nodes[id.0]
     }
 
-    /// Each input, with each of its names.
+    /// Each input, with each of its names, in the order in which they got the names: the input that
+    /// [`restart`](Circuit::restart) adds comes last.
     pub fn inputs(&self) -> impl Iterator<Item = (Id, &str)> {
         named(&self.table.names).filter(|(id, _)| self.is_input(*id))
     }

@@ -106,8 +106,8 @@ fn key<'p>(
     strike: Wide<'p>,
 ) -> Signal<'p, Sound, f32> {
     p.feedback((delay(0.0), delay(0.0), delay(0.0_f32)), |(v, s, out)| {
+        let v = v.named("v");
         named! {
-            let v = v;
             let hit = s - (0.001 * out).each();
             let turn = v * cos - hit * sin;
             let s = v * sin + hit * cos;
