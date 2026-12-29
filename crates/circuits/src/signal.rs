@@ -334,6 +334,127 @@ impl<'p, S: Set, C: Clock, K: Kind<S>, const N: usize> Signal<'p, S, C, K, N> {
     }
 }
 
+/// Signals of one clock that go into a definition or come out of it: one, or a tuple of these.
+pub trait Signals<'p, S: Set, C: Clock>: Sized {
+    /// What they carry at a tick.
+    type Values: Values<S>;
+
+    #[doc(hidden)]
+    fn sheet(&self) -> Sheet<'p, S>;
+    /// These signals, as [`Values`] knows them. They are the same type, which Rust would lose for other sheets if it were a
+    /// bound here.
+    #[doc(hidden)]
+    fn known(self) -> Within<'p, S, C, Self::Values>;
+    #[doc(hidden)]
+    fn from_known(known: Within<'p, S, C, Self::Values>) -> Self;
+}
+
+impl<'p, S: Set, C: Clock, K: Kind<S>, const N: usize> Signals<'p, S, C>
+    for Signal<'p, S, C, K, N>
+{
+    type Values = [K; N];
+
+    fn sheet(&self) -> Sheet<'p, S> {
+        self.sheet
+    }
+
+    fn known(self) -> Self {
+        self
+    }
+
+    fn from_known(known: Self) -> Self {
+        known
+    }
+}
+
+macro_rules! signals {
+    ($($signals:ident $at:tt),+) => {
+        impl<'p, S: Set, C: Clock, $($signals: Signals<'p, S, C>),+> Signals<'p, S, C> for ($($signals,)+) {
+            type Values = ($($signals::Values,)+);
+
+            fn sheet(&self) -> Sheet<'p, S> {
+                self.0.sheet()
+            }
+
+            fn known(self) -> Within<'p, S, C, Self::Values> {
+                ($(self.$at.known(),)+)
+            }
+
+            fn from_known(known: Within<'p, S, C, Self::Values>) -> Self {
+                ($($signals::from_known(known.$at),)+)
+            }
+        }
+    };
+}
+signals!(A 0, B 1);
+signals!(A 0, B 1, D 2);
+signals!(A 0, B 1, D 2, E 3);
+signals!(A 0, B 1, D 2, E 3, G 4);
+signals!(A 0, B 1, D 2, E 3, G 4, H 5);
+signals!(A 0, B 1, D 2, E 3, G 4, H 5, J 6);
+signals!(A 0, B 1, D 2, E 3, G 4, H 5, J 6, L 7);
+
+type Within<'q, S, C, V> = <V as Values<S>>::Signals<'q, C>;
+
+/// A call of the circuit that `body` writes, for a function that is a definition of the circuit that it is called in. The
+/// body runs at each call, and [`Sheet::call`] says which calls are of one definition.
+///
+/// ```
+/// use circuits::{On, define, numbers::{Circuit, Signal}};
+/// struct Sound;
+/// impl clocked::Clock for Sound {}
+///
+/// fn square<'p>(x: Signal<'p, Sound, f32>) -> Signal<'p, Sound, f32> {
+///     define("square", ("x", "out"), x, |_, x| x * x)
+/// }
+/// let fourth = Circuit::<On<Sound, f32, f32>>::new("fourth", ("x", "out"), |_, x| square(square(x)));
+/// assert_eq!(
+///     fourth.to_string(),
+///     "fourth(x) -> out\n  out = square(square(x))\n\nsquare(x) -> out\n  out = x * x\n",
+/// );
+/// ```
+///
+/// A function that writes other equations for another number is another definition for each:
+///
+/// ```
+/// # struct Sound;
+/// # impl clocked::Clock for Sound {}
+/// use circuits::{On, define, numbers::{Circuit, Signal}};
+/// fn times<'p>(x: Signal<'p, Sound, f32>, by: f32) -> Signal<'p, Sound, f32> {
+///     define("times", ("x", "out"), x, |_, x| x * by)
+/// }
+/// let sum = Circuit::<On<Sound, f32, f32>>::new("both", ("x", "out"), |_, x| times(x, 2.0) + times(x, 3.0));
+/// assert_eq!(
+///     sum.to_string(),
+///     "both(x) -> out\n  out = times(x) + times2(x)\n\n\
+///      times(x) -> out\n  out = x * 2\n\n\
+///      times2(x) -> out\n  out = x * 3\n",
+/// );
+/// ```
+///
+/// What the body hears are its inputs, and not the signals of the caller:
+///
+/// ```compile_fail
+/// # struct Sound;
+/// # impl clocked::Clock for Sound {}
+/// use circuits::{define, numbers::Signal};
+/// fn sum<'p>(x: Signal<'p, Sound, f32>, y: Signal<'p, Sound, f32>) -> Signal<'p, Sound, f32> {
+///     define("sum", ("x", "out"), x, |_, x| x + y)
+/// }
+/// ```
+pub fn define<'p, S: Set, C: Clock, I: Signals<'p, S, C>, O: Signals<'p, S, C>>(
+    name: &str,
+    names: (
+        <I::Values as Values<S>>::Names,
+        <O::Values as Values<S>>::Names,
+    ),
+    inputs: I,
+    body: impl for<'q> FnOnce(Sheet<'q, S>, Within<'q, S, C, I::Values>) -> Within<'q, S, C, O::Values>,
+) -> O {
+    let circuit = Circuit::<S, On<C, I::Values, O::Values>>::new(name, names, body);
+    O::from_known(inputs.sheet().call(&circuit, inputs.known()))
+}
+
 /// Each `let` in it, with the name of its variable as the name in the text.
 ///
 /// ```

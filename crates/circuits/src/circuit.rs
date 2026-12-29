@@ -273,13 +273,13 @@ pub trait Values<S: Set>: Sized {
     /// A name for each, as the text says it.
     type Names;
     /// The signals of these values.
-    type Signals<'p, C: Clock>;
+    type Signals<'p, C: Clock>: Copy;
     /// Where the table holds them.
     #[doc(hidden)]
     type Ports;
 
     #[doc(hidden)]
-    fn signals<'p, C: Clock>(sheet: Sheet<'p, S>, from: Source) -> Self::Signals<'p, C>;
+    fn signals<C: Clock>(sheet: Sheet<'_, S>, from: Source) -> Self::Signals<'_, C>;
     #[doc(hidden)]
     fn ports<C: Clock>(signals: &Self::Signals<'_, C>) -> Self::Ports;
     #[doc(hidden)]
@@ -297,7 +297,7 @@ impl<S: Set, K: Kind<S>, const N: usize> Values<S> for [K; N] {
     type Signals<'p, C: Clock> = Signal<'p, S, C, K, N>;
     type Ports = At<K>;
 
-    fn signals<'p, C: Clock>(sheet: Sheet<'p, S>, from: Source) -> Signal<'p, S, C, K, N> {
+    fn signals<C: Clock>(sheet: Sheet<'_, S>, from: Source) -> Signal<'_, S, C, K, N> {
         sheet.brought(from)
     }
 
@@ -333,10 +333,10 @@ macro_rules! plain_value {
             type Signals<'p, C: $crate::parts::Clock> = $crate::Signal<'p, $of, C, $kind>;
             type Ports = $crate::At<$kind>;
 
-            fn signals<'p, C: $crate::parts::Clock>(
-                sheet: $crate::Sheet<'p, $of>,
+            fn signals<C: $crate::parts::Clock>(
+                sheet: $crate::Sheet<'_, $of>,
                 from: $crate::parts::Source,
-            ) -> Self::Signals<'p, C> {
+            ) -> Self::Signals<'_, C> {
                 <[$kind; 1]>::signals(sheet, from)
             }
 
@@ -377,7 +377,7 @@ macro_rules! values {
             type Signals<'p, C: Clock> = ($($value::Signals<'p, C>,)*);
             type Ports = ($($value::Ports,)*);
 
-            fn signals<'p, C: Clock>(_sheet: Sheet<'p, S>, _from: Source) -> Self::Signals<'p, C> {
+            fn signals<C: Clock>(_sheet: Sheet<'_, S>, _from: Source) -> Self::Signals<'_, C> {
                 ($($value::signals(_sheet, _from),)*)
             }
 

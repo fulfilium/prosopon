@@ -7,6 +7,10 @@
 //! - [`choose`], [`delay`], [`latest`], [`Sheet::feedback`] and [`Signal::each`] wire a circuit, whatever its set.
 //! - [`numbers`] is the set of the circuits for sound, with the operators.
 //! - [`kinds!`] lists the kinds of another set. [`Signal::with`] and its neighbours write the operations of any set.
+//! - [`define`] makes the body of a function a definition of the circuit, and each use of the function a call.
+//!   [`Sheet::call`] calls a circuit that is there already.
+//! - [`Circuit::written_out`] is the circuit with the equations of each definition in the place of its calls.
+//!   [`Circuit::replace`] puts another definition in the place of one.
 //! - [`Circuit::start`] runs a circuit, one tick at a time.
 //! - Its `Display` is its text, as equations.
 //! - [`Circuit::restart`] is the circuit that a truth starts again.
@@ -32,7 +36,7 @@ pub use readings::{Counted, Counts};
 pub use rewrite::TwoClocks;
 pub use run::{Does, Here, Run, Runs};
 pub use set::{Kind, Operation, Set};
-pub use signal::{Cuts, Earlier, Given, Sheet, Signal, choose, delay, latest};
+pub use signal::{Cuts, Earlier, Given, Sheet, Signal, Signals, choose, define, delay, latest};
 pub use text::{Close, Constant, Piece, Writes, Written};
 
 /// What [`kinds!`] writes names of.

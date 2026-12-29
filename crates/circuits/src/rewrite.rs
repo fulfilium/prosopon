@@ -107,6 +107,42 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
     }
 }
 
+impl<S: Set, F: Faces<S>> Circuit<S, F> {
+    /// The circuit with `new` in the place of `old` in each call, also in the definitions that it calls. `old` is each
+    /// definition that is equal to it: the name, the equations and the names in them. A circuit that does not call it stays
+    /// as it is.
+    ///
+    /// [`restart`](Circuit::restart) gives a definition with a delay one more input, which makes it another one, so replace
+    /// first.
+    ///
+    /// ```
+    /// use circuits::{On, numbers::Circuit};
+    /// struct Sound;
+    /// impl clocked::Clock for Sound {}
+    ///
+    /// let louder = |by: f32| {
+    ///     Circuit::<On<Sound, f32, f32>>::new("louder", ("x", "out"), |_, x| x * by)
+    /// };
+    /// let both = Circuit::<On<Sound, (f32, f32), f32>>::new("both", (("a", "b"), "out"), |p, (a, b)| {
+    ///     p.call(&louder(2.0), a) + p.call(&louder(2.0), b)
+    /// });
+    /// let mut sound = clocked::Runner::new(Sound);
+    /// let mut run = both.replace(&louder(2.0), &louder(3.0)).start();
+    /// assert_eq!(run.step(sound.tick(), (1.0, 10.0)), 33.0);
+    /// ```
+    #[must_use]
+    pub fn replace<C: Clock, I: Values<S>, O: Values<S>>(
+        &self,
+        old: &Circuit<S, On<C, I, O>>,
+        new: &Circuit<S, On<C, I, O>>,
+    ) -> Self {
+        Circuit {
+            definition: Arc::new(self.definition.replaced(&old.definition, &new.definition)),
+            ports: F::moved(&self.ports.0, &self.ports.1, &|id| id),
+        }
+    }
+}
+
 /// A circuit has more than one clock.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct TwoClocks;
@@ -121,14 +157,27 @@ impl std::error::Error for TwoClocks {}
 
 impl<S: Set> Definition<S> {
     /// This one, and those that it calls.
-    fn all(&self) -> Vec<&Self> {
+    pub(crate) fn all(&self) -> Vec<&Self> {
         let called = self.table.calls.iter();
         let called = called.flat_map(|call| call.definition.all());
         [self].into_iter().chain(called).collect()
     }
 
+    /// This one, with `new` called wherever `old` was, also by the other definitions that it calls.
+    fn replaced(&self, old: &Self, new: &Arc<Self>) -> Self {
+        let mut replaced = self.clone();
+        for call in &mut replaced.table.calls {
+            call.definition = if *call.definition == *old {
+                new.clone()
+            } else {
+                Arc::new(call.definition.replaced(old, new))
+            };
+        }
+        replaced
+    }
+
     /// Whether it has a state.
-    fn holds(&self) -> bool {
+    pub(crate) fn holds(&self) -> bool {
         let mut nodes = self.all().into_iter().flat_map(|one| &one.table.nodes);
         nodes.any(Node::is_cut)
     }
