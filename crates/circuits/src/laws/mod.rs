@@ -3,6 +3,7 @@
 mod grow;
 mod meaning;
 mod numbers;
+mod texts;
 
 use std::cell::RefCell;
 
@@ -13,6 +14,7 @@ use proptest::test_runner::TestRunner;
 
 use self::grow::{Changed, Frame, Grows, Port, Sound, Tape, Two, values};
 use self::meaning::Meaning;
+use self::texts::Texts;
 use crate::circuit::{Circuit, ClockName, Node, Table, Values};
 use crate::layer::{At, Id, Layer, Shape};
 use crate::numbers::Numbers;
@@ -591,4 +593,5 @@ macro_rules! laws {
 }
 laws! {
     of_numbers: Numbers,
+    of_texts: Texts,
 }
