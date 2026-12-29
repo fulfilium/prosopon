@@ -130,7 +130,10 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   `News::Said` hangs one sentence under the bar, for news that somebody who reads the page would miss in the middle. It
   covers the page's first lines and moves none of them: the page has room for it at its top, and one scroll up shows
   them. A press on it opens the panel. The app says when it is over, and gives `None` then. An app that draws its pages
-  another way draws the bar and the panel by themselves: `.alone(bar, inside)`.
+  another way draws the bar and the panel by themselves: `.alone(bar, inside)`. An app whose words need other columns, or
+  whose panel hangs elsewhere, says so in its stylesheet, on an element around the bar: `--topline-wide`,
+  `--topline-way`, `--topline-news`, `--topline-act`, `--topline-tabs`, `--topline-tabs-room`, `--panel-wide` and
+  `--panel-sides`.
 - `page(title, bar, body)` is the frame of a page. `Back::To(label, go)` is its way back, whose link returns to the
   place as the person left it (`sources.address`), and `.beside(label, go)` puts one act at the other end of the same
   line. `Body::Acting(node, label, act)` gives the page its one main act: `Ok(go)` when it can be done, `Err(why)`

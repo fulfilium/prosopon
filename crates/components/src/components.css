@@ -617,8 +617,11 @@
 }
 
 /* Its panel hangs under the bar at every width, and leaves room under itself to press the scrim. In a window too low for
-   both, the panel takes the room, since the bar can still be pressed. */
+   both, the panel takes the room, since the bar can still be pressed. An app whose middle is not over the window's own
+   says on an element around the bar how wide the panel is (`--panel-wide`) and its two margins (`--panel-sides`). */
 .sheet-layer[data-edge="head"] > .sheet {
+  max-width: var(--panel-wide, 40rem);
+  margin-inline: var(--panel-sides, auto);
   top: 0;
   bottom: auto;
   max-height: max(100% - 2 * var(--tap), min(100%, 4 * var(--tap)));
@@ -2421,10 +2424,12 @@ body:has(#view.tiled) {
   display: contents;
 }
 
+/* What a phone has at its top, such as a clock, stands over the bar's ground and not over its words. */
 .topline {
   position: sticky;
   top: 0;
   z-index: 1;
+  padding-top: env(safe-area-inset-top);
   background: var(--ground);
   box-shadow: inset 0 -1px 0 var(--rule); /* inside the bar, so a panel under it does not cover it */
 }
@@ -2439,7 +2444,7 @@ body:has(#view.tiled) {
 }
 
 .topline > * {
-  --wide: 40rem;
+  --wide: var(--topline-wide, 40rem);
   box-sizing: border-box;
   max-width: var(--wide);
   margin-inline: auto;
@@ -2475,10 +2480,12 @@ body:has(#view.tiled) {
 }
 
 /* The way back, the middle and the act each have a column that depends on the window's width alone, so none of them
-   moves for what another holds. Words too long for a column end in an ellipsis. */
+   moves for what another holds. Words too long for a column end in an ellipsis. An app whose own words need other
+   columns says them on an element around the bar: `--topline-way`, `--topline-news`, `--topline-act`, and in a wide
+   window `--topline-tabs`, each a track of the grid; and `--topline-wide`, how wide the line is. */
 .topline-line {
   display: grid;
-  grid-template: "way news act" auto "tabs tabs tabs" auto / minmax(0, 1fr) 36% minmax(0, 1fr);
+  grid-template: "way news act" auto "tabs tabs tabs" auto / var(--topline-way, minmax(0, 1fr)) var(--topline-news, 36%) var(--topline-act, minmax(0, 1fr));
   align-items: center;
   column-gap: var(--s-with);
   padding-block: var(--s-near);
@@ -2503,10 +2510,11 @@ body:has(#view.tiled) {
   text-align: end;
 }
 
+/* An app that puts its tabs elsewhere in a narrow window says `--topline-tabs-room: 0px`, and no row is left. */
 .topline-tabs {
   grid-area: tabs;
   min-width: 0;
-  margin-block: var(--s-near);
+  margin-block: var(--topline-tabs-room, var(--s-near));
 }
 
 :is(.topline-way, .topline-act) > .button {
@@ -2588,11 +2596,11 @@ body:has(#view.tiled) {
 /* A wide window has the app's tabs on the line, and the middle stays about over the middle of its panel. */
 @media (min-width: 56rem) {
   .topline > :is(.topline-line, .topline-says) {
-    --wide: 64rem;
+    --wide: var(--topline-wide, 64rem);
   }
 
   .topline-line {
-    grid-template: "way tabs news act" auto / minmax(0, 1fr) minmax(0, 1fr) 30% minmax(0, 2fr);
+    grid-template: "way tabs news act" auto / var(--topline-way, minmax(0, 1fr)) var(--topline-tabs, minmax(0, 1fr)) var(--topline-news, 30%) var(--topline-act, minmax(0, 2fr));
   }
 
   .topline-tabs {
