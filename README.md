@@ -129,7 +129,7 @@ Write a `Program`, and write a `viewtree::page::Page` only for a page that write
 
 - `crates/viewtree`: the view tree, the keyed diff, the patch format and the runtime
 - `crates/partnames`: `viewtree` for the crates that draw the library's parts; it puts the library's name before each class, so no rule of a page reaches a part by a plain word
-- `crates/tiles`: a tree of pages arranged for a viewport
+- `crates/tiles`: a tree of pages arranged for a viewport ([a design that is not built](docs/lines-and-desks.md): a line that stays where a person put it, and applications outside the tree)
 - `crates/prosopon`: the effects a page asks of its host and the inputs the host answers with
 - `crates/prosopon-counter`, `web/src/counter`: the counter, the smallest page
 - `crates/prosopon-balancingpole`, `web/src/balancingpole`: a pole that keeps itself up on a cart: a toy with four clocks, readings that come late and an exact replay ([what it means](docs/balancingpole.md); the state that late readings correct is `clocked::log`: [what comes in late](docs/late-values.md))
