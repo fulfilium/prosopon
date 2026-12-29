@@ -211,7 +211,7 @@ fn a_shorter_series_is_heard_in_the_key_and_leaves_what_is_beside_it() {
         let ((out, ticks), (out_new, ticks_new)) =
             (before.step(now, given(t)), after.step(now, given(t)));
         heard |= out.to_bits() != out_new.to_bits();
-        assert_eq!(ticks, ticks_new);
+        assert_eq!(ticks.to_bits(), ticks_new.to_bits());
     }
     assert!(heard, "the call of the definition is changed");
 
