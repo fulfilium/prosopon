@@ -134,6 +134,9 @@ once with them, because `Program::unanswered` names writes and not the rows that
 reads differently below a new one, as a talk's message does where its time stands over the one before, changes
 while the new row waits. A message that says what a row becomes means the same to both models. One that says "the
 other way round" does not, once the model has turned the row, so write the first kind.
+A message that refuses such a write (`Program::refused`) takes the person's step back: what it corrects is what they
+did, and where it is said may be a row that they do not have, so both models take it and it is shown at once, with all
+that it brings.
 `Effect::Focus` and `Effect::Scroll` act on the page as it stands, which may hold older lists.
 
 A write of the person's is known by the object it became, named in lowercase hex.

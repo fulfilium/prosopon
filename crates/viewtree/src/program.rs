@@ -37,9 +37,16 @@ pub trait Program {
     }
     /// The writes the model sealed itself and that the store of record has neither taken nor refused. A message that
     /// takes one out answers the person, so what it rewrites on a row shows at once, on that row, which keeps its key.
-    /// The rows that it brings wait as those of any reading do. A program that says of a write when it reached
-    /// somebody keeps it here until then. A program whose host writes for it ([`Runtime::pend`]) leaves this as it is.
+    /// The rows that it brings wait as those of any reading do, unless it refuses one ([`Program::refused`]). A program
+    /// that says of a write when it reached somebody keeps it here until then. A program whose host writes for it
+    /// ([`Runtime::pend`]) leaves this as it is.
     fn unanswered(_model: &Self::Model) -> BTreeSet<ObjectKey> {
+        BTreeSet::new()
+    }
+    /// The writes the model sealed itself and that the store of record refused. A message that adds one takes the
+    /// person's step back, and the page shows it at once with all that it brings. A program that leaves
+    /// [`unanswered`](Program::unanswered) as it is leaves this too.
+    fn refused(_model: &Self::Model) -> BTreeSet<ObjectKey> {
         BTreeSet::new()
     }
     /// What the program listens to when the model is `model`; a program that listens to nothing
@@ -488,7 +495,8 @@ impl<P: Program<Model: Clone>> Runtime<P> {
     /// the person's own does. But where the older model drops what the answer to an ask of theirs does to the rows, the
     /// page shows the model now. Any other is a reading: the model takes it and its effects go, and the page shows it
     /// when that leaves the rows in view as they were. A reading that answers a write the model sealed
-    /// ([`Program::unanswered`]) is one too, and the rows that it rewrote are told at once, where they stand, as it left them. A state
+    /// ([`Program::unanswered`]) is one too, and the rows that it rewrote are told at once, where they stand, as it left
+    /// them. But one that refuses such a write ([`Program::refused`]) is shown at once, with all that it brings. A state
     /// that includes or ends a write of theirs pending for its source then shows all that waited, as
     /// [`apply`](Self::apply) does.
     pub fn hear(&mut self, msg: P::Msg, hearing: Hearing, covered: &Covered) -> (Sent<P>, Whose) {
@@ -507,6 +515,7 @@ impl<P: Program<Model: Clone>> Runtime<P> {
             Hearing::Reading | Hearing::Load => P::unanswered(model),
         };
         let before = unanswered(&self.model);
+        let refused = P::refused(&self.model);
         let answers = |model: &P::Model| !before.is_subset(&unanswered(model));
         let (effects, mut patches, answers) = match (&self.picture, hearing) {
             (Picture::Hidden(_), _) => {
@@ -540,6 +549,13 @@ impl<P: Program<Model: Clone>> Runtime<P> {
                         self.both(msg)
                     }
                     Hearing::Asked | Hearing::Load => self.both(msg),
+                    // The person's step is taken back. It may bring rows of somebody else's with it.
+                    Hearing::Reading if !P::refused(&self.model).is_subset(&refused) => {
+                        let before = self.shown.clone();
+                        let patches = self.both(msg);
+                        self.tell(&before);
+                        patches
+                    }
                     Hearing::Reading => {
                         let rewritten = was
                             .filter(|_| answers)

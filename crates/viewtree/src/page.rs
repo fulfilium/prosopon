@@ -222,6 +222,10 @@ impl<G: Writes> Program for Paged<G> {
         live.unanswered()
     }
 
+    fn refused(live: &Self::Model) -> BTreeSet<ObjectKey> {
+        live.refused()
+    }
+
     fn subscriptions(live: &Self::Model) -> Subs<Self::Slot, Self::Sub> {
         live.sources().map(Slot::Live, |source| source)
     }

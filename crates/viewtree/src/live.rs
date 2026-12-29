@@ -328,6 +328,8 @@ struct Running<S: Shared> {
     others: BTreeMap<String, Line<String>>,
     /// The person's writes that have not settled.
     unanswered: BTreeSet<ObjectKey>,
+    /// The person's writes that a holder refused.
+    refused: BTreeSet<ObjectKey>,
     /// The person's writes that the device has.
     kept: BTreeSet<ObjectKey>,
     /// The person's writes that no holder has.
@@ -350,6 +352,7 @@ impl<S: Shared> Clone for Running<S> {
             device: self.device.clone(),
             others: self.others.clone(),
             unanswered: self.unanswered.clone(),
+            refused: self.refused.clone(),
             kept: self.kept.clone(),
             unsaved: self.unsaved.clone(),
             held_back: self.held_back.clone(),
@@ -379,6 +382,7 @@ impl<S: Shared> Live<S> {
             device: Line::Here,
             others: BTreeMap::new(),
             unanswered: BTreeSet::new(),
+            refused: BTreeSet::new(),
             kept: BTreeSet::new(),
             unsaved: BTreeSet::new(),
             held_back: BTreeSet::new(),
@@ -453,6 +457,14 @@ impl<S: Shared> Live<S> {
         self.0
             .as_ref()
             .map_or_else(|_| BTreeSet::new(), |running| running.unanswered.clone())
+    }
+
+    /// The person's writes that a holder refused.
+    #[must_use]
+    pub fn refused(&self) -> BTreeSet<ObjectKey> {
+        self.0
+            .as_ref()
+            .map_or_else(|_| BTreeSet::new(), |running| running.refused.clone())
     }
 
     /// Where this device is.
@@ -674,6 +686,7 @@ impl<S: Shared> Running<S> {
             writes.stand(&offered.keys, |write| offered.undoable.touched_by(write))
         });
         self.unanswered = writes.that(|standing| !standing.settled());
+        self.refused = writes.that(|standing| standing.refused().is_some());
         self.kept = writes.that(Standing::kept);
         self.unsaved = writes.that(|standing| !standing.saved());
         self.held_back = if store.waits().is_empty() {
