@@ -7,7 +7,7 @@ A design note for `crates/tiles`, `crates/tileshost` and the host in `web/src/pr
 1. A row keeps where its lines stand, as fractions of the window. It keeps no weights. A drag writes one number, so it changes the two panes that touch the line and no other.
 2. A small window displaces lines when it draws them and does not write them, so the old window size gives the old layout exactly.
 3. An application leaves the tree. The tree says where panes stand; a pane holds the pages you walked through; pressing an application's button changes what the pane in focus shows.
-4. A second desk does not earn its place in the first build. The root holds one desk. The pictures show two, so that you can decide otherwise.
+4. A second desk does not earn its place in the first build. The root holds one desk. This is decided; two of the pictures show what a second desk would have looked like.
 
 ## The pictures
 
@@ -193,7 +193,9 @@ fn open<P: Home>(desk: Desk<P>, app: P) -> Desk<P>;
 1. If a pane shows the application, that pane takes the focus.
 2. Else the focused pane shows the application as you left it, or its first page. What the pane showed goes to `left`.
 
-A pane's application is that of the first page of its path. A link from Mail to a day in Calendar adds the day to Mail's path, so Back and the crumbs lead to the message. A page that is already on the desk takes the focus and is not opened again. A path that comes back from `left` comes without the pages that are on the desk by now; if none is left, the pane that shows them takes the focus.
+A pane's application is that of the first page of its path. A link from Mail to a day in Calendar adds the day to Mail's path, so Back and the crumbs lead to the message. A page that is already in the path takes the focus and is not opened again. A path comes back from `left` whole.
+
+**A link never leaves its path.** This is the main case: an item in Calendar, its message, then the talk about it. If the message also stands in Mail's pane, the link still opens it beside the item, and a wide window may show the message twice. An earlier text of this note sent the focus to Mail's pane there. On a phone that takes the item's path off the screen, and the crumbs no longer lead to the item. The rule "once on the desk" was wrong; today's `tiles` does not have it either, because it looks for the page in one workspace only (`shown` in `act.rs`), and the host tells two tiles with one page apart by their ids.
 
 `left` is kept on the device with the desk and is not in the address. Back reads the desk's panes from the address, and an application that this takes off the desk goes to `left`.
 
@@ -201,7 +203,10 @@ A line inside a path comes back where it was. If the pane is narrower now and th
 
 ## The laws
 
-- Any page can stand beside any other, once.
+- Any page can stand beside any other.
+- A page is once in a path, and an application has at most one path, on the desk or in `left`.
+- A link adds to the path in focus, or moves the focus within it. It changes no other path.
+- After a link, Back gives the pages and the focus of before.
 - `open(a)` twice is `open(a)` once.
 - `open(a)` moves no line between panes. Only the content of one pane changes.
 - `open(b)` then `open(a)` gives the desk with `a` where you were in it, if `a` had the focus and `b` was on no pane.
@@ -290,7 +295,7 @@ Moving a line and opening a pane happen on the device. They send nothing, so the
 - **Conal Elliott** asks what a layout is before how a drag works: a partition of the square, and a window is a scale. Weights fail there, because no act on them means "this line".
 - **Edward Kmett** sees a zipper of zippers and a map from lines to places. The laws of a drag are those of assignment, so they need no proof for each act.
 - **Jesse Duffield** wants each key to belong to the level in focus, and a bigger panel to be a way of looking.
-- **The authors of i3 and XMonad** never name a workspace after a program. XMonad's `StackSet` keeps a window once; so does the desk.
+- **The authors of i3 and XMonad** never name a workspace after a program. XMonad's `StackSet` keeps a window once; the desk keeps an application's path once.
 - **Alexis King** asks for wrong states that cannot be written: a line too many, a row in a row, a pane without a page.
 - **Justin Le** would build the pane's path and the desk from the same row, as part 2 does.
 - **The Rust maintainers** want a `Place` that cannot be mixed with pixels, one function in place of three, and no builder.
@@ -302,7 +307,7 @@ Moving a line and opening a pane happen on the device. They send nothing, so the
 | What does it mean? | A number in the unit interval; what a window can show of it | The pages you came through; where panes stand |
 | Is it there already? | No: a weight is a part of a sum | Half: a workspace is a path with a name. The path stays, the name goes |
 | What law? | Those of assignment | `open` twice is once |
-| By construction? | One line between two panes, one axis for each depth. The order of a row's places stays a check | An application cannot be in the tree. "A page once" stays a check |
+| By construction? | One line between two panes, one axis for each depth. The order of a row's places stays a check | An application cannot be in the tree. "A page once in a path" and "one path for an application" stay checks |
 | What goes? | Weights and every rule that corrected them | Pins, docking, the name of a workspace |
 | Whose words? | "Line", as the page's own style has it (`tileline`) | "Desk" and "pane" for "workspace" and "tile" |
 
@@ -315,5 +320,5 @@ Moving a line and opening a pane happen on the device. They send nothing, so the
 ## The order of the work
 
 1. `Place`, `Row`, `stand`, `Slide` and their laws in `tiles`; then `tileshost`, the host's drag, the press area, and every example with a line. One pull request.
-2. After a second word: `Path`, `Desk`, `open` in `tiles` and the demo. One pull request.
+2. `Path`, `Desk`, `open` in `tiles` and the demo. One pull request, after the first is merged. Beside the laws stands one whole journey in the demo, at 412 and at 1440 px: open an item in one application, its message in another, then the talk about it; each page is in the path of the item; Back, twice, leads to the item. It runs a second time with the message already open in a pane of its own. If the code shows that the model is wrong somewhere, this note says so and the work stops there; no special case is added to keep the model.
 3. Each application takes a new revision in its own repository, and strips its kept addresses there.
