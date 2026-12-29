@@ -393,6 +393,9 @@ with values that it computed itself at what the server has. It never says that t
   It may do so when the part's writers commute, or when the new events rest on everything the value was computed from.
   Otherwise the value is behind and the page asks for it whole, as today. This happens for a write made at the same time as another
   in a part whose writers do not commute, and for a write that is no longer there because it was refused or taken back.
+  It also asks for the value whole while the value's heads do not cover a write of its own that a holder has. A tab that holds
+  a part of the store cannot tell whether such a value counts the write: another tab may have sent it first. Until the
+  answer comes, and while the server is out of reach, the page applies the write to the value it has.
 - **The thread answers when it has news.** It keeps the page's letter until what the server has, or what it refused, differs from what the
   letter says the page heard. A page that writes or asks sends a new letter in its place. So the thread has no list of pages and no
   list of what each one shows. A page that is closed is a letter that nobody waits for.
