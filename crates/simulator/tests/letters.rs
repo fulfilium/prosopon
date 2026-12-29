@@ -48,7 +48,9 @@ proptest! {
         let open = System::new(Relay).run([Open(Ada), Open(AdaToo), Open(Bo)]).settle();
         // A letter of Bo's is on its way to Ada, older than the last row that she reads.
         let read = open.run([Act(Ada, Write("Lunch?"))]).settle();
-        let sent = read.run([Act(Bo, Write("Hi")), Arrive(Keep(Bo)), Arrive(Request(Bo, 0))]);
+        // Bo's device keeps the message and then signs it.
+        let kept = read.run([Act(Bo, Write("Hi")), Arrive(Keep(Bo)), Arrive(Keep(Bo))]);
+        let sent = kept.run([Arrive(Request(Bo, 0))]);
         laws::holds_still(sent.run([Wait(1_000), Act(Ada, Write("At one"))]), &schedule);
     }
 }
