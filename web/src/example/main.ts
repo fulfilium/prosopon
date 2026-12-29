@@ -17,7 +17,8 @@ import sources from "../prosopon/sources"
 import thread from "../prosopon/thread"
 import type { Given } from "../wire/generated/prosopon"
 import type { Answer, Fetching, Source } from "../wire/generated/viewtree"
-import init, { AboutPage, DeskOffice, DeskPage, DialPage, ExampleOffice, ExamplePage, FilmsPage, LinesPage, TalkPage, TallyPage, dial } from "./example.js"
+import init, { AboutPage, AnswersPage, DeskOffice, DeskPage, DialPage, ExampleOffice, ExamplePage, FilmsPage, LinesPage, TalkPage, TallyPage, dial } from "./example.js"
+import { dictated, type Written } from "./dictated"
 import { KEPT, OFFICE, PERSON, carry, flags } from "./pair"
 
 const TYPESET = /^\/typeset\/(-?\d+)$/
@@ -38,7 +39,7 @@ const answer = (path: string): Promise<Answer> =>
     ? Promise.resolve(plain.refused(path))
     : new Promise<void>(resume => setTimeout(resume, answering === "slow" ? 3000 : 0)).then(() => typeset(path))
 
-// The Talk page's posts. `?answer=held` answers none until the scene does, through `window.posts`, which holds them in
+// The posts of the Talk page and of the Answers page. `?answer=held` answers none until the scene does, through `window.posts`, which holds them in
 // the order they came; any other page answers each after 300 ms, as a box would.
 export type Post = { readonly body: unknown; readonly answer: (how: "done" | "refused" | "unreached") => void }
 const posts: Post[] = []
@@ -59,8 +60,8 @@ const words = (text: string): HTMLElement => Object.assign(document.createElemen
 const door: painter.Door = {
   plain: words,
   held: key => blocks.held(key).then(content => (content === null ? null : fallback => words(content === "" ? fallback : content))),
-  // The films of the Films page, which stand beside this script.
-  owns: path => /^[a-z]+\.mp4$/.test(path),
+  // The films of the Films page and the picture of the Answers page, which stand beside this script.
+  owns: path => /^[a-z]+\.(mp4|svg)$/.test(path),
 }
 
 await init({ module_or_path: new URL("./example_bg.wasm", import.meta.url) })
@@ -108,7 +109,7 @@ globalThis.fetch = (input, init) => {
 const drawn: canvas.Picture = ({ props, wide, high, now, ink }) => dial(props, now / 1000, wide, high, ink("--note"), ink("--act"))
 
 const asked = new URLSearchParams(location.search).get("page")
-const page = asked === "about" || asked === "lines" || asked === "dial" || asked === "films" || asked === "talk" ? asked : "example"
+const page = asked === "about" || asked === "lines" || asked === "dial" || asked === "films" || asked === "talk" || asked === "answers" ? asked : "example"
 // What a page keeps on this device for a person is in a store of its own.
 const kept = await device.open(asked === "tally" ? KEPT : `example-${asked === "desk" ? asked : page}-${PERSON}`)
 
@@ -125,6 +126,7 @@ const PAGES = {
   },
   films: { make: (flags: string) => new FilmsPage(flags), flags: () => JSON.stringify({ hash: location.hash }), address: sources.address },
   talk: { make: (flags: string) => new TalkPage(flags), flags: () => JSON.stringify({ now: Date.now() }) },
+  answers: { make: (flags: string) => new AnswersPage(flags), flags: () => JSON.stringify({ now: Date.now() }) },
 }
 
 // A host that shows pages beside each other takes this one out of the document and puts it back: it marks the root
@@ -151,9 +153,11 @@ async function atTheDesk(): Promise<void> {
   })
 }
 
+const writing = dictated(answering === "held")
+
 const others = (): void => {
   const written = sources.page(OFFICE, line.kept(kept), plain.toast)
-  plain.mount<sources.Stored | sources.Undone, Source<readonly line.Said[]> | Fetching>({
+  plain.mount<sources.Stored | sources.Undone, Source<readonly line.Said[]> | Fetching | Written>({
     page,
     ...(own === null ? {} : { box: () => own }),
     standing: { shown: () => (root?.dataset["aside"] === undefined ? "Drawn" : "Hidden"), hear: moved => (addEventListener("aside", moved), () => removeEventListener("aside", moved)) },
@@ -163,7 +167,7 @@ const others = (): void => {
     ports: { read: answer, post },
     device: kept,
     handlers: { Rendered: e => blocks.join(e.pairs) },
-    listen: (slot, source, send, at) => (source.type === "Undo" || source.type === "Waits" || "holder" in source ? written(slot, source, send, at) : sources.fetching(source, slot, send)),
+    listen: (slot, source, send, at) => (source.type === "Stream" ? writing(slot, send) : source.type === "Undo" || source.type === "Waits" || "holder" in source ? written(slot, source, send, at) : sources.fetching(source, slot, send)),
   })
 }
 

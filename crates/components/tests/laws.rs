@@ -13,7 +13,7 @@ use components::{
     AnyKind, Case, Date, Days, Field, Heard, Keyed, Kind, Layout, Said, Typed, Unkeyed,
 };
 use components::{Back, Matter, News, Topline, layers::LayerId};
-use components::{By, Message, Reached, talk};
+use components::{Bubble, By, Content, Message, Reached, Tap, talk};
 use components::{
     Chosen, Disclosure, Fold, Folds, Go, Press, Role, Shows, Switch, Tick, button,
     button_unavailable, checkbox, chips, choice, entry, label, toggle, unfolds,
@@ -550,20 +550,56 @@ impl Fate {
     }
 }
 
-type Told = Vec<(Message, Fate)>;
+/// What a message holds, in each way there is to draw it. Every one has these words and no others.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum Holds {
+    Words(String),
+    Card(String),
+    Unfinished(String),
+}
+
+impl Content for Holds {
+    type Act = ();
+    fn drawn(&self) -> Bubble<()> {
+        match self {
+            Holds::Words(words) => Bubble::Words(words.clone()),
+            Holds::Card(words) => Bubble::Drawn(button(words, Go::Act(()))),
+            Holds::Unfinished(words) => Bubble::Growing(label(words)),
+        }
+    }
+}
+
+impl Holds {
+    fn words(&self) -> &str {
+        match self {
+            Holds::Words(words) | Holds::Card(words) | Holds::Unfinished(words) => words,
+        }
+    }
+}
+
+fn holds() -> impl Strategy<Value = Holds> {
+    let way = prop_oneof![
+        Just(Holds::Words as fn(_) -> _),
+        Just(Holds::Card as fn(_) -> _),
+        Just(Holds::Unfinished as fn(_) -> _)
+    ];
+    (way, "[a-z]{1,9}").prop_map(|(way, words)| way(words))
+}
+
+type Told<S = Holds> = Vec<(Message<S>, Fate)>;
 
 struct Talk;
 
-impl Optic<Told> for Talk {
+impl<S: 'static> Optic<Told<S>> for Talk {
     type Key = usize;
-    type Focus = (Message, Fate);
-    fn keys(&self, a: &Told) -> Vec<usize> {
+    type Focus = (Message<S>, Fate);
+    fn keys(&self, a: &Told<S>) -> Vec<usize> {
         (0..a.len()).collect()
     }
-    fn at<'a>(&self, a: &'a Told, key: &usize) -> Option<&'a (Message, Fate)> {
+    fn at<'a>(&self, a: &'a Told<S>, key: &usize) -> Option<&'a (Message<S>, Fate)> {
         a.get(*key)
     }
-    fn mark<'a>(&self, a: &'a Told, key: &usize, _now: u64) -> Mark<'a> {
+    fn mark<'a>(&self, a: &'a Told<S>, key: &usize, _now: u64) -> Mark<'a> {
         a.get(*key).map_or(Mark::Quiet, |(_, fate)| fate.mark())
     }
 }
@@ -581,19 +617,19 @@ fn told() -> impl Strategy<Value = Told> {
     ];
     // Any instant: a device's clock may say that a message comes before the one it answers.
     let at = prop_oneof![any::<i64>(), 0..10_000_000i64].prop_map(viewtree::Moment);
-    let message = (by, at, "[a-z]{1,9}").prop_map(|(by, at, words)| Message { by, at, words });
+    let message = (by, at, holds()).prop_map(|(by, at, said)| Message { by, at, said });
     proptest::collection::vec((message, fate), 0..12)
 }
 
 /// Whose a message is, however far it has got.
-fn voice(message: &Message) -> Option<&str> {
+fn voice<S>(message: &Message<S>) -> Option<&str> {
     match &message.by {
         By::Me(_) => None,
         By::Other(name) => Some(name),
     }
 }
 
-fn spoken(told: &Told) -> Node<usize> {
+fn spoken<S: Content>(told: &Told<S>) -> Node<(usize, Tap<S::Act>)> {
     talk(
         &Talk,
         told,
@@ -603,8 +639,24 @@ fn spoken(told: &Told) -> Node<usize> {
         &(),
         |_, (message, _), ()| message.clone(),
         |n| format!("message-{n}"),
-        |n, ()| *n,
+        |n, tap| (*n, tap),
     )
+}
+
+/// Each message as the talk frames it, without what stands in its bubble, and the bubble.
+fn framed<M: Clone + std::fmt::Debug>(view: &Node<M>) -> Vec<(String, String)> {
+    let mut rows = Vec::new();
+    view.elements(&mut |_, e| {
+        let class = e.attrs.iter().find(|(attr, _)| *attr == Class);
+        if class.is_some_and(|(_, class)| class.starts_with(&LIBRARY.of("message"))) {
+            let [over, bubble, under] = e.kids.nodes().collect::<Vec<_>>()[..] else {
+                panic!("a message is what is over it, its bubble and what is under it")
+            };
+            let frame = format!("{:?} {over:?} {under:?}", e.attrs);
+            rows.push((frame, format!("{bubble:?}")));
+        }
+    });
+    rows
 }
 
 /// The class and the words of each element in each row.
@@ -703,7 +755,7 @@ proptest! {
     /// What says how far a message has got stands once, under the last message it is true of.
     #[test]
     fn how_far_messages_have_got_is_said_once_at_the_last(told in told()) {
-        let says = |(message, fate): &(Message, Fate)| match (fate, &message.by) {
+        let says = |(message, fate): &(Message<Holds>, Fate)| match (fate, &message.by) {
             (Fate::Late, _) => Some(viewtree::gap::STILL_TRYING.to_owned()),
             (Fate::Kept, By::Me(Reached::Further(words))) => Some(words.clone()),
             (Fate::Kept, By::Me(Reached::Saved) | By::Other(_)) | (Fate::Refused(_), _) => None,
@@ -741,21 +793,52 @@ proptest! {
         prop_assert_eq!(with, without);
     }
 
+    /// What one message holds is in its own bubble alone: nothing over or under a message, and no other bubble, depends on it.
+    #[test]
+    fn what_a_message_holds_changes_its_own_bubble_alone(told in told(), at in any::<prop::sample::Index>(), said in holds()) {
+        prop_assume!(!told.is_empty());
+        let at = at.index(told.len());
+        let mut other = told.clone();
+        other[at].0.said = said;
+        let (mut one, mut two) = (framed(&spoken(&told)), framed(&spoken(&other)));
+        one[at].1.clear();
+        two[at].1.clear();
+        prop_assert_eq!(one, two);
+    }
+
+    /// Words among other content are drawn as in a talk of words.
+    #[test]
+    fn words_are_drawn_the_same_in_every_talk(told in told()) {
+        let plain = told.iter().map(|(message, fate)| {
+            let Message { by, at, said } = message.clone();
+            (Message { by, at, said: said.words().to_owned() }, fate.clone())
+        }).collect::<Told<String>>();
+        let words = told.into_iter().map(|(message, fate)| {
+            let Message { by, at, said } = message;
+            (Message { by, at, said: Holds::Words(said.words().to_owned()) }, fate)
+        }).collect::<Told>();
+        prop_assert_eq!(framed(&spoken(&plain)), framed(&spoken(&words)));
+    }
+
     /// A talk holds each message once, in order, whoever wrote it and whenever, and says what became of it.
     #[test]
     fn a_talk_draws_its_messages(told in told()) {
-        let marks = told.iter().map(|(message, fate)| (message.words.as_str(), fate.mark())).collect::<Vec<_>>();
+        let marks = told.iter().map(|(message, fate)| (message.said.words(), fate.mark())).collect::<Vec<_>>();
         if !told.is_empty() {
             talk_is_its_messages(&spoken(&told), &marks);
         }
         draw_is_idempotent(|| spoken(&told));
         // The rows of a talk are its messages: so what arrives waits as in any list.
         prop_assert_eq!(row_ids(&spoken(&told)).len(), told.len());
-        // What sends a message again names the message.
+        // What sends a message again names the message, and so does an act in one.
         let painter = Painter::start(spoken(&told)).0;
-        let again = (1..400).filter_map(|id| painter.message(id, viewtree::node::On::Click, String::new())).collect::<Vec<_>>();
-        let refused = |(n, (_, fate)): (usize, &(Message, Fate))| matches!(fate, Fate::Refused(_)).then_some(n);
-        prop_assert_eq!(again, told.iter().enumerate().filter_map(refused).collect::<Vec<_>>());
+        let taps = (1..400).filter_map(|id| painter.message(id, viewtree::node::On::Click, String::new())).collect::<Vec<_>>();
+        let offered = told.iter().enumerate().flat_map(|(n, (message, fate))| {
+            let act = matches!(message.said, Holds::Card(_)).then_some((n, Tap::Said(())));
+            let again = matches!(fate, Fate::Refused(_)).then_some((n, Tap::Again));
+            act.into_iter().chain(again)
+        });
+        prop_assert_eq!(taps, offered.collect::<Vec<_>>());
     }
 
     /// Law 5: a pile that waits or is empty is one status region with words; a pile with rows has none.

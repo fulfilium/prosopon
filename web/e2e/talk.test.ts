@@ -45,6 +45,10 @@ writeFileSync(
     // One step of a program: the messages it adds at the end, and whose step it is.
     // Answers whether the reader sent one, on which a page shows what waited.
     step: (cause, ...said) => { list.append(...said.map(([side, words]) => row(side, words))); return scroll.settle(box, cause) },
+    // A step that changes how high message n is, as one that is being written, or whose steps a press opens.
+    size: (cause, n, lines) => { list.children.item(n).querySelector(".prosopon-bubble").innerHTML = "word<br>".repeat(lines); return scroll.settle(box, cause) },
+    // A picture that is loaded: the message is higher, and no step was made.
+    loads: (n, px) => list.children.item(n).querySelector(".prosopon-bubble").append(Object.assign(document.createElement("div"), { style: "height: " + px + "px" })),
     // The reader sends one while a message of somebody else's came that is later than theirs.
     before: words => { list.lastElementChild.before(row("mine", words)); return scroll.settle(box, "Press") },
     // A step that is drawn while the page is hidden is not settled; the foot is measured when the page is shown.
@@ -159,6 +163,46 @@ app.scene("a message that is higher than the window shows its beginning", async 
   await opened();
   await run(`t.step("Told", ["theirs", "word ".repeat(900)])`);
   assert.equal(await drawn("t.begins()"), 0);
+});
+
+app.scene("a message that is being written stays in view as it grows, up to its beginning, and moves nothing for one who is further up", async () => {
+  const gap = await opened();
+  await run(`t.step("Told", ["theirs", "Take"])`);
+  await run(`t.size("Told", 30, 8)`);
+  assert.equal(await drawn("t.gap()"), gap, "the end stays where it was");
+  await run(`t.size("Told", 30, 80)`);
+  assert.equal(await drawn("t.begins()"), 0, "the reader reads from its beginning");
+  await run(`t.size("Told", 30, 90)`);
+  assert.equal(await drawn("t.begins()"), 0, "and nothing moves as it grows on");
+  await run("t.end()");
+  assert.equal(await drawn("t.gap()"), gap, "a reader who goes to the end");
+  await run(`t.size("Told", 30, 100)`);
+  assert.equal(await drawn("t.gap()"), gap, "follows it");
+
+  await app.page.wheel(-3000);
+  await app.page.scrollSettled();
+  const at = await drawn<number>("t.top(12)");
+  await run(`t.size("Told", 30, 110)`);
+  assert.equal(await drawn("t.top(12)"), at, "what the reader reads stays where it was");
+});
+
+app.scene("a picture that loads in the last message leaves its beginning in view", async () => {
+  const gap = await opened();
+  await run("t.loads(29, 100)");
+  assert.equal(await drawn("t.gap()"), gap);
+  await run("t.loads(29, 2000)");
+  assert.equal(await drawn("t.begins()"), 0);
+});
+
+app.scene("what a press opens in a message opens where it stands", async () => {
+  const gap = await opened();
+  const at = await drawn<number>("t.top(28)");
+  await run(`t.size("Press", 28, 12)`);
+  assert.equal(await drawn("t.top(28)"), at, "the message stays under the finger");
+  await run(`t.size("Press", 28, 1)`);
+  assert.deepEqual(await drawn("[t.top(28), t.gap()]"), [at, gap], "and shuts to what it was");
+  await run(`t.step("Told", ["theirs", "Good night"])`);
+  assert.equal(await drawn("t.gap()"), gap, "the end is held again");
 });
 
 app.scene("a control reached with Tab stands clear of the head and the foot, and what stands in either scrolls nothing", async () => {
