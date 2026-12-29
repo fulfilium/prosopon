@@ -3,10 +3,44 @@
 
 use clocked::Clock;
 
-use super::bits::Bits;
+use super::Row;
+use super::meaning::{Value, WorkedOut, constant};
 use crate::circuit::{Circuit, On, Values};
-use crate::layer::{Id, Kind, Numeric};
+use crate::layer::{Id, Layer};
+use crate::readings::Counts;
+use crate::run::Runs;
+use crate::set::{Answers, Ask, Kind, Question, Set};
 use crate::signal::{Sheet, Signal, choose, latest};
+use crate::text::{Constant, Writes};
+
+/// A set with random circuits.
+pub trait Grows:
+    Runs
+    + Writes
+    + Counts
+    + for<'a> Answers<Row<'a, Self>>
+    + for<'a> Answers<WorkedOut<'a, Self>>
+    + Answers<Value>
+    + Answers<Tell>
+    + for<'t, 'c> Answers<Changed<'t, 'c>>
+{
+    type Value: Drawn<Self> + Constant<Self>;
+    /// Another kind, which is `bool` for a set with one kind of its own.
+    type Other: Drawn<Self> + Constant<Self>;
+
+    /// Puts one more signal on the shelves, with an operation of the set.
+    fn operation<'p, C: Clock, const N: usize>(
+        shelves: &mut Shelves<'p, Self, C, N>,
+        sheet: Sheet<'p, Self>,
+        tape: &mut Tape<'_>,
+    );
+    /// The same, with an operation on all places.
+    fn across<'p, C: Clock>(
+        pool: &mut Pool<'p, Self, C>,
+        sheet: Sheet<'p, Self>,
+        tape: &mut Tape<'_>,
+    );
+}
 
 /// More than the eight lanes of a sum.
 pub const PLACES: usize = 11;
@@ -18,42 +52,46 @@ pub struct Frame;
 impl Clock for Sound {}
 impl Clock for Frame {}
 
-/// What goes in at each tick, and what comes out: one of each kind and size, and a second `f32`, so that two of them differ in
+/// What goes in at each tick, and what comes out: one of each kind and size, and one more, so that two of them differ in
 /// nothing but which one they are.
-pub type Port = (
-    f32,
-    f64,
-    bool,
-    [f32; PLACES],
-    [f64; PLACES],
+pub type Port<S> = (
+    [<S as Grows>::Value; 1],
+    [<S as Grows>::Other; 1],
+    [bool; 1],
+    [<S as Grows>::Value; PLACES],
+    [<S as Grows>::Other; PLACES],
     [bool; PLACES],
-    f32,
+    [<S as Grows>::Value; 1],
 );
-type Ports<'p, C> = <Port as Values>::Signals<'p, C>;
-type Names = <Port as Values>::Names;
+type Ports<'p, S, C> = <Port<S> as Values<S>>::Signals<'p, C>;
+type Names = (Name, Name, Name, Name, Name, Name, Name);
+type Name = &'static str;
 
-/// The layers of `ports`, each with the bits of its value in `values`.
-pub fn values(ports: &<Port as Values>::Ports, values: Port) -> Vec<(Id, Vec<u64>)> {
-    fn bank<K: Bits>(bank: [K; PLACES]) -> Vec<u64> {
-        bank.map(K::bits).to_vec()
+/// The layers of `ports`, each with its value in `values`.
+pub fn values<S: Grows>(
+    ports: &<Port<S> as Values<S>>::Ports,
+    values: Port<S>,
+) -> Vec<(Id, Vec<S::Layers>)> {
+    fn row<S: Set, K: Kind<S>, const N: usize>(row: [K; N]) -> Vec<S::Layers> {
+        row.map(|value| K::held(Layer::Is(value))).to_vec()
     }
     let mut layers = vec![];
-    Port::named(ports, &SOUND, &mut layers);
-    let (a, b, c, more, wides, truths, second) = values;
-    let bits = [
-        vec![a.bits()],
-        vec![b.bits()],
-        vec![c.bits()],
-        bank(more),
-        bank(wides),
-        bank(truths),
-        vec![second.bits()],
+    Port::<S>::named(ports, &SOUND, &mut layers);
+    let (a, b, c, more, others, truths, second) = values;
+    let rows = [
+        row::<S, _, 1>(a),
+        row::<S, _, 1>(b),
+        row::<S, _, 1>(c),
+        row::<S, _, PLACES>(more),
+        row::<S, _, PLACES>(others),
+        row::<S, _, PLACES>(truths),
+        row::<S, _, 1>(second),
     ];
-    layers.into_iter().map(|(id, _)| id).zip(bits).collect()
+    layers.into_iter().map(|(id, _)| id).zip(rows).collect()
 }
 
-pub type One = On<Sound, Port, Port>;
-pub type Two = (On<Sound, Port, Port>, On<Frame, Port, Port>);
+pub type One<S> = On<Sound, Port<S>, Port<S>>;
+pub type Two<S> = (On<Sound, Port<S>, Port<S>>, On<Frame, Port<S>, Port<S>>);
 
 /// Numbers that make choices, from the first one again when all are used.
 pub struct Tape<'a> {
@@ -72,155 +110,196 @@ impl<'a> Tape<'a> {
         choice % end
     }
 
-    pub fn value<K: Drawn>(&mut self) -> K {
+    pub fn value<S: Grows, K: Drawn<S>>(&mut self) -> K {
         match self.below(4) {
-            0 => K::EDGES[self.below(K::EDGES.len())],
+            0 => {
+                let mut edges = K::edges();
+                edges.swap_remove(self.below(edges.len()))
+            }
             _ => K::plain(self.below(33)),
         }
     }
 
-    pub fn port(&mut self) -> Port {
-        fn bank<K: Drawn>(tape: &mut Tape<'_>) -> [K; PLACES] {
-            std::array::from_fn(|_| tape.value())
-        }
-        let one = (self.value(), self.value(), self.value());
-        let banks = (bank(self), bank(self), bank(self));
-        (one.0, one.1, one.2, banks.0, banks.1, banks.2, self.value())
+    pub fn port<S: Grows>(&mut self) -> Port<S> {
+        (
+            self.row::<S, _, 1>(),
+            self.row::<S, _, 1>(),
+            self.row::<S, _, 1>(),
+            self.row::<S, _, PLACES>(),
+            self.row::<S, _, PLACES>(),
+            self.row::<S, _, PLACES>(),
+            self.row::<S, _, 1>(),
+        )
+    }
+
+    fn row<S: Grows, K: Drawn<S>, const N: usize>(&mut self) -> [K; N] {
+        std::array::from_fn(|_| self.value())
+    }
+}
+
+/// The bytes of a value.
+pub type Told = Vec<u8>;
+
+/// The value of each of `layers`, which are constants.
+pub fn told<S: Grows>(layers: &[S::Layers]) -> Vec<Told> {
+    layers.iter().map(|layer| S::answer(layer, Tell)).collect()
+}
+
+pub struct Tell;
+
+impl<S: Set> Question<S> for Tell {
+    type Answer = Told;
+}
+
+impl<S: Grows, K: Drawn<S>> Ask<S, K> for Tell {
+    fn ask(self, layer: &Layer<S, K>) -> Told {
+        constant(layer).told()
     }
 }
 
 /// A kind that the tape can choose a value or a signal of.
-pub trait Drawn: Kind + Bits {
+pub trait Drawn<S: Grows>: Kind<S> {
+    /// What the laws compare, and not by `Kind::same`, which is one of the things they test.
+    fn told(&self) -> Told;
     /// The values at which an operation is most likely to be wrong.
-    const EDGES: &'static [Self];
+    fn edges() -> Vec<Self>;
     /// One of 33 others.
     fn plain(choice: usize) -> Self;
     fn shelf<'a, 'p, C, const N: usize>(
-        shelves: &'a mut Shelves<'p, C, N>,
-    ) -> &'a mut Vec<Signal<'p, C, Self, N>>;
+        shelves: &'a mut Shelves<'p, S, C, N>,
+    ) -> &'a mut Vec<Signal<'p, S, C, Self, N>>;
     /// A truth that needs `x`.
     fn test<'p, C: Clock, const N: usize>(
-        x: Signal<'p, C, Self, N>,
-        y: Signal<'p, C, Self, N>,
-    ) -> Signal<'p, C, bool, N>;
+        x: Signal<'p, S, C, Self, N>,
+        y: Signal<'p, S, C, Self, N>,
+    ) -> Signal<'p, S, C, bool, N>;
 }
 
-macro_rules! drawn {
-    ($kind:ident, $shelf:ident, $edges:expr, $plain:expr, $test:expr) => {
-        impl Drawn for $kind {
-            const EDGES: &'static [Self] = $edges;
+impl<S: Grows> Drawn<S> for bool {
+    fn told(&self) -> Told {
+        vec![u8::from(*self)]
+    }
 
-            fn plain(choice: usize) -> Self {
-                $plain(choice)
-            }
+    fn edges() -> Vec<Self> {
+        vec![false, true]
+    }
 
-            fn shelf<'a, 'p, C, const N: usize>(
-                shelves: &'a mut Shelves<'p, C, N>,
-            ) -> &'a mut Vec<Signal<'p, C, Self, N>> {
-                &mut shelves.$shelf
-            }
+    fn plain(choice: usize) -> Self {
+        choice % 2 == 1
+    }
 
-            fn test<'p, C: Clock, const N: usize>(
-                x: Signal<'p, C, Self, N>,
-                y: Signal<'p, C, Self, N>,
-            ) -> Signal<'p, C, bool, N> {
-                $test(x, y)
-            }
+    fn shelf<'a, 'p, C, const N: usize>(
+        shelves: &'a mut Shelves<'p, S, C, N>,
+    ) -> &'a mut Vec<Signal<'p, S, C, Self, N>> {
+        &mut shelves.truth
+    }
+
+    fn test<'p, C: Clock, const N: usize>(
+        x: Signal<'p, S, C, Self, N>,
+        _: Signal<'p, S, C, Self, N>,
+    ) -> Signal<'p, S, C, bool, N> {
+        x
+    }
+}
+
+/// An operation of a set with another beside it.
+pub trait Another {
+    /// Another operation on the same parts, or the same one when there is no other.
+    fn another(&self) -> Self;
+}
+
+/// Something else in the place of a layer: a constant, or 3 times of 4 a delay or a crossing that begins with another value,
+/// a choice the other way, and another operation.
+pub struct Changed<'t, 'c>(pub &'t mut Tape<'c>);
+
+impl<S: Set> Question<S> for Changed<'_, '_> {
+    type Answer = S::Layers;
+}
+
+impl<S: Grows, K: Drawn<S>> Ask<S, K> for Changed<'_, '_>
+where
+    K::Operation: Another,
+{
+    fn ask(self, layer: &Layer<S, K>) -> S::Layers {
+        let Changed(tape) = self;
+        if tape.below(4) == 0 {
+            return K::held(Layer::Is(tape.value()));
         }
-    };
+        K::held(match layer {
+            Layer::Earlier { first: _, of } => Layer::Earlier {
+                first: tape.value(),
+                of: *of,
+            },
+            Layer::Choose {
+                when,
+                then,
+                otherwise,
+            } => Layer::Choose {
+                when: *when,
+                then: *otherwise,
+                otherwise: *then,
+            },
+            Layer::Operation(operation) => Layer::Operation(operation.another()),
+            Layer::Is(_) | Layer::Input | Layer::Each(_) => Layer::Is(tape.value()),
+        })
+    }
 }
-drawn!(
-    f32,
-    narrow,
-    &[
-        0.0,
-        -0.0,
-        0.1,
-        16_777_216.0,
-        1.0e-45,
-        f32::MAX,
-        f32::INFINITY,
-        f32::NAN
-    ],
-    |choice| f32::from(i16::try_from(choice).expect("one of 33") - 16) / 8.0,
-    |x: Signal<'p, C, Self, N>, y| x.below(y)
-);
-drawn!(
-    f64,
-    wide,
-    &[
-        0.0,
-        -0.0,
-        0.1,
-        1100.0,
-        -1074.0,
-        5.0e-324,
-        f64::MAX,
-        f64::INFINITY,
-        f64::NAN
-    ],
-    |choice| f64::from(i16::try_from(choice).expect("one of 33") - 16) / 8.0,
-    |x: Signal<'p, C, Self, N>, y| x.below(y)
-);
-drawn!(
-    bool,
-    truth,
-    &[false, true],
-    |choice| choice % 2 == 1,
-    |x, _| x
-);
 
 /// The signals of one clock and one size that are written so far.
-pub struct Shelves<'p, C, const N: usize> {
-    narrow: Vec<Signal<'p, C, f32, N>>,
-    wide: Vec<Signal<'p, C, f64, N>>,
-    truth: Vec<Signal<'p, C, bool, N>>,
+pub struct Shelves<'p, S: Grows, C, const N: usize> {
+    pub value: Vec<Signal<'p, S, C, S::Value, N>>,
+    pub other: Vec<Signal<'p, S, C, S::Other, N>>,
+    pub truth: Vec<Signal<'p, S, C, bool, N>>,
 }
 
-pub struct Pool<'p, C> {
-    one: Shelves<'p, C, 1>,
-    many: Shelves<'p, C, PLACES>,
+pub struct Pool<'p, S: Grows, C> {
+    pub one: Shelves<'p, S, C, 1>,
+    pub many: Shelves<'p, S, C, PLACES>,
 }
 
-pub struct Pools<'p> {
-    sound: Pool<'p, Sound>,
-    frame: Pool<'p, Frame>,
+pub struct Pools<'p, S: Grows> {
+    sound: Pool<'p, S, Sound>,
+    frame: Pool<'p, S, Frame>,
 }
 
 trait Side: Clock {
-    fn pool<'a, 'p>(pools: &'a mut Pools<'p>) -> &'a mut Pool<'p, Self>
+    fn pool<'a, 'p, S: Grows>(pools: &'a mut Pools<'p, S>) -> &'a mut Pool<'p, S, Self>
     where
         Self: Sized;
 }
 
 impl Side for Sound {
-    fn pool<'a, 'p>(pools: &'a mut Pools<'p>) -> &'a mut Pool<'p, Sound> {
+    fn pool<'a, 'p, S: Grows>(pools: &'a mut Pools<'p, S>) -> &'a mut Pool<'p, S, Sound> {
         &mut pools.sound
     }
 }
 
 impl Side for Frame {
-    fn pool<'a, 'p>(pools: &'a mut Pools<'p>) -> &'a mut Pool<'p, Frame> {
+    fn pool<'a, 'p, S: Grows>(pools: &'a mut Pools<'p, S>) -> &'a mut Pool<'p, S, Frame> {
         &mut pools.frame
     }
 }
 
-impl<'p, C: Clock> Pool<'p, C> {
+impl<'p, S: Grows, C: Clock> Pool<'p, S, C> {
     /// With an input of each kind and size, or with nothing for a clock that the circuit does not have.
-    fn new(inputs: Option<Ports<'p, C>>) -> Self {
+    fn new(inputs: Option<Ports<'p, S, C>>) -> Self {
         let mut pool = Pool {
             one: Shelves::new(),
             many: Shelves::new(),
         };
-        if let Some((narrow, wide, truth, narrows, wides, truths, second)) = inputs {
-            (pool.one.narrow, pool.many.narrow) = (vec![narrow, second], vec![narrows]);
-            (pool.one.wide, pool.many.wide) = (vec![wide], vec![wides]);
-            (pool.one.truth, pool.many.truth) = (vec![truth], vec![truths]);
+        if let Some((value, other, truth, values, others, truths, second)) = inputs {
+            pool.one.put(value);
+            pool.one.put(second);
+            pool.one.put(other);
+            pool.one.put(truth);
+            pool.many.put(values);
+            pool.many.put(others);
+            pool.many.put(truths);
         }
         pool
     }
 
-    fn outputs(&mut self, sheet: Sheet<'p>, tape: &mut Tape<'_>) -> Ports<'p, C> {
+    fn outputs(&mut self, sheet: Sheet<'p, S>, tape: &mut Tape<'_>) -> Ports<'p, S, C> {
         (
             self.one.pick(sheet, tape),
             self.one.pick(sheet, tape),
@@ -233,17 +312,21 @@ impl<'p, C: Clock> Pool<'p, C> {
     }
 }
 
-impl<'p, C: Clock, const N: usize> Shelves<'p, C, N> {
+impl<'p, S: Grows, C: Clock, const N: usize> Shelves<'p, S, C, N> {
     fn new() -> Self {
         Shelves {
-            narrow: vec![],
-            wide: vec![],
+            value: vec![],
+            other: vec![],
             truth: vec![],
         }
     }
 
     /// Often one of the last, so that what was just written goes on; now and then a constant.
-    fn pick<K: Drawn>(&mut self, sheet: Sheet<'p>, tape: &mut Tape<'_>) -> Signal<'p, C, K, N> {
+    pub fn pick<K: Drawn<S>>(
+        &mut self,
+        sheet: Sheet<'p, S>,
+        tape: &mut Tape<'_>,
+    ) -> Signal<'p, S, C, K, N> {
         let grown = K::shelf(self);
         let last = grown.len();
         match tape.below(8) {
@@ -253,64 +336,27 @@ impl<'p, C: Clock, const N: usize> Shelves<'p, C, N> {
         }
     }
 
-    fn put<K: Drawn>(&mut self, signal: Signal<'p, C, K, N>) {
+    pub fn put<K: Drawn<S>>(&mut self, signal: Signal<'p, S, C, K, N>) {
         K::shelf(self).push(signal);
     }
 
-    fn number<K: Drawn + Numeric>(&mut self, sheet: Sheet<'p>, tape: &mut Tape<'_>) {
-        let (x, y) = (self.pick::<K>(sheet, tape), self.pick::<K>(sheet, tape));
-        match tape.below(8) {
-            0 => self.put(x + y),
-            1 => self.put(x - y),
-            2 => self.put(x * y),
-            3 => self.put(x / y),
-            4 => self.put(x.sqrt()),
-            5 => self.put(x.below(y)),
-            6 => self.put(x.above(y)),
-            _ => self.choice::<K>(sheet, tape),
-        }
-    }
-
-    fn choice<K: Drawn>(&mut self, sheet: Sheet<'p>, tape: &mut Tape<'_>) {
+    fn choice<K: Drawn<S>>(&mut self, sheet: Sheet<'p, S>, tape: &mut Tape<'_>) {
         let when = self.pick(sheet, tape);
         let (then, otherwise) = (self.pick::<K>(sheet, tape), self.pick::<K>(sheet, tape));
         self.put(choose(when, then, otherwise));
     }
 
     /// A signal of the kind `K` that needs `cut` for most tapes, so that the loop comes back to itself.
-    fn needs<K: Drawn, L: Drawn>(
+    fn needs<K: Drawn<S>, L: Drawn<S>>(
         &mut self,
-        cut: Signal<'p, C, L, N>,
-        sheet: Sheet<'p>,
+        cut: Signal<'p, S, C, L, N>,
+        sheet: Sheet<'p, S>,
         tape: &mut Tape<'_>,
-    ) -> Signal<'p, C, K, N> {
+    ) -> Signal<'p, S, C, K, N> {
         let (x, y) = (self.pick(sheet, tape), self.pick(sheet, tape));
         match tape.below(4) {
             0 => x,
             _ => choose(L::test(cut, self.pick(sheet, tape)), x, y),
-        }
-    }
-
-    fn operation(&mut self, sheet: Sheet<'p>, tape: &mut Tape<'_>) {
-        let x: Signal<'p, C, f64, N> = self.pick(sheet, tape);
-        match tape.below(10) {
-            0..=2 => self.number::<f32>(sheet, tape),
-            3 | 4 => self.number::<f64>(sheet, tape),
-            5 => self.choice::<bool>(sheet, tape),
-            6 => self.put(x.narrow()),
-            7 => {
-                let narrow = self.pick::<f32>(sheet, tape);
-                self.put(narrow.wide());
-            }
-            8 => self.put(if tape.below(2) == 0 {
-                x.floor()
-            } else {
-                x.exponent()
-            }),
-            _ => {
-                let n = self.pick::<f64>(sheet, tape);
-                self.put(x.scale(n));
-            }
         }
     }
 }
@@ -329,7 +375,7 @@ impl<'t, 'c> Growth<'t, 'c> {
         Growth { tape, clocks, left }
     }
 
-    fn steps<'p>(&mut self, most: usize, sheet: Sheet<'p>, pools: &mut Pools<'p>) {
+    fn steps<'p, S: Grows>(&mut self, most: usize, sheet: Sheet<'p, S>, pools: &mut Pools<'p, S>) {
         for _ in 0..most {
             if let Some(left) = self.left.checked_sub(1) {
                 self.left = left;
@@ -338,71 +384,85 @@ impl<'t, 'c> Growth<'t, 'c> {
         }
     }
 
-    fn step<'p>(&mut self, sheet: Sheet<'p>, pools: &mut Pools<'p>) {
+    fn step<'p, S: Grows>(&mut self, sheet: Sheet<'p, S>, pools: &mut Pools<'p, S>) {
         match (self.tape.below(self.clocks), self.tape.below(self.clocks)) {
-            (0, 0) => self.on::<Sound, Sound>(sheet, pools),
-            (0, _) => self.on::<Sound, Frame>(sheet, pools),
-            (_, 0) => self.on::<Frame, Sound>(sheet, pools),
-            _ => self.on::<Frame, Frame>(sheet, pools),
+            (0, 0) => self.on::<S, Sound, Sound>(sheet, pools),
+            (0, _) => self.on::<S, Sound, Frame>(sheet, pools),
+            (_, 0) => self.on::<S, Frame, Sound>(sheet, pools),
+            _ => self.on::<S, Frame, Frame>(sheet, pools),
         }
     }
 
     /// Something more on the clock `C`. What it takes from an earlier tick comes from `F`, so it is a delay when they are
     /// the same.
-    fn on<'p, C: Side, F: Side>(&mut self, sheet: Sheet<'p>, pools: &mut Pools<'p>) {
-        fn one<'a, 'p, C>(pool: &'a mut Pool<'p, C>) -> &'a mut Shelves<'p, C, 1> {
+    fn on<'p, S: Grows, C: Side, F: Side>(
+        &mut self,
+        sheet: Sheet<'p, S>,
+        pools: &mut Pools<'p, S>,
+    ) {
+        fn one<'a, 'p, S: Grows, C>(pool: &'a mut Pool<'p, S, C>) -> &'a mut Shelves<'p, S, C, 1> {
             &mut pool.one
         }
-        fn many<'a, 'p, C>(pool: &'a mut Pool<'p, C>) -> &'a mut Shelves<'p, C, PLACES> {
+        fn many<'a, 'p, S: Grows, C>(
+            pool: &'a mut Pool<'p, S, C>,
+        ) -> &'a mut Shelves<'p, S, C, PLACES> {
             &mut pool.many
         }
         match self.tape.below(12) {
-            0..=3 => C::pool(pools).one.operation(sheet, self.tape),
-            4 | 5 => C::pool(pools).many.operation(sheet, self.tape),
+            0..=2 => S::operation(&mut C::pool(pools).one, sheet, self.tape),
+            3 | 4 => S::operation(&mut C::pool(pools).many, sheet, self.tape),
+            5 => {
+                let one = &mut C::pool(pools).one;
+                match self.tape.below(3) {
+                    0 => one.choice::<S::Value>(sheet, self.tape),
+                    1 => one.choice::<S::Other>(sheet, self.tape),
+                    _ => one.choice::<bool>(sheet, self.tape),
+                }
+            }
             6 => {
-                let Pool { one, many } = C::pool(pools);
+                let pool = C::pool(pools);
+                let Pool { one, many } = pool;
                 match self.tape.below(5) {
-                    0 => many.put(one.pick::<f32>(sheet, self.tape).each()),
-                    1 => many.put(one.pick::<f64>(sheet, self.tape).each()),
+                    0 => many.put(one.pick::<S::Value>(sheet, self.tape).each()),
+                    1 => many.put(one.pick::<S::Other>(sheet, self.tape).each()),
                     2 => many.put(one.pick::<bool>(sheet, self.tape).each()),
-                    3 => one.put(many.pick::<f32>(sheet, self.tape).sum()),
-                    _ => one.put(many.pick::<f64>(sheet, self.tape).sum()),
+                    _ => S::across(pool, sheet, self.tape),
                 }
             }
             7 => match self.tape.below(5) {
-                0 => self.earlier::<C, F, f32, 1>(sheet, pools, one, one),
-                1 => self.earlier::<C, F, f64, 1>(sheet, pools, one, one),
-                2 => self.earlier::<C, F, bool, 1>(sheet, pools, one, one),
-                3 => self.earlier::<C, F, f32, PLACES>(sheet, pools, many, many),
-                _ => self.earlier::<C, F, bool, PLACES>(sheet, pools, many, many),
+                0 => self.earlier::<S, C, F, S::Value, 1>(sheet, pools, one, one),
+                1 => self.earlier::<S, C, F, S::Other, 1>(sheet, pools, one, one),
+                2 => self.earlier::<S, C, F, bool, 1>(sheet, pools, one, one),
+                3 => self.earlier::<S, C, F, S::Value, PLACES>(sheet, pools, many, many),
+                _ => self.earlier::<S, C, F, bool, PLACES>(sheet, pools, many, many),
             },
             _ => match self.tape.below(4) {
-                0 => self.feedback::<C, F, f32, f32, 1>(sheet, pools, one, one),
-                1 => self.feedback::<C, F, f64, bool, 1>(sheet, pools, one, one),
-                2 => self.feedback::<C, F, bool, f32, 1>(sheet, pools, one, one),
-                _ => self.feedback::<C, F, f32, f64, PLACES>(sheet, pools, many, many),
+                0 => self.feedback::<S, C, F, S::Value, S::Value, 1>(sheet, pools, one, one),
+                1 => self.feedback::<S, C, F, S::Other, bool, 1>(sheet, pools, one, one),
+                2 => self.feedback::<S, C, F, bool, S::Value, 1>(sheet, pools, one, one),
+                _ => self.feedback::<S, C, F, S::Value, S::Other, PLACES>(sheet, pools, many, many),
             },
         }
     }
 
-    fn earlier<'p, C: Side, F: Side, K: Drawn, const N: usize>(
+    fn earlier<'p, S: Grows, C: Side, F: Side, K: Drawn<S>, const N: usize>(
         &mut self,
-        sheet: Sheet<'p>,
-        pools: &mut Pools<'p>,
-        to: for<'a> fn(&'a mut Pool<'p, C>) -> &'a mut Shelves<'p, C, N>,
-        from: for<'a> fn(&'a mut Pool<'p, F>) -> &'a mut Shelves<'p, F, N>,
+        sheet: Sheet<'p, S>,
+        pools: &mut Pools<'p, S>,
+        to: for<'a> fn(&'a mut Pool<'p, S, C>) -> &'a mut Shelves<'p, S, C, N>,
+        from: for<'a> fn(&'a mut Pool<'p, S, F>) -> &'a mut Shelves<'p, S, F, N>,
     ) {
         let now = from(F::pool(pools)).pick::<K>(sheet, self.tape);
         to(C::pool(pools)).put(latest(self.tape.value()).of(now));
     }
 
     /// Two signals that need each other, with more of the circuit inside the loop.
-    fn feedback<'p, C: Side, F: Side, K: Drawn, L: Drawn, const N: usize>(
+    fn feedback<'p, S: Grows, C: Side, F: Side, K: Drawn<S>, L: Drawn<S>, const N: usize>(
         &mut self,
-        sheet: Sheet<'p>,
-        pools: &mut Pools<'p>,
-        to: for<'a> fn(&'a mut Pool<'p, C>) -> &'a mut Shelves<'p, C, N>,
-        from: for<'a> fn(&'a mut Pool<'p, F>) -> &'a mut Shelves<'p, F, N>,
+        sheet: Sheet<'p, S>,
+        pools: &mut Pools<'p, S>,
+        to: for<'a> fn(&'a mut Pool<'p, S, C>) -> &'a mut Shelves<'p, S, C, N>,
+        from: for<'a> fn(&'a mut Pool<'p, S, F>) -> &'a mut Shelves<'p, S, F, N>,
     ) {
         let cuts = (
             latest::<C, F, K, N>(self.tape.value()),
@@ -427,7 +487,7 @@ const FRAME: Names = ("d", "e", "f", "ds", "es", "fs", "d2");
 const HEARD: Names = ("u", "v", "w", "us", "vs", "ws", "u2");
 const DRAWN: Names = ("x", "y", "z", "xs", "ys", "zs", "x2");
 
-pub fn one(tape: &mut Tape<'_>) -> Circuit<One> {
+pub fn one<S: Grows>(tape: &mut Tape<'_>) -> Circuit<S, One<S>> {
     Circuit::new("one", (SOUND, HEARD), |sheet, inputs| {
         let mut pools = Pools {
             sound: Pool::new(Some(inputs)),
@@ -439,7 +499,7 @@ pub fn one(tape: &mut Tape<'_>) -> Circuit<One> {
     })
 }
 
-pub fn two(tape: &mut Tape<'_>) -> Circuit<Two> {
+pub fn two<S: Grows>(tape: &mut Tape<'_>) -> Circuit<S, Two<S>> {
     Circuit::new(
         "two",
         ((SOUND, HEARD), (FRAME, DRAWN)),

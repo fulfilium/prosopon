@@ -7,7 +7,8 @@ use clocked::Clock;
 use clocked::wiring::Delay;
 
 use crate::circuit::{Circuit, ClockName, Face, Faces, Node};
-use crate::layer::{Id, Layer, Narrow, Number, Term, Truth, Wide};
+use crate::layer::{Id, Layer, Shape};
+use crate::set::{Answers, Ask, Kind, Question, Set};
 
 /// An answer for each layer that agrees with the answers for its parts, around the loops too. Each layer begins with `first`,
 /// and rounds go over the table until one changes nothing. In a round a delay or a crossing hears what the round before gave
@@ -16,21 +17,17 @@ use crate::layer::{Id, Layer, Narrow, Number, Term, Truth, Wide};
 /// `round` begins a round, and gives what answers for one layer. The rounds end when each of them only goes on in one
 /// direction from `first`: a delay from `Never` to shorter ones, and classes from one that holds every layer to smaller
 /// ones. Of all the answers that agree, the one they end at is the nearest to `first`.
-fn closed<A, R>(nodes: &[Node], first: A, round: impl Fn() -> R) -> Vec<A>
+fn closed<S: Set, A, R>(nodes: &[Node<S>], first: A, round: impl Fn() -> R) -> Vec<A>
 where
     A: Copy + PartialEq,
-    R: FnMut(Id, &Node, &dyn Fn(Id) -> A) -> A,
+    R: FnMut(Id, &Node<S>, &dyn Fn(Id) -> A) -> A,
 {
     let mut last = vec![first; nodes.len()];
     loop {
         let mut answer = round();
         let mut now = Vec::with_capacity(nodes.len());
         for (at, node) in nodes.iter().enumerate() {
-            let heard = if node.layer.kept().is_some() {
-                &last
-            } else {
-                &now
-            };
+            let heard = if node.is_cut() { &last } else { &now };
             let answered = answer(Id(at), node, &|part| heard[part.0]);
             now.push(answered);
         }
@@ -41,13 +38,47 @@ where
     }
 }
 
-impl<F: Faces> Circuit<F> {
+/// What the work asks of an operation.
+pub trait Counted {
+    /// How many operations one place of it takes. `places` is how many places a part has.
+    fn count(&self, places: &dyn Fn(Id) -> usize) -> usize;
+}
+
+/// A set whose circuits have their work counted: each operation is [`Counted`].
+pub trait Counts: for<'a> Answers<Count<'a>> {}
+
+impl<S: for<'a> Answers<Count<'a>>> Counts for S {}
+
+/// The operations of one place of a layer.
+#[derive(Clone, Copy)]
+pub struct Count<'a> {
+    places: &'a dyn Fn(Id) -> usize,
+}
+
+impl<S: Set> Question<S> for Count<'_> {
+    type Answer = usize;
+}
+
+impl<S: Set, K: Kind<S>> Ask<S, K> for Count<'_>
+where
+    K::Operation: Counted,
+{
+    fn ask(self, layer: &Layer<S, K>) -> usize {
+        match layer {
+            Layer::Is(_) | Layer::Input | Layer::Earlier { .. } | Layer::Each(_) => 0,
+            Layer::Choose { .. } => 1,
+            Layer::Operation(operation) => operation.count(self.places),
+        }
+    }
+}
+
+impl<S: Set, F: Faces<S>> Circuit<S, F> {
     /// How many ticks pass before a change of `from` can be heard in `to`, over the ticks of all its clocks in the order in
     /// which they come. On one clock it is the delay of a [`Wiring`](clocked::wiring::Wiring): a `delay` is one tick and
     /// another layer none. A `latest` is one too, because it hears the ticks before its own.
     ///
     /// ```
-    /// use circuits::{Circuit, On, delay};
+    /// use circuits::{On, delay, numbers::Circuit};
     /// use clocked::wiring::Delay;
     /// struct Sound;
     /// impl clocked::Clock for Sound {}
@@ -73,7 +104,7 @@ impl<F: Faces> Circuit<F> {
     /// Between two clocks, with a `latest` and then a `delay`:
     ///
     /// ```
-    /// # use circuits::{Circuit, On, delay, latest};
+    /// # use circuits::{On, delay, latest, numbers::Circuit};
     /// # use clocked::wiring::Delay;
     /// # struct Sound;
     /// # struct Frame;
@@ -94,25 +125,25 @@ impl<F: Faces> Circuit<F> {
     #[must_use]
     pub fn delay(&self, from: Id, to: Id) -> Delay {
         let delays = closed(&self.table.nodes, Delay::Never, || {
-            |id, node: &Node, heard: &dyn Fn(Id) -> Delay| {
+            |id, node: &Node<S>, heard: &dyn Fn(Id) -> Delay| {
                 if id == from {
                     return Delay::After(0);
                 }
-                let parts = node.layer.parts().into_iter().map(heard);
+                let parts = node.parts().into_iter().map(heard);
                 let through = parts.min().unwrap_or(Delay::Never);
-                through + Delay::After(u64::from(node.layer.kept().is_some()))
+                through + Delay::After(u64::from(node.is_cut()))
             }
         });
         delays[to.0]
     }
 
-    /// How many operations on numbers and truths a tick of `C` takes, at one for each place of a layer: `+ - * /`, `sqrt`,
-    /// `floor`, `exponent`, `scale`, a change of kind, a comparison and a choice. A sum of `n` places has `n - 1`. What
-    /// only brings a value has none. A layer counts once, however many layers it is a part of. One that no output hears
+    /// How many operations a tick of `C` takes, at one for each place of a layer: a choice is one, and the set says what
+    /// each of its own is. Of numbers, a sum of `n` places is `n - 1` and each other operation is one. What only brings a
+    /// value has none. A layer counts once, however many layers it is a part of. One that no output hears
     /// counts too, because a run computes it, though the text of the circuit leaves it out.
     ///
     /// ```
-    /// use circuits::{Circuit, On, delay};
+    /// use circuits::{On, delay, numbers::Circuit};
     /// struct Sound;
     /// struct Frame;
     /// impl clocked::Clock for Sound {}
@@ -133,14 +164,16 @@ impl<F: Faces> Circuit<F> {
     #[must_use]
     pub fn work<C: Clock, P>(&self) -> usize
     where
-        F: Face<C, P>,
+        S: Counts,
+        F: Face<S, C, P>,
     {
+        let count = Count {
+            places: &|part| self.layer(part).places,
+        };
         let clock = ClockName::of::<C>();
         let nodes = self.layers().filter(|(_, node)| node.clock == clock);
         nodes
-            .map(|(_, node)| {
-                node.places * operations(node.layer.read(|part| self.layer(part).places))
-            })
+            .map(|(_, node)| node.places * S::answer(&node.layer, count))
             .sum()
     }
 
@@ -152,7 +185,7 @@ impl<F: Faces> Circuit<F> {
     /// that is not here may still have the value of one of `self`.
     ///
     /// ```
-    /// use circuits::{Circuit, On, delay};
+    /// use circuits::{On, delay, numbers::Circuit};
     /// struct Sound;
     /// impl clocked::Clock for Sound {}
     ///
@@ -170,25 +203,19 @@ impl<F: Faces> Circuit<F> {
     /// assert_eq!(same.get(&new_steps), None);
     /// ```
     #[must_use]
-    pub fn same(&self, new: &Circuit<F>) -> BTreeMap<Id, Id> {
+    pub fn same(&self, new: &Self) -> BTreeMap<Id, Id> {
         let olds = self.table.nodes.len();
-        let moved = new.table.nodes.iter().map(|node| Node {
-            layer: node.layer.moved(|part| Id(olds + part.0)),
-            ..*node
-        });
-        let nodes: Vec<Node> = self.table.nodes.iter().copied().chain(moved).collect();
+        let moved = new.table.nodes.iter();
+        let moved = moved.map(|node| node.moved(&|part| Id(olds + part.0)));
+        let nodes: Vec<Node<S>> = self.table.nodes.iter().cloned().chain(moved).collect();
         // A class is called by its first layer.
         let classes = closed(&nodes, Id(0), || {
             let mut firsts = HashMap::new();
-            move |id: Id, node: &Node, heard: &dyn Fn(Id) -> Id| {
+            move |id: Id, node: &Node<S>, heard: &dyn Fn(Id) -> Id| {
                 // The inputs are the first layers of a table, so two tables with the same faces have them at the same places.
-                let input = matches!(node.layer.term(), Some(Term::Input))
+                let input = matches!(node.shape(), Shape::Input)
                     .then(|| id.0.checked_sub(olds).unwrap_or(id.0));
-                // The text of a number is its own, with the sign of a zero, and all NaN have one.
-                let written = format!("{:?}", node.layer.read(heard));
-                *firsts
-                    .entry((node.clock, node.places, input, written))
-                    .or_insert(id)
+                *firsts.entry((input, node.moved(heard))).or_insert(id)
             }
         });
         let of_new = classes[olds..].iter().enumerate();
@@ -196,30 +223,5 @@ impl<F: Faces> Circuit<F> {
             .filter(|(_, class)| class.0 < olds)
             .map(|(at, class)| (Id(at), *class))
             .collect()
-    }
-}
-
-/// The operations of one place of a layer, which has the number of places of each part in the place of the part.
-fn operations(layer: Layer<usize, usize, usize>) -> usize {
-    fn term<K>(term: &Term<K, usize, usize>) -> usize {
-        match term {
-            Term::Is(_) | Term::Input | Term::Earlier { .. } | Term::Each(_) => 0,
-            Term::Choose { .. } => 1,
-        }
-    }
-    fn number<K>(number: &Number<K, usize, usize>) -> usize {
-        match number {
-            Number::Term(of) => term(of),
-            Number::Operation(..) | Number::Root(_) => 1,
-            Number::Sum(places) => places.saturating_sub(1),
-        }
-    }
-    match &layer {
-        Layer::Narrow(Narrow::Number(of)) => number(of),
-        Layer::Wide(Wide::Number(of)) => number(of),
-        Layer::Truth(Truth::Term(of)) => term(of),
-        Layer::Narrow(Narrow::OfWide(_))
-        | Layer::Wide(Wide::OfNarrow(_) | Wide::Floor(_) | Wide::Exponent(_) | Wide::Scale(..))
-        | Layer::Truth(Truth::Narrow(..) | Truth::Wide(..)) => 1,
     }
 }

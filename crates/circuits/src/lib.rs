@@ -2,8 +2,12 @@
 //! values of Rust that stand for signals, and [`Circuit::new`] gives it as a table of layers. The readings of a circuit,
 //! such as its run and its text, go over that table.
 //!
-//! - [`Signal`] and its operators, [`choose`], [`delay`], [`latest`] and [`Sheet::feedback`] write a circuit.
-//! - [`Circuit::start`] runs it, one tick at a time.
+//! The core knows how a circuit is wired. What its wires carry, and the operations on that, come from a [`Set`].
+//!
+//! - [`choose`], [`delay`], [`latest`], [`Sheet::feedback`] and [`Signal::each`] wire a circuit, whatever its set.
+//! - [`numbers`] is the set of the circuits for sound, with the operators.
+//! - [`kinds!`] lists the kinds of another set. [`Signal::with`] and its neighbours write the operations of any set.
+//! - [`Circuit::start`] runs a circuit, one tick at a time.
 //! - Its `Display` is its text, as equations.
 //! - [`Circuit::restart`] is the circuit that a truth starts again.
 //! - [`Circuit::delay`] is the delay from one layer to another, and [`Circuit::work`] counts the operations of a tick.
@@ -16,14 +20,25 @@ mod layer;
 pub mod numbers;
 mod readings;
 mod run;
+mod set;
 mod signal;
 mod store;
 mod text;
 
 pub use circuit::{Circuit, ClockName, Face, Faces, Node, On, TwoClocks, Values};
-pub use layer::{
-    At, Comparison, Cut, Held, Id, Kept, Kind, Layer, Narrow, Number, Numeric, Operation, Term,
-    Truth, Wide,
-};
-pub use run::Run;
+pub use layer::{All, At, Id};
+pub use readings::{Counted, Counts};
+pub use run::{Does, Here, Run, Runs};
+pub use set::{Kind, Operation, Set};
 pub use signal::{Cuts, Earlier, Given, Sheet, Signal, choose, delay, latest};
+pub use text::{Close, Constant, Piece, Writes, Written};
+
+/// What [`kinds!`] writes names of.
+#[doc(hidden)]
+pub mod parts {
+    pub use clocked::Clock;
+
+    pub use crate::layer::{Layer, Shape};
+    pub use crate::set::{Answers, Ask, Member};
+    pub use crate::store::Store;
+}
