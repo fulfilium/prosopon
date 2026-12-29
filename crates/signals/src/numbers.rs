@@ -84,7 +84,8 @@ mod tests {
             (f64::INFINITY, 1024.0),
             (f64::NAN, 1024.0),
         ] {
-            assert_eq!([exponent(x), exponent(-x)], [power; 2], "{x}");
+            let bits = [exponent(x), exponent(-x)].map(f64::to_bits);
+            assert_eq!(bits, [f64::to_bits(power); 2], "{x}");
         }
         for (x, n, scaled) in [
             (-1.0, f64::INFINITY, f64::NEG_INFINITY),

@@ -94,8 +94,8 @@ input or an output that does not say its kind is an `f32`.
 the difference, and then the difference is worked out in that kind. In Rust that is how a literal gets its type, and the
 syntax holds each number with its kind, so none is open there. Where nothing says a kind, as in `out = 1 / 3`, it is the kind
 that `out` has in the type of its program. The text leaves the kind out where a number meets only numbers, as in
-`if 0.1 < 0.2`, and it leaves out how many places a name or a `sum` has where the first line does not say it. It is for a reader, and
-the syntax holds both.
+`if 0.1 < 0.2`, and it leaves out how many places a name or a `sum` has where the first line does not say it. It is for
+a reader, and the syntax holds both.
 
 The operations are `+ - * / sqrt`, `<` and `>`, and for `f64` also `floor`, `exponent(x)` (the power of two in `x`) and
 `scale(x, n)` (`x` times two to the `n`). WebAssembly and Rust agree on each of them to the last bit, except on the bits of
