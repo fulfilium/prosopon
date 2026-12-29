@@ -12,10 +12,10 @@ use proptest::prelude::*;
 use proptest::test_runner::TestRunner;
 
 use self::bits::row;
-use self::grow::{Frame, Port, Sound, Tape, Two, values};
+use self::grow::{Drawn, Frame, Port, Sound, Tape, Two, values};
 use self::meaning::Meaning;
 use crate::circuit::{Circuit, ClockName, Node, Table, Values};
-use crate::layer::{Held, Id, Term};
+use crate::layer::{Held, Id, Layer, Term};
 
 const TICKS: usize = 48;
 
@@ -263,6 +263,24 @@ proptest! {
     }
 
     #[test]
+    fn what_is_the_same_has_the_same_value(tape in choices(300), order in order(), ports in choices(200)) {
+        let (old, new) = changed(&tape);
+        let clocks = clocks(&order);
+        let (heard, heard_new) = (history(&old, &order, &ports), history(&new, &order, &ports));
+        prop_assert_eq!(old.same(&old).len(), old.layers().count());
+        for (of, heard_of) in [(&old, &heard), (&new, &heard_new)] {
+            for (id, first) in old.same(of) {
+                for at in ticks(&clocks, of.layer(id).clock) {
+                    prop_assert_eq!(
+                        &heard_of[at].rows[id.0], &heard[at].rows[first.0],
+                        "{:?} of {} is {:?} of {}", id, of, first, old
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_circuit_started_again_is_a_new_one(
         tape in choices(300),
         again in prop::collection::vec(prop::bool::weighted(0.15), TICKS),
@@ -284,12 +302,35 @@ proptest! {
     }
 }
 
+/// The circuit of a tape, and the same one with a constant in the place of one of its layers. A circuit of inputs alone has
+/// no such layer, and stays as it is.
+fn changed(tape: &[u32]) -> (Circuit<Two>, Circuit<Two>) {
+    fn constant<K: Drawn>(tape: &mut Tape<'_>) -> Held {
+        K::layer(Term::Is(tape.value()))
+    }
+    let old = grow::two(&mut Tape::new(tape));
+    let mut tape = Tape::new(tape);
+    let mut new = grow::two(&mut tape);
+    let written: Vec<usize> = (0..old.table.nodes.len())
+        .filter(|at| !old.is_input(Id(*at)))
+        .collect();
+    if !written.is_empty() {
+        let layer = &mut new.table.nodes[written[tape.below(written.len())]].layer;
+        *layer = match layer {
+            Layer::Narrow(_) => constant::<f32>(&mut tape),
+            Layer::Wide(_) => constant::<f64>(&mut tape),
+            Layer::Truth(_) => constant::<bool>(&mut tape),
+        };
+    }
+    (old, new)
+}
+
 /// How many of 1,000 circuits do what the laws are about: a choice goes both ways, a crossing brings a value and then
-/// another, and a loop comes back to itself with a value that changes.
+/// another, a loop comes back to itself with a value that changes, and one change leaves a delay the same and not another.
 #[test]
 fn the_random_circuits_branch_cross_and_loop() {
     let mut runner = TestRunner::deterministic();
-    let (mut branch, mut cross, mut back) = (0, 0, 0);
+    let (mut branch, mut cross, mut back, mut split) = (0, 0, 0, 0);
     for _ in 0..1000 {
         let mut sample = |strategy: BoxedStrategy<Vec<u32>>| {
             strategy
@@ -338,12 +379,17 @@ fn the_random_circuits_branch_cross_and_loop() {
             matches!(term, Term::Earlier { of, .. } if circuit.layer(of).clock != circuit.layer(id).clock)
                 && changes(id)
         });
+        let (_, new) = changed(&tape);
+        let still = circuit.same(&new);
+        let delays = new.layers().filter(|(_, node)| node.layer.kept().is_some());
+        let (kept, lost): (Vec<_>, Vec<_>) = delays.partition(|(id, _)| still.contains_key(id));
+        split += usize::from(!kept.is_empty() && !lost.is_empty());
         back +=
             some(&|id, term| matches!(term, Term::Earlier { .. }) && comes_back(id) && changes(id));
     }
-    println!("of 1,000 circuits {branch} branch, {cross} cross and {back} loop");
+    println!("of 1,000 circuits {branch} branch, {cross} cross, {back} loop and {split} split");
     assert!(
-        branch.min(cross).min(back) > 400,
-        "{branch} branch, {cross} cross, {back} loop"
+        branch.min(cross).min(back).min(split) > 400,
+        "{branch} branch, {cross} cross, {back} loop, {split} split"
     );
 }

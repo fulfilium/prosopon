@@ -1,4 +1,7 @@
-//! What can be said of a circuit without running it: the delay from one layer to another, and the work of a tick.
+//! What can be said of a circuit without running it: the delay from one layer to another, the work of a tick, and which
+//! layers have the same value.
+
+use std::collections::{BTreeMap, HashMap};
 
 use clocked::Clock;
 use clocked::wiring::Delay;
@@ -112,6 +115,60 @@ impl<F: Faces> Circuit<F> {
                 node.places * operations(node.layer.read(|part| self.layer(part).places))
             })
             .sum()
+    }
+
+    /// The layers of `new` that have the same value as a layer of `self` at each tick of their clock, whatever goes in, each
+    /// with the first such layer of `self`. They are on one clock, with the same number of places. Those of a circuit
+    /// and itself are its classes.
+    ///
+    /// A layer is the same as another when the two are written the same way of parts that are the same, so a layer of `new`
+    /// that is not here may still have the value of one of `self`.
+    ///
+    /// ```
+    /// use circuits::{Circuit, On, delay};
+    /// struct Sound;
+    /// impl clocked::Clock for Sound {}
+    ///
+    /// let counts = |step: f32| {
+    ///     Circuit::<On<Sound, (), (f32, f32)>>::new("counts", ((), ("ones", "steps")), |p, ()| {
+    ///         let count = |step| p.feedback(delay(0.0_f32), |n| (n + step, n));
+    ///         (count(1.0), count(step))
+    ///     })
+    /// };
+    /// let (old, new) = (counts(2.0), counts(3.0));
+    /// let same = old.same(&new);
+    /// let outputs: Vec<_> = old.outputs().zip(new.outputs()).collect();
+    /// let [((ones, _), (new_ones, _)), (_, (new_steps, _))] = outputs[..] else { panic!() };
+    /// assert_eq!(same.get(&new_ones), Some(&ones));
+    /// assert_eq!(same.get(&new_steps), None);
+    /// ```
+    #[must_use]
+    pub fn same(&self, new: &Circuit<F>) -> BTreeMap<Id, Id> {
+        let olds = self.table.nodes.len();
+        let moved = new.table.nodes.iter().map(|node| Node {
+            layer: node.layer.moved(|part| Id(olds + part.0)),
+            ..*node
+        });
+        let nodes: Vec<Node> = self.table.nodes.iter().copied().chain(moved).collect();
+        // A class is called by its first layer.
+        let classes = closed(&nodes, Id(0), || {
+            let mut firsts = HashMap::new();
+            move |id: Id, node: &Node, heard: &dyn Fn(Id) -> Id| {
+                // The inputs are the first layers of a table, so two tables with the same faces have them at the same places.
+                let input = matches!(node.layer.term(), Some(Term::Input))
+                    .then(|| id.0.checked_sub(olds).unwrap_or(id.0));
+                // The text of a number is its own, with the sign of a zero, and all NaN have one.
+                let written = format!("{:?}", node.layer.read(heard));
+                *firsts
+                    .entry((node.clock, node.places, input, written))
+                    .or_insert(id)
+            }
+        });
+        let of_new = classes[olds..].iter().enumerate();
+        of_new
+            .filter(|(_, class)| class.0 < olds)
+            .map(|(at, class)| (Id(at), *class))
+            .collect()
     }
 }
 

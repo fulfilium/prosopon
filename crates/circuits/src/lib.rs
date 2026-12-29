@@ -7,6 +7,7 @@
 //! - Its `Display` is its text, as equations.
 //! - [`Circuit::restart`] is the circuit that a truth starts again.
 //! - [`Circuit::delay`] is the delay from an input, and [`Circuit::work`] counts the operations of a tick.
+//! - [`Circuit::same`] is which layers of a changed circuit are still the same.
 
 mod circuit;
 #[cfg(test)]
