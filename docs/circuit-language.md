@@ -398,7 +398,7 @@ written out, and `Compiled::kept` says where. A program can read it there and se
 
 A layer that is heard only through one side of a choice is worked out only when the choice hears that side. This changes no
 value, because an operation has no state. The truth must have one place, since eight places have no single answer. It is why
-a key at rest takes a fourteenth of its time in contact: each output of the hammer is `if flies then … else …`. `exp`, `ln`
+a key at rest takes a fifteenth of its time in contact: each output of the hammer is `if flies then … else …`. `exp`, `ln`
 and `power` have no case of their own in the compiler.
 
 The delay and the work of a definition could be found once and used at each call. They are not, because that would be a
