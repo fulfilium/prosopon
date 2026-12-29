@@ -2667,12 +2667,16 @@ body:has(#view.tiled) {
   }
 }
 
-/* In the narrowest window the words take the chevron's room, and the mark stays beside them. */
 @media (width < 24rem) {
   .topline-line {
     column-gap: var(--s-near);
   }
+}
 
+/* Below the wide columns the words take the chevron's room, and the mark stays beside them. A chevron that came back at a
+   width where the middle's column does not jump would take the words' room, and a wider bar would say less. At 56rem the
+   column jumps by more than the chevron takes. */
+@media (width < 56rem) {
   .news-words + .chevron {
     display: none;
   }
