@@ -7,6 +7,7 @@ use components::laws::{
     item_keeps_its_title_and_taps, layout_absent_is_nothing, layout_associates, layout_unit,
     pile_says_why, places, required_is_lit_once, section_names_its_body, seen_once_and_heard_once,
     sentence_reads_in_order, steps_cut_in_two_is_one_line, talk_is_its_messages, thumb_size,
+    waiting_is_the_button,
 };
 use components::{Answered, column, grouped, list, row};
 use components::{
@@ -33,7 +34,7 @@ use viewtree::optic::{All, Optic};
 use viewtree::part::LIBRARY;
 use viewtree::replica::Network;
 use viewtree::still::{Still, still};
-use viewtree::{Key, Moment, Node, Painter, Patch, Tag};
+use viewtree::{Key, Moment, Node, Painter, Tag};
 
 fn words() -> impl Strategy<Value = Vec<String>> {
     proptest::collection::btree_set("[a-z]{1,6}", 1..6).prop_map(|s| s.into_iter().collect())
@@ -433,24 +434,11 @@ proptest! {
     }
 }
 
-/// So the press that follows a wait is not dropped as one on a thing that has just come.
 #[test]
 fn a_waiting_button_and_the_button_that_follows_it_are_one_element() {
     let dial = Shows::drawn("Record", vec![el(Tag::Span).node()]);
     for shows in [Shows::from("Record"), dial] {
-        let (mut painter, _) = Painter::start(button_waiting(shows.clone()));
-        let patches = painter.paint(button(shows, Go::Act(())));
-        assert!(
-            !patches.iter().any(|p| matches!(
-                p,
-                Patch::Element { .. }
-                    | Patch::Text { .. }
-                    | Patch::Foreign { .. }
-                    | Patch::Block { .. }
-                    | Patch::Remove { .. }
-            )),
-            "{patches:?}"
-        );
+        waiting_is_the_button(button_waiting(shows.clone()), button(shows, Go::Act(())));
     }
 }
 

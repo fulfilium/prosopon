@@ -318,8 +318,13 @@ impl Page {
     fn press_the_waiter(&mut self) {
         let button = self.waiter;
         if self.host.model().waits {
-            let taken = self.host.event(button, On::Click.code(), String::new(), None);
-            assert!(taken.is_none(), "a button that waits by the view takes no press");
+            let taken = self
+                .host
+                .event(button, On::Click.code(), String::new(), None);
+            assert!(
+                taken.is_none(),
+                "a button that waits by the view takes no press"
+            );
             return;
         }
         self.fire(button, On::Click, "", None, Some(button));
@@ -393,7 +398,12 @@ impl Page {
         );
         assert_eq!(
             self.carrying("data-waiting"),
-            self.host.model().waits.then_some(self.waiter).into_iter().collect(),
+            self.host
+                .model()
+                .waits
+                .then_some(self.waiter)
+                .into_iter()
+                .collect(),
             "the view's word stands while the view says it"
         );
     }

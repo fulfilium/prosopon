@@ -1003,8 +1003,8 @@ textarea.field-input {
 }
 
 /* A control whose press waits for its answer (the host sets `aria-busy`). It takes no press. A wait that
-   passes 300 ms dims it, hides its label and shows a spinner; an answer sooner removes the mark before any of
-   that shows. The spinner is a ring of `currentColor` with a quarter masked away, so it holds no colour. */
+   passes 300 ms dims it, hides its label and shows a spinner, except on a button that waits by the view's word
+   (below); an answer sooner removes the mark before any of that shows. The spinner is a ring of `currentColor` with a quarter masked away, so it holds no colour. */
 [aria-busy="true"] {
   position: relative;
   pointer-events: none;
@@ -1080,7 +1080,7 @@ textarea.field-input {
 }
 
 /* What the view says waits (`button_waiting`) says it in what it shows. The veil and the wheel above are for the host's
-   mark, on a page that has not been drawn anew. */
+   mark, which tells of a press whose answer the view cannot know yet. */
 .button[data-waiting] {
   animation: none;
   cursor: progress;

@@ -7,7 +7,7 @@ import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { serveSite, suite } from "../harness/harness";
+import { serveSite, stands, suite } from "../harness/harness";
 
 const site = mkdtempSync(join(tmpdir(), "prosopon-still-"));
 copyFileSync("web/serve.mjs", join(site, "serve.mjs"));
@@ -32,7 +32,6 @@ body { margin: 0 } button { display: block; margin: 100px auto; width: 200px; he
   stay.reads(read)
   window.clicks = 0
   root.firstElementChild.addEventListener("click", () => clicks++)
-  window.settled = () => new Promise(done => setTimeout(done, stay.WINDOW_MS + 100))
   read()
 </script>`,
 );
@@ -52,7 +51,7 @@ const press = async (): Promise<void> => {
 const open = async (): Promise<void> => {
   await page.navigate(address);
   await page.waitFor(`window.read !== undefined`);
-  await page.evaluate(`settled()`);
+  await stands();
 };
 
 scene("a button that draws in while it is held takes the next press at once", async () => {
@@ -67,7 +66,7 @@ scene("a button that has just moved takes no press", async () => {
   await page.evaluate(`(document.querySelector("button").style.marginTop = "103px", read())`);
   await press();
   assert.equal(await page.evaluate(`clicks`), 0);
-  await page.evaluate(`settled()`);
+  await stands();
   await press();
   await page.waitFor(`clicks === 1`);
 });

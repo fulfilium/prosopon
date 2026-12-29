@@ -98,13 +98,17 @@ pub fn button_unavailable<A: Clone + 'static>(
     why: impl Into<String>,
 ) -> Node<A> {
     let shows = shows.into();
-    inert(&shows.class("tap button"), &shows, Inert::Refused(&why.into()))
+    inert(
+        &shows.class("tap button"),
+        &shows,
+        Inert::Refused(&why.into()),
+    )
 }
 
 /// A button that the view says waits: the program cannot take its press yet. It has no handler, and what it shows is
 /// all that says the wait, so show words or a drawing that do. It looks as at rest, with no wheel, also while the
-/// host's mark for an unanswered press is on it. [`button`] in its place is the same element, which takes the first
-/// press on it; a button that goes to a link is another.
+/// host's mark for an unanswered press is on it. [`button`] in its place is the same element, which takes a press at once
+/// unless that mark is still on it; a button that goes to a link is another element.
 ///
 /// ```
 /// use components::button_waiting;
