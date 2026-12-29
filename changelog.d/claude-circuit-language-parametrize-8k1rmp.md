@@ -1,0 +1,4 @@
+# Changelog
+
+- Breaking: `circuits::Circuit`, `Sheet` and `Signal` are over a set of operations, and those over numbers are in `circuits::numbers`. Write `use circuits::numbers::{Circuit, Sheet, Signal};` where they came from `circuits`; what a circuit says stays as it is, with the operators and the literals. `circuits::Numeric` is `circuits::numbers::Numeric`. The syntax of a layer (`Layer`, `Term`, `Operation`, `Number` and their neighbours) is no longer public: `Node::shape` and `Node::parts` say how a layer is wired.
+- `circuits::kinds!` makes a set of operations for circuits of other values than numbers. A set gives its kinds and its operations, and then one trait for each reading that it wants: `Does` for the run, `Written` with `Constant` and `Writes` for the text, `Counted` for the work. `Circuit::delay`, `same` and `restart` ask for no more. `docs/circuit-language.md` §8 says what a set owes.
