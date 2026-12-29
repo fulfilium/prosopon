@@ -4,7 +4,7 @@ use std::convert::Infallible;
 use std::f64::consts::TAU;
 use std::num::NonZeroUsize;
 
-use clocked::{Fixed, Machine, Runner};
+use clocked::{Circuit, Fixed, Runner};
 use scene::{Affine, Item, Rect, Scene};
 use viewtree::node::Never;
 

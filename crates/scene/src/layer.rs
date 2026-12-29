@@ -6,7 +6,7 @@
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use clocked::{Clock, Machine, Queue, Read, Tick, Write, queue};
+use clocked::{Circuit, Clock, Queue, Read, Tick, Write, queue};
 
 use crate::{Item, Look, Place, Scene};
 
@@ -45,7 +45,7 @@ pub struct Typesetter<A, T: Typeset, const N: usize> {
     typeset_out: Write<A, Queue<(Ticket, T::Layer), N>>,
 }
 
-impl<A: Clock, T: Typeset, const N: usize> Machine for Typesetter<A, T, N> {
+impl<A: Clock, T: Typeset, const N: usize> Circuit for Typesetter<A, T, N> {
     type Clock = A;
     type In<'t> = ();
     type Out = ();

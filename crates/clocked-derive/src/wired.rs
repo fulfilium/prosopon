@@ -1,5 +1,5 @@
 //! A struct on every tick whose fields hear each other: one declaration read as the step's equations and as the
-//! machine's description.
+//! circuit's description.
 
 use proc_macro2::{Span, TokenStream as Tokens};
 use quote::{format_ident, quote, quote_spanned};
@@ -289,7 +289,7 @@ impl Wired {
             } else {
                 quote!((#(#values),*))
             };
-            let step = quote!(::clocked::Machine::step(&mut self.#name, #tick, #given));
+            let step = quote!(::clocked::Circuit::step(&mut self.#name, #tick, #given));
             if heard(parts, out, name) {
                 quote!(let #name = #step;)
             } else {
@@ -315,7 +315,7 @@ impl Wired {
                 ::clocked::wiring::Placed {
                     name: ::std::string::String::from(#called),
                     hears: #hears,
-                    wiring: ::clocked::Machine::wiring(&self.#name),
+                    wiring: ::clocked::Circuit::wiring(&self.#name),
                 }
             }
         });
@@ -324,7 +324,7 @@ impl Wired {
 
         quote! {
             #[automatically_derived]
-            impl #implied ::clocked::Machine for #name #of #whered {
+            impl #implied ::clocked::Circuit for #name #of #whered {
                 type Clock = #clock;
                 type In<'tick> = #taken;
                 type Out = #returns;

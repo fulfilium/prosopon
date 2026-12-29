@@ -1,8 +1,8 @@
-//! The stack of focused layers a page keeps, as one machine the browser host drives (`web/src/prosopon/layers.ts`).
+//! The stack of focused layers a page keeps, as one circuit the browser host drives (`web/src/prosopon/layers.ts`).
 
 use std::marker::PhantomData;
 
-use clocked::{Events, Machine, Readout, Tick, Wiring};
+use clocked::{Circuit, Events, Readout, Tick, Wiring};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use ts_rs::TS;
 
@@ -91,7 +91,7 @@ impl<L: Named, const N: usize> Stack<L, N> {
     }
 }
 
-impl<L: Named, const N: usize> Machine for Stack<L, N> {
+impl<L: Named, const N: usize> Circuit for Stack<L, N> {
     type Clock = Events;
     type In<'t> = Heard<L>;
     type Out = Next<L>;

@@ -34,7 +34,7 @@ impl<T: Copy> Reset for Prev<T> {
 }
 
 /// A delay of `len` ticks: [`Prev`] over a run of values. The values are taken once, at start, in a boxed slice, so a
-/// store into them cannot be a store into the fields of the machine that holds it, and the compiler keeps those
+/// store into them cannot be a store into the fields of the circuit that holds it, and the compiler keeps those
 /// fields in registers across a block.
 #[derive(Clone)]
 pub struct DelayLine<T> {

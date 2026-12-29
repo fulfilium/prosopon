@@ -1,10 +1,10 @@
 //! A struct on every tick steps, reads and resets every field it names, on a periodic clock as much as on an event
-//! clock: a record of the fields' inputs is stepped once a tick, as a pair of machines was. It agrees with the array
+//! clock: a record of the fields' inputs is stepped once a tick, as a pair of circuits was. It agrees with the array
 //! of its fields where they are one type, nests associatively, has the struct of one field as its unit, and
 //! interchanges with pipe.
 
 use clocked::laws::{self, Shape};
-use clocked::{Clock, Machine, Periodic, Pipe, Readout, Reset, Runner, Tick};
+use clocked::{Circuit, Clock, Periodic, Pipe, Readout, Reset, Runner, Tick};
 use clocked_derive::Part;
 
 struct Beat;
@@ -13,10 +13,10 @@ impl Periodic for Beat {
     const RATE: u32 = 48_000;
 }
 
-/// A machine whose state is the number of ticks it has seen.
+/// A circuit whose state is the number of ticks it has seen.
 struct Count(u32);
 
-impl Machine for Count {
+impl Circuit for Count {
     type Clock = Beat;
     type In<'t> = ();
     type Out = u32;
@@ -39,11 +39,11 @@ impl Readout for Count {
     }
 }
 
-/// A machine whose state is the sum of what it has been given.
+/// A circuit whose state is the sum of what it has been given.
 #[derive(Clone, Copy)]
 struct Total(u32);
 
-impl Machine for Total {
+impl Circuit for Total {
     type Clock = Beat;
     type In<'t> = u32;
     type Out = u32;
@@ -101,7 +101,7 @@ fn a_product_steps_and_resets_each_field() {
 fn a_product_reads_each_field() {
     laws::agree(
         Shape {
-            machine: Pair {
+            circuit: Pair {
                 left: Count(0),
                 right: Count(10),
             },
@@ -116,7 +116,7 @@ fn a_product_reads_each_field() {
             },
         },
         Shape {
-            machine: [Count(0), Count(10)],
+            circuit: [Count(0), Count(10)],
             input: |()| [(); 2],
             output: |[l, r]: [u32; 2]| (l, r),
             observe: |m: &[Count; 2]| {
@@ -128,15 +128,15 @@ fn a_product_reads_each_field() {
     );
 }
 
-/// Two machines of any clock, as a record of two.
+/// Two circuits of any clock, as a record of two.
 #[derive(Part)]
-#[part(clock = <A as Machine>::Clock, every_tick, derive(Clone, Copy, Debug, PartialEq))]
-struct Both<A: Readout + Reset, B: Readout + Reset + Machine<Clock = A::Clock>> {
+#[part(clock = <A as Circuit>::Clock, every_tick, derive(Clone, Copy, Debug, PartialEq))]
+struct Both<A: Readout + Reset, B: Readout + Reset + Circuit<Clock = A::Clock>> {
     first: A,
     second: B,
 }
 
-/// A record of one machine.
+/// A record of one circuit.
 #[derive(Part)]
 #[part(clock = Beat, every_tick)]
 struct Single {
@@ -153,7 +153,7 @@ fn products_nest_associatively() {
     let make = || Total(0);
     laws::agree(
         Shape {
-            machine: Both {
+            circuit: Both {
                 first: Both {
                     first: make(),
                     second: make(),
@@ -176,7 +176,7 @@ fn products_nest_associatively() {
             },
         },
         Shape {
-            machine: Both {
+            circuit: Both {
                 first: make(),
                 second: Both {
                     first: make(),
@@ -202,18 +202,18 @@ fn products_nest_associatively() {
     );
 }
 
-/// A record of one machine is that machine.
+/// A record of one circuit is that circuit.
 #[test]
 fn a_record_of_one_field_is_that_field() {
     laws::agree(
         Shape {
-            machine: Single { only: Total(0) },
+            circuit: Single { only: Total(0) },
             input: |x| SingleFields { only: x },
             output: |out: SingleOut| out.only,
             observe: |m: &Single| m.reading().only,
         },
         Shape {
-            machine: Total(0),
+            circuit: Total(0),
             input: |x| x,
             output: |out| out,
             observe: Readout::reading,
@@ -228,7 +228,7 @@ fn pipe_interchanges_with_product() {
     let make = || Total(0);
     laws::agree(
         Shape {
-            machine: Both {
+            circuit: Both {
                 first: Pipe(make(), make()),
                 second: Pipe(make(), make()),
             },
@@ -240,7 +240,7 @@ fn pipe_interchanges_with_product() {
             observe: |_: &_| (),
         },
         Shape {
-            machine: Pipe(
+            circuit: Pipe(
                 Both {
                     first: make(),
                     second: make(),

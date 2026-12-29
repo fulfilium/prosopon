@@ -1,7 +1,7 @@
 //! The four parts, each on its own clock. The angle and the picture say nothing of time. The chooser and the push say how
 //! old a value they take. None of them says how late, lost or badly timed the messages are.
 
-use clocked::{Clock, Machine, Periodic, Pipe, Tick};
+use clocked::{Circuit, Clock, Periodic, Pipe, Tick};
 use clocked_derive::Part;
 use scene::Time;
 
@@ -19,7 +19,7 @@ impl Periodic for Angle {
 }
 
 pub struct Level;
-impl Machine for Level {
+impl Circuit for Level {
     type Clock = Angle;
     type In<'t> = &'t Body;
     type Out = f64;
@@ -37,7 +37,7 @@ impl Periodic for Picture {
 }
 
 pub struct Camera;
-impl Machine for Camera {
+impl Circuit for Camera {
     type Clock = Picture;
     type In<'t> = &'t Body;
     type Out = f64;
@@ -63,7 +63,7 @@ pub enum Word {
 
 /// A step towards the middle, from where the push believes the cart to be.
 pub struct Chooser;
-impl Machine for Chooser {
+impl Circuit for Chooser {
     type Clock = Choice;
     type In<'t> = Reading<Choice, Turn<Told>>;
     type Out = Word;
@@ -120,7 +120,7 @@ pub struct Mind {
     estimate: Estimate,
 }
 
-impl Machine for Mind {
+impl Circuit for Mind {
     type Clock = Push;
     type In<'t> = Motor;
     type Out = Belief;
@@ -162,7 +162,7 @@ const STRONGEST: f64 = 20.0;
 
 /// If it knows the lean and the place, it pushes. If not, it brakes.
 pub struct Steer;
-impl Machine for Steer {
+impl Circuit for Steer {
     type Clock = Push;
     type In<'t> = (Belief, Reading<Push, Turn<Word>>);
     type Out = Told;

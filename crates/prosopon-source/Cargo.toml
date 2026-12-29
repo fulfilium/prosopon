@@ -1,6 +1,6 @@
 [package]
 name = "prosopon-source"
-description = "The Typst source field alone on a page: the machine of `sourcefield` as a browser module"
+description = "The Typst source field alone on a page: the circuit of `sourcefield` as a browser module"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

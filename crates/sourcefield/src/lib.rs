@@ -1,4 +1,4 @@
-//! A field of Typst source as a machine: the text, what the worker said of that very text, the completions on offer and the
+//! A field of Typst source as a circuit: the text, what the worker said of that very text, the completions on offer and the
 //! compile in flight. The host (`web/src/prosopon/sourcefield.ts`) hands in what the textarea and the worker say and
 //! performs the effects a step returns; the worker answers with the words of `typeset`'s `highlight`, `compile_html`,
 //! `complete` and `hover`. An answer about another text changes nothing that is shown.
@@ -8,7 +8,7 @@ mod runs;
 mod said;
 pub mod wire;
 
-use clocked::{Events, Machine, Readout, Tells, Tick, Versioned};
+use clocked::{Circuit, Events, Readout, Tells, Tick, Versioned};
 
 pub use said::MAIN;
 use said::{Checked, Heard, Offer, Span};
@@ -270,7 +270,7 @@ impl SourceField {
     }
 }
 
-impl Machine for SourceField {
+impl Circuit for SourceField {
     type Clock = Events;
     type In<'t> = Event;
     type Out = Step;

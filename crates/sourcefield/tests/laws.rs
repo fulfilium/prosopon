@@ -1,4 +1,4 @@
-//! The laws of the machine: what holds whatever the text, the answers and their order.
+//! The laws of the circuit: what holds whatever the text, the answers and their order.
 
 use std::collections::VecDeque;
 
@@ -100,7 +100,7 @@ fn event() -> impl Strategy<Value = Event> {
 
 proptest! {
     #[test]
-    fn the_field_is_a_machine(events in proptest::collection::vec(event(), 0..24)) {
+    fn the_field_is_a_circuit(events in proptest::collection::vec(event(), 0..24)) {
         laws::reading_is_pure(SourceField::default, 2, &events);
         let tape = laws::recorded(SourceField::default(), SourceField::clone, &events);
         laws::replay_is_exact(SourceField::default, SourceField::clone, &tape);
@@ -156,7 +156,7 @@ proptest! {
         for text in texts {
             events.step(&mut field, input(&text));
             let step = events.step(&mut field, Event::Framed);
-            // Whatever the machine asked, the text it asked about fails.
+            // Whatever the circuit asked, the text it asked about fails.
             let step = if let Some((at, _)) = compile_of(&step.effects) { events.step(&mut field, compiled(at, None)) } else { step };
             prop_assert_eq!(field.shown(), Some("<p>ok</p>"));
             prop_assert!(!previews(&step.effects));

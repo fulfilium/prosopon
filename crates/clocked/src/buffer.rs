@@ -4,7 +4,7 @@
 //! since its reader may read one slot again; a queue's payload moves through it, so it may own storage, such as a
 //! typeset layer.
 
-use crate::{Clock, Machine, Tick};
+use crate::{Circuit, Clock, Tick};
 use std::cell::UnsafeCell;
 use std::marker::PhantomData;
 use std::mem::MaybeUninit;
@@ -243,7 +243,7 @@ impl<T, const N: usize> Room<'_, T, N> {
 }
 
 /// The reading end of a queue is a source: each tick it gives the oldest value, if there is one.
-impl<C: Clock, T, const N: usize> Machine for Read<C, Queue<T, N>> {
+impl<C: Clock, T, const N: usize> Circuit for Read<C, Queue<T, N>> {
     type Clock = C;
     type In<'t> = ();
     type Out = Option<T>;

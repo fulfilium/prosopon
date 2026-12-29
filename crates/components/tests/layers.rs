@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use clocked::{Events, Machine, Part, Readout, Reset, Runner, Tick};
+use clocked::{Circuit, Events, Part, Readout, Reset, Runner, Tick};
 use components::layers::{Event, Focus, Key, Layer, LayerId, Layers, Opener, Told};
 use proptest::prelude::*;
 use scene::{Point, Rect, Scene};
@@ -11,7 +11,7 @@ use scene::{Point, Rect, Scene};
 #[derive(Default)]
 struct Heard(Vec<Key>);
 
-impl Machine for Heard {
+impl Circuit for Heard {
     type Clock = Events;
     type In<'t> = ((), Key);
     type Out = Key;

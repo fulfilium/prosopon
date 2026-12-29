@@ -1,14 +1,14 @@
-//! Many equal machines in columns: a machine written over any [`Scalar`] is one machine at `f32` and eight at
+//! Many equal circuits in columns: a circuit written over any [`Scalar`] is one circuit at `f32` and eight at
 //! [`Lanes`], and [`Together`] steps a slice of either on one input.
 
 use std::iter::Sum;
 use std::ops::{Add, AddAssign, Mul, MulAssign, Sub, SubAssign};
 
 use crate::wiring::{Hears, Placed, Wire, Wiring};
-use crate::{Machine, Tick};
+use crate::{Circuit, Tick};
 
-/// What a machine that is written once for one and for eight computes with, as `f32` and [`Lanes`]. It has no way to
-/// compare or to reach another lane, so each lane of a machine at `Lanes` is that machine at `f32`.
+/// What a circuit that is written once for one and for eight computes with, as `f32` and [`Lanes`]. It has no way to
+/// compare or to reach another lane, so each lane of a circuit at `Lanes` is that circuit at `f32`.
 pub trait Scalar:
     Copy + From<f32> + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self>
 {
@@ -16,8 +16,8 @@ pub trait Scalar:
 
 impl<X> Scalar for X where X: Copy + From<f32> + Add<Output = X> + Sub<Output = X> + Mul<Output = X> {}
 
-/// Eight numbers, a function from a lane to its `f32`: `(a + b)[i] = a[i] + b[i]`, and so for each operation. A machine
-/// whose fields are `Lanes` is eight machines whose equal fields lie side by side.
+/// Eight numbers, a function from a lane to its `f32`: `(a + b)[i] = a[i] + b[i]`, and so for each operation. A circuit
+/// whose fields are `Lanes` is eight circuits whose equal fields lie side by side.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Lanes(pub [f32; 8]);
 
@@ -66,14 +66,14 @@ impl Sum<Lanes> for f32 {
     }
 }
 
-/// The product of a slice's machines, which the program holds and may hand over in parts. Each machine of the slice takes
-/// the same input, and the output is the sum of theirs, in the order of `f32`'s [`Sum`] over them. Over machines at `f32`
-/// that is the slice's order; over machines at [`Lanes`] it is down each lane and then across the eight.
+/// The product of a slice's circuits, which the program holds and may hand over in parts. Each circuit of the slice takes
+/// the same input, and the output is the sum of theirs, in the order of `f32`'s [`Sum`] over them. Over circuits at `f32`
+/// that is the slice's order; over circuits at [`Lanes`] it is down each lane and then across the eight.
 pub struct Together<'m, M>(pub &'m mut [M]);
 
-impl<M> Machine for Together<'_, M>
+impl<M> Circuit for Together<'_, M>
 where
-    M: Machine,
+    M: Circuit,
     for<'t> M::In<'t>: Copy,
     f32: Sum<M::Out>,
 {
@@ -84,7 +84,7 @@ where
     fn step(&mut self, tick: Tick<Self::Clock>, input: Self::In<'_>) -> f32 {
         self.0
             .iter_mut()
-            .map(|machine| machine.step(tick, input))
+            .map(|circuit| circuit.step(tick, input))
             .sum()
     }
 

@@ -1,15 +1,15 @@
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use clocked::{Events, Machine, Readout, Tick};
+use clocked::{Circuit, Events, Readout, Tick};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use scene::Share;
 
-/// A share that moves to a new one over a time, as a machine on the clock of the events. Its reading is a function of
+/// A share that moves to a new one over a time, as a circuit on the clock of the events. Its reading is a function of
 /// time: `shown` is a closed form of the instant and of the last `set`, so a frame that comes late or never
-/// leaves the same picture; the frames only tell the machine that it has arrived.
+/// leaves the same picture; the frames only tell the circuit that it has arrived.
 ///
 /// An instant is milliseconds from the start of the page.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, TS)]
@@ -122,7 +122,7 @@ impl Settle {
     }
 }
 
-impl Machine for Settle {
+impl Circuit for Settle {
     type Clock = Events;
     type In<'t> = Event;
     /// The state after the event.

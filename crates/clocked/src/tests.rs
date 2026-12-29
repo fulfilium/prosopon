@@ -1,6 +1,6 @@
 //! The pool answers `Full` and `Gone`, the fixed step counts the same however time is split, and a keyed list keeps
-//! the laws of a routed product and of its key set, on a clock and machines of the test's own. Machines in columns are the
-//! product of the same machines one by one. A list of events with their ticks is the input that has them at those ticks.
+//! the laws of a routed product and of its key set, on a clock and circuits of the test's own. Circuits in columns are the
+//! product of the same circuits one by one. A list of events with their ticks is the input that has them at those ticks.
 //! A latest gives the last of all writes, or the last since it was looked at.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,7 +11,7 @@ use proptest::prelude::*;
 use crate::laws::{self, Counting, Route, Shape};
 use crate::wiring::Wire;
 use crate::{
-    Arrivals, Clock, Fixed, Full, Gone, Keyed, Lanes, Machine, Part, Periodic, Pool, Prev, Queue,
+    Arrivals, Circuit, Clock, Fixed, Full, Gone, Keyed, Lanes, Part, Periodic, Pool, Prev, Queue,
     Read, Readout, Reset, Runner, Scalar, Tick, Ticks, Timed, Together, latest, queue,
 };
 
@@ -24,10 +24,10 @@ impl Periodic for Beat {
     const RATE: u32 = 48_000;
 }
 
-/// A machine whose state is the number of ticks it has seen.
+/// A circuit whose state is the number of ticks it has seen.
 struct Count(u32);
 
-impl Machine for Count {
+impl Circuit for Count {
     type Clock = Beat;
     type In<'t> = ();
     type Out = u32;
@@ -94,7 +94,7 @@ enum Tap {
 /// A part whose state is a total, lent the step it adds.
 struct Tally(u32);
 
-impl Machine for Tally {
+impl Circuit for Tally {
     type Clock = Beat;
     type In<'t> = (&'t u32, Tap);
     type Out = u32;
@@ -241,7 +241,7 @@ fn a_keyed_list_reads_purely_and_resets_fresh() {
     let ((), taken) = laws::allocations(|| used.reset());
     assert_eq!(taken, 0, "reset allocates");
     let shape = |list| Shape {
-        machine: list,
+        circuit: list,
         input: |(store, event)| (store, event),
         output: |out| out,
         observe: Readout::reading,
@@ -269,7 +269,7 @@ fn fall(held: f32, x: f32) -> f32 {
     x.abs().max(held * 0.75)
 }
 
-impl Machine for Level {
+impl Circuit for Level {
     type Clock = Beat;
     type In<'t> = f32;
     type Out = f32;
@@ -308,7 +308,7 @@ impl Readout for Level {
 /// A wrong override: it starts each block from rest.
 struct Restarts(Level);
 
-impl Machine for Restarts {
+impl Circuit for Restarts {
     type Clock = Beat;
     type In<'t> = f32;
     type Out = f32;
@@ -344,7 +344,7 @@ fn a_run_that_restarts_at_each_block_fails_the_cut() {
 /// One tick late, and says nothing of it.
 struct SilentlyLate(Prev<f32>);
 
-impl Machine for SilentlyLate {
+impl Circuit for SilentlyLate {
     type Clock = Beat;
     type In<'t> = f32;
     type Out = f32;
@@ -361,7 +361,7 @@ fn a_part_that_holds_a_delay_and_says_nothing_fails_its_description() {
 }
 
 #[test]
-fn a_level_meter_keeps_the_laws_of_a_machine() {
+fn a_level_meter_keeps_the_laws_of_a_circuit() {
     let input = [0.5, -1.0, 0.0, 0.25, 0.0, 0.9, -0.1, 0.0];
     laws::pipe_associates(Level::default, Level::default, Level::default, &input);
     let step = |x, held| {
@@ -382,7 +382,7 @@ struct Turning<X> {
     turn: (X, X),
 }
 
-impl<X: Scalar> Machine for Turning<X> {
+impl<X: Scalar> Circuit for Turning<X> {
     type Clock = Beat;
     type In<'t> = f32;
     type Out = X;
@@ -396,10 +396,10 @@ impl<X: Scalar> Machine for Turning<X> {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
-    /// The array is the product that steps each machine whole. The columns are its machines eight at a time, and their sum
+    /// The array is the product that steps each circuit whole. The columns are its circuits eight at a time, and their sum
     /// is the array's outputs added down each lane and then across the eight.
     #[test]
-    fn columns_are_the_product_of_their_machines(
+    fn columns_are_the_product_of_their_circuits(
         parts in prop::collection::vec([-1.0_f32..1.0, -1.0_f32..1.0, -1.0_f32..1.0, -1.0_f32..1.0], 40),
         kicks in prop::collection::vec(-1.0_f32..1.0, 200),
     ) {
@@ -413,7 +413,7 @@ proptest! {
         });
         laws::agree(
             Shape {
-                machine: one_by_one,
+                circuit: one_by_one,
                 input: |kick| [kick; 40],
                 output: |out: [f32; 40]| {
                     let down = |lane| (0..5_usize).fold(-0.0, |total, group| total + out[8 * group + lane]);
@@ -422,7 +422,7 @@ proptest! {
                 observe: |parts: &[Turning<f32>; 40]| parts.each_ref().map(|part| [part.v, part.s].map(f32::to_bits)),
             },
             Shape {
-                machine: Together(&mut columns),
+                circuit: Together(&mut columns),
                 input: |kick| kick,
                 output: f32::to_bits,
                 observe: |columns: &Together<Turning<Lanes>>| std::array::from_fn(|n| {
@@ -450,7 +450,7 @@ fn a_step_of_columns_allocates_nothing() {
 /// Writes down each tick and its events, in a number that another order or another tick changes.
 struct Heard(u64);
 
-impl Machine for Heard {
+impl Circuit for Heard {
     type Clock = Beat;
     type In<'t> = &'t [u8];
     type Out = u64;
@@ -512,7 +512,7 @@ impl Waiting {
     }
 }
 
-impl Machine for Waiting {
+impl Circuit for Waiting {
     type Clock = Beat;
     type In<'t> = &'t [u8];
     type Out = u64;
@@ -565,14 +565,14 @@ proptest! {
         Runner::new(Beat).run_timed(&mut Waiting::holding(&told), &timed, &mut whole);
         let wanted: Vec<_> = places.iter().map(|&n| whole[usize::try_from(n).unwrap()]).collect();
 
-        let mut machine = Waiting::holding(&told);
+        let mut circuit = Waiting::holding(&told);
         let (mut runner, mut got) = (Runner::starting(Beat, began), vec![0; places.len()]);
         let ((), taken) = laws::allocations(|| {
             let mut left = &mut got[..];
             for &(at, len) in &asked {
-                runner.catch_up(at, &mut machine, |tick| timed.at(tick));
+                runner.catch_up(at, &mut circuit, |tick| timed.at(tick));
                 let (now, later) = left.split_at_mut(len);
-                runner.run_timed(&mut machine, &timed, now);
+                runner.run_timed(&mut circuit, &timed, now);
                 left = later;
             }
         });
@@ -584,7 +584,7 @@ proptest! {
 proptest! {
     /// What is written is in the order of its ticks.
     #[test]
-    fn a_queue_before_a_machine_gives_it_what_is_due_at_each_tick(
+    fn a_queue_before_a_circuit_gives_it_what_is_due_at_each_tick(
         mut due in prop::collection::vec(0..40_u8, 0..30),
     ) {
         due.sort_unstable();

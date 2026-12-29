@@ -1,4 +1,4 @@
-//! Laws G, O and H of `docs/one-machine.md`, against the page runtime with a store kept as data. The page has two
+//! Laws G, O and H of `docs/one-circuit.md`, against the page runtime with a store kept as data. The page has two
 //! shared parts on one store: the marks, which the tab folds, and the tally, which the server computes.
 //!
 //! G. Each shared part has one entry for each of the person's own writes that is not settled, with its standing: what

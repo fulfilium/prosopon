@@ -1,5 +1,5 @@
 //! The laws behaviours and painters keep, as functions a test calls with its own: the scene's part of the law kit
-//! that `clocked::laws` holds for machines. Each panics when its law fails. [`painting_is_fresh`] counts allocations,
+//! that `clocked::laws` holds for circuits. Each panics when its law fails. [`painting_is_fresh`] counts allocations,
 //! so it needs `clocked::laws::Counting` installed as the test's global allocator.
 
 use std::fmt::Debug;

@@ -116,7 +116,7 @@ proptest! {
         prop_assert_eq!(s.reading().layers, up);
     }
     #[test]
-    fn the_stack_is_a_machine(told in prop::collection::vec(heard(), 0..20)) {
+    fn the_stack_is_a_circuit(told in prop::collection::vec(heard(), 0..20)) {
         laws::reading_is_pure(Panes::default, 2, &told);
         let tape = laws::recorded(Panes::default(), Panes::reading, &told);
         laws::replay_is_exact(Panes::default, Panes::reading, &tape);

@@ -2,7 +2,7 @@
 //! sheet of the two, and the strategies that make their events.
 #![allow(dead_code, reason = "each test uses some of the support")]
 
-use clocked::{Events, Machine, Part, Readout, Reset, Tick};
+use clocked::{Circuit, Events, Part, Readout, Reset, Tick};
 use clocked_derive::{Part, Views};
 use proptest::prelude::*;
 use viewtree::node::{el, text};
@@ -18,7 +18,7 @@ pub enum Count {
 /// A part whose state is a count, lent the step it counts by.
 pub struct Counter(pub u32);
 
-impl Machine for Counter {
+impl Circuit for Counter {
     type Clock = Events;
     type In<'t> = (&'t u32, Count);
     type Out = u32;
@@ -96,7 +96,7 @@ pub struct DraftLent<'t> {
 /// A part whose state is the words typed into it.
 pub struct Draft(pub String);
 
-impl Machine for Draft {
+impl Circuit for Draft {
     type Clock = Events;
     type In<'t> = (DraftLent<'t>, Key);
     type Out = Said;

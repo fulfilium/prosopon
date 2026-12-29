@@ -4,7 +4,7 @@
 #[doc(hidden)]
 pub use clocked;
 
-/// A wasm-bindgen class `$class` over a [`clocked::Machine`] on the event clock with a reading, and the runner that makes
+/// A wasm-bindgen class `$class` over a [`clocked::Circuit`] on the event clock with a reading, and the runner that makes
 /// its ticks: `new()`, `reading()` and `step(event)`, each printing JSON. A reading that is a function has its method
 /// named after the machine, with the argument it takes: `shown(at: u64)` gives the class `shown(at)`, JSON in and
 /// JSON out. Needs `wasm-bindgen` and `serde_json`.

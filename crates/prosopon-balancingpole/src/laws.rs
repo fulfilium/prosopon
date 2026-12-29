@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use clocked::laws::{Counting, allocations, recorded, replay_is_exact};
-use clocked::{Machine, Periodic, Runner, Tick, Timed};
+use clocked::{Circuit, Periodic, Runner, Tick, Timed};
 use proptest::prelude::*;
 use scene::Time;
 
@@ -203,7 +203,7 @@ fn heard(comes: &[(u32, Fact)]) -> (Belief, u64) {
 
 /// It says when its turn is.
 struct Watch<C>(C);
-impl<C: Periodic + Copy> Machine for Watch<C> {
+impl<C: Periodic + Copy> Circuit for Watch<C> {
     type Clock = C;
     type In<'t> = ();
     type Out = Time<C>;

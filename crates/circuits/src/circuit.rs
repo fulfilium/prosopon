@@ -51,6 +51,8 @@ pub struct Table {
 /// A function from input signals to output signals, as data. `F` says what goes in and out: [`On`] for one clock, and a
 /// pair of these for two.
 ///
+/// This is a circuit written down as data, and [`clocked::Circuit`] is the trait of a step written in Rust.
+///
 /// A layer has only earlier layers of the table as its parts, except through a delay or a crossing, so the order of the
 /// table is an order in which a tick can be worked out.
 pub struct Circuit<F: Faces> {

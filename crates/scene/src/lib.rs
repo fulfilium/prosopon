@@ -1,4 +1,4 @@
-//! What a frame draws, as `docs/design-machines.md` §7 defines it. A painter builds a [`Scene`] each frame: placed
+//! What a frame draws, as `docs/design-circuits.md` §7 defines it. A painter builds a [`Scene`] each frame: placed
 //! fills, typeset layers named by their content, and the regions a press lands in, each carrying its message.
 //! [`Scene::hit`] answers which message a press at a point sends. What moves on its own between frames, a play head
 //! or a falling meter, is a [`Behaviour`], sampled at the frame's time. A layer is typeset on a clock of its own and

@@ -1,4 +1,4 @@
-//! What crosses the browser's boundary: the events the page feeds the machine, the effects it asks the host for, and the
+//! What crosses the browser's boundary: the events the page feeds the circuit, the effects it asks the host for, and the
 //! reading the host draws. Offsets are UTF-16 units, which is what a textarea's selection counts in.
 
 use serde::{Deserialize, Serialize};
@@ -92,7 +92,7 @@ pub enum Ask {
     },
 }
 
-/// What the worker answers. Its words are the typesetter's own JSON, as text: the machine parses them once, here, so a
+/// What the worker answers. Its words are the typesetter's own JSON, as text: the circuit parses them once, here, so a
 /// host holds no decoder and a shape it does not know is a refused text and not an exception.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
 #[serde(tag = "type")]
