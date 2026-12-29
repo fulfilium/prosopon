@@ -1,5 +1,8 @@
 //! The laws of the language on random circuits, for each random order of the ticks of their two clocks.
 
+mod compiled;
+#[path = "../../tests/engine/mod.rs"]
+mod engine;
 mod grow;
 mod meaning;
 mod numbers;
@@ -24,6 +27,7 @@ use crate::numbers::Numbers;
 use crate::set::{Ask, Question, Set};
 use crate::store::Store;
 use crate::text::Constant;
+use crate::wasm::Compiled;
 
 const TICKS: usize = 48;
 

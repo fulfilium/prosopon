@@ -12,7 +12,8 @@ use crate::layer::{At, Id, Layer, Shape};
 ///
 /// It owes its circuits four laws. An operation gives the same value for the same values of its parts.
 /// [`moved`](Operation::moved) moves each part of it. Two values that are the same by [`same`](Kind::same) are so for each
-/// operation. And two constants or two operations that are not the same have two texts.
+/// operation. And two constants or two operations that are not the same have two texts. A set that
+/// [compiles](crate::wasm::Compiles) owes a fifth, which [`Coded`](crate::wasm::Coded) says.
 pub trait Set: Copy + Eq + Hash + Debug + 'static {
     /// Its operations that give a truth.
     type Truth: Operation;

@@ -432,6 +432,8 @@ pub trait Faces<S: Set> {
     #[doc(hidden)]
     fn clock() -> ClockName;
     #[doc(hidden)]
+    fn clocks() -> Vec<ClockName>;
+    #[doc(hidden)]
     fn inputs<'p>(names: &Self::Names, sheet: Sheet<'p, S>) -> (Self::Inputs<'p>, Self::Into);
     #[doc(hidden)]
     fn outputs(
@@ -456,6 +458,10 @@ impl<S: Set, C: Clock, I: Values<S>, O: Values<S>> Faces<S> for On<C, I, O> {
 
     fn clock() -> ClockName {
         ClockName::of::<C>()
+    }
+
+    fn clocks() -> Vec<ClockName> {
+        vec![Self::clock()]
     }
 
     fn inputs<'p>((names, _): &Self::Names, sheet: Sheet<'p, S>) -> (Self::Inputs<'p>, I::Ports) {
@@ -489,6 +495,10 @@ impl<S: Set, F: Faces<S>, G: Faces<S>> Faces<S> for (F, G) {
 
     fn clock() -> ClockName {
         F::clock()
+    }
+
+    fn clocks() -> Vec<ClockName> {
+        [F::clocks(), G::clocks()].concat()
     }
 
     fn inputs<'p>(names: &Self::Names, sheet: Sheet<'p, S>) -> (Self::Inputs<'p>, Self::Into) {

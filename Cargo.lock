@@ -361,6 +361,7 @@ dependencies = [
  "clocked",
  "proptest",
  "sha2",
+ "wasmi",
 ]
 
 [[package]]

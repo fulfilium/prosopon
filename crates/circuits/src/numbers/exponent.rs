@@ -1,5 +1,5 @@
-//! The two operations on the exponent of a number. Each has a value for every number, because both sides of a choice are
-//! worked out.
+//! The two operations on the exponent of a number. Each has a value for every number, because the run works out
+//! both sides of a choice.
 
 /// The power of two in `x`: the eleven bits of its exponent, less 1023. It is -1023 for a zero and for a number below the
 /// normal ones, and 1024 for an infinity and for NaN.

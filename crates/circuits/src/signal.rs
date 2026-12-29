@@ -261,8 +261,8 @@ impl<'p, S: Set, C: Clock, K: Kind<S>, const N: usize> Given<'p, S, C, K, N> for
     }
 }
 
-/// `then` at the ticks where `when` holds, and else `otherwise`. Both are worked out at each tick, so a delay in the one
-/// that is not heard goes on.
+/// `then` at the ticks where `when` holds, and else `otherwise`. Both live at each tick, so a delay in the one that is
+/// not heard goes on.
 pub fn choose<'p, S: Set, C: Clock, K: Kind<S>, const N: usize>(
     when: Signal<'p, S, C, bool, N>,
     then: impl Given<'p, S, C, K, N>,
