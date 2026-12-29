@@ -1,8 +1,8 @@
 //! The text of a circuit: the equations of `docs/circuit-language.md`.
 //!
 //! There is an equation for each output, for each layer with a name, and for each layer but a constant that is used more
-//! than once, which gets a name here when it has none. All others stand where they are used. So a loop always goes through a name: the
-//! layer where one enters it is used from outside and from the loop.
+//! than once, which gets a name here when it has none. All others stand where they are used. So a loop always goes
+//! through a name: the layer where one enters it is used from outside and from the loop.
 
 use std::collections::btree_map::{BTreeMap, Entry};
 use std::collections::{BTreeSet, HashMap};

@@ -110,7 +110,7 @@ says which one is meant.
   either sign. It is -1023 for 0 and for the numbers below the normal ones, and 1024 for an infinity and for NaN.
 - `scale(x, n)` is `x` times two to the largest whole number that is not above `n`, rounded once, as each operation is. So a
   very large `n` gives an infinity, a very small one gives a zero, and a zero and an infinity stay what they are with any
-  of them. It is NaN when   either of the two is.
+  of them. It is NaN when either of the two is.
 
 WebAssembly has the bits of a number and an exact product with a power of two, so a function there gives the same.
 
