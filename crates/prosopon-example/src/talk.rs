@@ -4,7 +4,8 @@
 use std::collections::BTreeMap;
 
 use components::{
-    Answered, Back, Body, By, Field, Go, Heard, Keyed, Message, Reached, Write, page as shell, talk,
+    Answered, Back, Body, By, Field, Go, Heard, Keyed, Message, Reached, Tap, Write, page as shell,
+    talk,
 };
 use partnames::gap::Mark;
 use partnames::optic::Optic;
@@ -28,7 +29,7 @@ viewtree::kinded!(Ask: Kept, Posted);
 /// When the page opened, in epoch ms, which is the time every message stands under.
 #[derive(Debug, Clone, FromJson)]
 pub struct Opening {
-    now: u64,
+    pub(crate) now: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -157,10 +158,10 @@ impl Program for Talk {
                     Way::Sent | Way::Refused => Reached::Saved,
                 }),
                 at: Moment(i64::try_from(*now).unwrap_or(i64::MAX)),
-                words: line.words.clone(),
+                said: line.words.clone(),
             },
             |n| format!("line-{n}"),
-            |n, ()| Msg::Again(*n),
+            |n, Tap::Again| Msg::Again(*n),
         );
         let field = Field::new(
             "write",

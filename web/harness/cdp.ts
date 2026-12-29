@@ -665,7 +665,7 @@ export class Page {
 
   /** Waits until every animation that ends has ended. */
   async still(): Promise<void> {
-    await this.waitFor(`document.getAnimations().every((a) => a.effect.getComputedTiming().iterations === Infinity)`);
+    await this.waitFor(`document.getAnimations().every((a) => a.playState === "finished" || a.effect.getComputedTiming().iterations === Infinity)`);
   }
 
   /** Focus a field and insert text, so a page's `input` listeners run as they do under a thumb. */

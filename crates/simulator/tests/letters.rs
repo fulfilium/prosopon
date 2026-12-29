@@ -92,7 +92,7 @@ fn a_letter_that_arrives_twice_is_read_once_also_after_a_reload() {
     let read = end.world().reads(end.model(Bo));
     assert_eq!(
         read.iter()
-            .map(|said| said.words.as_str())
+            .map(|said| said.said.as_str())
             .collect::<Vec<_>>(),
         ["Tea?"]
     );
@@ -109,7 +109,7 @@ fn a_second_tab_sends_what_a_closed_one_could_not() {
     let read = end.world().reads(end.model(Bo));
     assert_eq!(
         read.iter()
-            .map(|said| said.words.as_str())
+            .map(|said| said.said.as_str())
             .collect::<Vec<_>>(),
         ["Hi"]
     );

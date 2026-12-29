@@ -2,7 +2,7 @@
 //! goes to the other as signed letters, through a server that keeps nothing: it hands a letter to whoever listens now.
 //! The library's page of shared state keeps, sends and sends again.
 
-use components::{Answered, Back, Body, By, Field, Go, Heard, Keyed, Reached, Write};
+use components::{Answered, Back, Body, By, Field, Go, Heard, Keyed, Reached, Tap, Write};
 use components::{page, talk};
 use prodrome::sign::PublicKey;
 use prodrome_json::FromJson;
@@ -155,7 +155,7 @@ fn view(known: &Known<State>) -> Node<Act> {
         with,
         row,
         |(_, name)| name.to_hex(),
-        |_, ()| Act::Tapped,
+        |_, Tap::Again| Act::Tapped,
     );
     let field = Field::new(
         "write",
@@ -187,7 +187,7 @@ pub fn row<K>(_: &K, message: &Message, with: &String) -> components::Message {
     components::Message {
         by,
         at: message.at,
-        words: message.words.clone(),
+        said: message.words.clone(),
     }
 }
 
