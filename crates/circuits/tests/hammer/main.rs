@@ -188,9 +188,7 @@ fn the_compiled_hammer_gives_the_samples_of_the_rust() {
     let mut heard = vec![];
     for t in (0..rust::SAMPLES).step_by(BLOCK) {
         if t == MOVES {
-            let mut fresh = engine::Plays::new(&compiled);
-            fresh.state().copy_from_slice(plays.state());
-            plays = fresh;
+            plays = plays.moved();
         }
         heard.extend(plays.block(0, &records(t..t + BLOCK), BLOCK));
     }
