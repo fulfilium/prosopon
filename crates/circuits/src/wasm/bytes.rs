@@ -16,75 +16,25 @@ pub struct Both {
     pub lanes: Instruction,
 }
 
-const fn both(one: u8, lanes: u8) -> Both {
-    Both {
-        one: Instruction::Plain(one),
-        lanes: Instruction::Vector(lanes),
+impl Both {
+    /// By their numbers.
+    #[must_use]
+    pub const fn new(one: u8, lanes: u8) -> Self {
+        Both {
+            one: Instruction::Plain(one),
+            lanes: Instruction::Vector(lanes),
+        }
     }
 }
 
-pub const SELECT: Both = both(0x1b, 0x52);
-
-/// The instructions on both widths of number.
-pub struct Numeric {
-    pub add: Both,
-    pub subtract: Both,
-    pub multiply: Both,
-    pub divide: Both,
-    pub root: Both,
-    pub below: Both,
-    pub above: Both,
-}
-
-pub const F32: Numeric = Numeric {
-    add: both(0x92, 0xe4),
-    subtract: both(0x93, 0xe5),
-    multiply: both(0x94, 0xe6),
-    divide: both(0x95, 0xe7),
-    root: both(0x91, 0xe3),
-    below: both(0x5d, 0x43),
-    above: both(0x5e, 0x44),
-};
-pub const F64: Numeric = Numeric {
-    add: both(0xa0, 0xf0),
-    subtract: both(0xa1, 0xf1),
-    multiply: both(0xa2, 0xf2),
-    divide: both(0xa3, 0xf3),
-    root: both(0x9f, 0xef),
-    below: both(0x63, 0x49),
-    above: both(0x64, 0x4a),
-};
-pub const F64_ABSOLUTE: Both = both(0x99, 0xec);
-pub const F64_FLOOR: Both = both(0x9c, 0x75);
-pub const F64_LEAST: Both = both(0xa4, 0xf4);
-pub const F64_MOST: Both = both(0xa5, 0xf5);
-pub const F64_DIFFERS: Both = both(0x62, 0x48);
-pub const F64_AT_MOST: Both = both(0x65, 0x4b);
+pub const SELECT: Both = Both::new(0x1b, 0x52);
 
 pub const I32_IS_ZERO: Instruction = Instruction::Plain(0x45);
 pub const I32_ADD: Instruction = Instruction::Plain(0x6a);
-pub const I64_AND: Instruction = Instruction::Plain(0x83);
-pub const I64_ADD: Instruction = Instruction::Plain(0x7c);
-pub const I64_LEFT: Instruction = Instruction::Plain(0x86);
-pub const I64_RIGHT: Instruction = Instruction::Plain(0x88);
-pub const F32_OF_F64: Instruction = Instruction::Plain(0xb6);
-pub const F64_OF_F32: Instruction = Instruction::Plain(0xbb);
-pub const F64_OF_I64: Instruction = Instruction::Plain(0xb9);
-pub const I64_OF_F64: Instruction = Instruction::Saturating(6);
-pub const BITS_OF_F64: Instruction = Instruction::Plain(0xbd);
-pub const F64_OF_BITS: Instruction = Instruction::Plain(0xbf);
-
-pub const V128_AND: Instruction = Instruction::Vector(0x4e);
-pub const F32X4_OF_F64X2: Instruction = Instruction::Vector(0x5e);
-pub const F64X2_OF_F32X4: Instruction = Instruction::Vector(0x5f);
-pub const I32X4_NEGATE: Instruction = Instruction::Vector(0xa1);
-pub const I64X2_ALL: Instruction = Instruction::Vector(0xc3);
+const I32_AND: Instruction = Instruction::Plain(0x71);
+const I32X4_NEGATE: Instruction = Instruction::Vector(0xa1);
+/// Each of the two low lanes in twice as many bits.
 pub const I64X2_OF_I32X4: Instruction = Instruction::Vector(0xc7);
-pub const I64X2_LEFT: Instruction = Instruction::Vector(0xcb);
-pub const I64X2_RIGHT: Instruction = Instruction::Vector(0xcd);
-pub const I64X2_ADD: Instruction = Instruction::Vector(0xce);
-pub const I32X4_OF_F64X2: Instruction = Instruction::Vector(0xfc);
-pub const F64X2_OF_I32X4: Instruction = Instruction::Vector(0xfe);
 
 /// The size of a vector, and what a row of several places begins at a multiple of.
 pub const VECTOR: usize = 16;
@@ -238,7 +188,7 @@ impl Function {
         self.truths(lane, Width::Lanes);
     }
 
-    /// The value of one lane of the vector before it, which holds numbers.
+    /// The value of one lane of the vector before it.
     pub fn extract(&mut self, lane: Lane, at: usize) {
         self.write(Instruction::Vector(match lane {
             Lane::Truth => 0x1b,
@@ -246,6 +196,10 @@ impl Function {
             Lane::F64 => 0x21,
         }));
         self.code.push(byte(at));
+        if lane == Lane::Truth {
+            self.i32(1);
+            self.write(I32_AND);
+        }
     }
 
     pub fn load(&mut self, lane: Lane, width: Width, address: Local, offset: usize) {

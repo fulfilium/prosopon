@@ -1,15 +1,15 @@
 //! A circuit as a WebAssembly module, which plays blocks of ticks.
 //!
 //! It computes what the [run](crate::Circuit::start) computes. A layer is a local variable that holds what the run holds in
-//! its row, and a tick is one round of a loop: each layer after its parts, and then each delay and each crossing takes the
-//! value of its part, all at once.
+//! its row, unless that is a constant or a copy. A tick is one round of a loop: each layer after its parts, and then each
+//! delay and each crossing takes the value of its part, all at once.
 //!
 //! A layer that is heard only through one side of a choice is worked out only when the choice hears that side.
 
 pub(crate) mod bytes;
 mod order;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 pub use bytes::{Both, Instruction, Lane, Local, Width};
@@ -20,11 +20,12 @@ use crate::layer::{At, Id, Layer, Shape};
 use crate::set::{Answers, Ask, Kind, Question, Set};
 use order::Step;
 
-/// What the compiler asks of a kind.
+/// What the compiler asks of a kind: which value of WebAssembly it is. It is a truth, an `f32` or an `f64`, because these
+/// are the lanes that there are.
 pub trait Held {
     const LANE: Lane;
 
-    /// A value as it stands in memory, in as many bytes as a [`Lane`] has.
+    /// A value as it stands in memory, in as many bytes as its [`Lane`] has, the lowest first. A truth is 0 or 1.
     fn bytes(&self) -> Vec<u8>;
 }
 
@@ -36,7 +37,8 @@ impl Held for bool {
     }
 }
 
-/// What the compiler asks of an operation: the instructions that leave its value on the stack.
+/// What the compiler asks of an operation: the instructions that leave its value on the stack. It is the value that the
+/// operation gives in Rust.
 pub trait Coded {
     fn code(&self, code: &mut Code<'_>);
 }
@@ -62,6 +64,7 @@ pub struct Compiled {
     /// Where the row of each delay and each crossing stands in the state, in the order of the circuit
     /// [written out](Circuit::written_out). What one call keeps stands together.
     pub kept: Vec<(Id, Range<usize>)>,
+    /// In the order of the circuit's [`Faces`].
     pub clocks: Vec<Blocks>,
 }
 
@@ -77,7 +80,8 @@ pub struct Blocks {
 /// say nothing.
 #[derive(Default)]
 pub struct Record {
-    /// Each row with the byte at which it begins, in the order of the circuit's inputs or outputs.
+    /// Each layer of the circuit [written out](Circuit::written_out) with the byte at which its row begins, in the order of
+    /// the inputs or the outputs.
     pub rows: Vec<(Id, usize)>,
     /// From one record to the next.
     pub size: usize,
@@ -126,24 +130,35 @@ fn vectors(lane: Lane, places: usize) -> usize {
     }
 }
 
-/// What a kind is, and the value of a constant or the first one of a delay or a crossing.
+/// What a kind is, and which value of a layer the compiler has.
+#[doc(hidden)]
 pub struct Begins;
 
+#[doc(hidden)]
+pub enum Before {
+    /// The value at each tick.
+    Constant(Vec<u8>),
+    /// The first value of a delay or a crossing.
+    First(Vec<u8>),
+    Nothing,
+}
+
 impl<S: Set> Question<S> for Begins {
-    type Answer = (Lane, Option<Vec<u8>>);
+    type Answer = (Lane, Before);
 }
 
 impl<S: Set, K: Kind<S> + Held> Ask<S, K> for Begins {
-    fn ask(self, layer: &Layer<S, K>) -> (Lane, Option<Vec<u8>>) {
-        let value = match layer {
-            Layer::Is(value) | Layer::Earlier { first: value, .. } => Some(value.bytes()),
+    fn ask(self, layer: &Layer<S, K>) -> (Lane, Before) {
+        let before = match layer {
+            Layer::Is(value) => Before::Constant(value.bytes()),
+            Layer::Earlier { first, .. } => Before::First(first.bytes()),
             Layer::Input
             | Layer::Choose { .. }
             | Layer::Each(_)
             | Layer::Operation(_)
-            | Layer::Output { .. } => None,
+            | Layer::Output { .. } => Before::Nothing,
         };
-        (K::LANE, value)
+        (K::LANE, before)
     }
 }
 
@@ -266,7 +281,7 @@ impl Code<'_> {
         self.rows[&part.id()].places
     }
 
-    /// One vector of a part, or its value when it has one place. After the last vector comes the last again.
+    /// One vector of a part that has a place, or its value when it has one. After the last vector comes the last again.
     pub fn nth<K, Heard>(&mut self, part: At<K, Heard>, vector: usize) {
         let row = &self.rows[&part.id()];
         row.get(self.function, vector.min(row.vectors() - 1));
@@ -377,6 +392,9 @@ where
 
 impl<S: Compiles, F: Faces<S>> Circuit<S, F> {
     /// The WebAssembly module that computes what the [run](Circuit::start) does, a block of ticks at a time.
+    ///
+    /// Each layer that somebody hears has locals of its own, and an engine may refuse a function with too many of them: V8
+    /// does with more than 50,000.
     #[must_use]
     pub fn compile(&self) -> Compiled {
         let circuit = self.written_out();
@@ -386,10 +404,11 @@ impl<S: Compiles, F: Faces<S>> Circuit<S, F> {
             (id, lane, table.node(id).places)
         };
         let (mut state, mut kept) = (vec![], vec![]);
-        for (id, node) in circuit.layers().filter(|(_, node)| node.is_cut()) {
-            let (lane, first) = S::answer(&node.layer, Begins);
+        for (id, node) in circuit.layers() {
+            let (lane, Before::First(first)) = S::answer(&node.layer, Begins) else {
+                continue;
+            };
             let at = row(lane, node.places, state.len());
-            let first = first.into_iter().flatten().collect::<Vec<_>>();
             state.resize(at.start, 0);
             state.extend(first.iter().cycle().take(first.len() * node.places));
             state.resize(at.end, 0);
@@ -446,17 +465,22 @@ fn block<S: Compiles>(table: &Table<S>, kept: &[(Id, Range<usize>)], blocks: &Bl
             cuts.push((*id, at.start, locals, part));
         }
     }
-    let here = table
-        .nodes
-        .iter()
-        .enumerate()
-        .map(|(at, node)| (Id(at), node));
-    for (id, node) in here.filter(|(_, node)| node.clock == blocks.clock) {
-        let (lane, value) = S::answer(&node.layer, Begins);
-        let held = match (node.shape(), value) {
-            (Shape::Earlier(_), _) => continue,
-            (_, Some(value)) => Holds::Constant(value),
-            (Shape::Each(one), None) => match (&rows[&one].held, width(node.places)) {
+    let heard = blocks.outputs.rows.iter().map(|(id, _)| *id);
+    let given = cuts.iter().filter_map(|(.., part)| *part);
+    let steps = order::steps(table, heard.chain(given));
+    let worked = steps.iter().filter_map(|step| match step {
+        Step::Layer(id) => Some(*id),
+        Step::When(..) | Step::Close => None,
+    });
+    let worked: BTreeSet<Id> = worked.collect();
+    for (at, node) in table.nodes.iter().enumerate() {
+        let id = Id(at);
+        let (lane, before) = S::answer(&node.layer, Begins);
+        let held = match (node.shape(), before) {
+            (_, Before::First(_)) => continue,
+            (_, Before::Constant(value)) => Holds::Constant(value),
+            (_, Before::Nothing) if !worked.contains(&id) => continue,
+            (Shape::Each(one), Before::Nothing) => match (&rows[&one].held, width(node.places)) {
                 (one @ Holds::Constant(_), _) | (one, Width::One) => one.clone(),
                 (Holds::Each(_) | Holds::Locals(_), Width::Lanes) => {
                     Holds::Each(function.local(lane, Width::Lanes))
@@ -466,18 +490,16 @@ fn block<S: Compiles>(table: &Table<S>, kept: &[(Id, Range<usize>)], blocks: &Bl
                 Shape::Is
                 | Shape::Input
                 | Shape::Choose { .. }
+                | Shape::Earlier(_)
                 | Shape::Operation
                 | Shape::Output { .. },
-                None,
+                Before::Nothing,
             ) => Holds::Locals(locals(&mut function, lane, node.places)),
         };
         let places = node.places;
         rows.insert(id, Row { lane, places, held });
     }
 
-    let heard = blocks.outputs.rows.iter().map(|(id, _)| *id);
-    let given = cuts.iter().filter_map(|(.., part)| *part);
-    let steps = order::steps(table, heard.chain(given));
     function.repeat(ticks, |function| {
         for step in steps {
             match step {

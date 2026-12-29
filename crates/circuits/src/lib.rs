@@ -30,7 +30,7 @@ mod set;
 mod signal;
 mod store;
 mod text;
-mod wasm;
+pub mod wasm;
 
 pub use circuit::{Circuit, ClockName, Face, Faces, Node, On, Values};
 pub use layer::{All, At, Id};
@@ -40,9 +40,6 @@ pub use run::{Does, Here, Run, Runs};
 pub use set::{Kind, Operation, Set};
 pub use signal::{Cuts, Earlier, Given, Sheet, Signal, Signals, choose, define, delay, latest};
 pub use text::{Close, Constant, Piece, Writes, Written};
-pub use wasm::{
-    Blocks, Both, Code, Coded, Compiled, Compiles, Held, Instruction, Lane, Local, Record, Width,
-};
 
 /// What [`kinds!`] writes names of.
 #[doc(hidden)]

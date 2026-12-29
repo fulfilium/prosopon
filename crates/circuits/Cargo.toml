@@ -1,6 +1,6 @@
 [package]
 name = "circuits"
-description = "A circuit as data: signals in Rust that write down its equations, its text, and its run"
+description = "A circuit as data: signals in Rust that write down its equations, its text, its run, and its WebAssembly module"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -11,7 +11,7 @@ use crate::circuit::{Circuit, ClockName};
 use crate::layer::Id;
 use crate::numbers::Numbers;
 use crate::set::Answers;
-use crate::wasm::{Begins, Blocks, Compiled, Lane};
+use crate::wasm::{Before, Begins, Blocks, Compiled, Lane};
 
 /// How the ticks reach the module. The first of these that fails says which part of the compiler is wrong.
 #[derive(Clone, Copy, Debug)]
@@ -65,8 +65,10 @@ fn inputs(compiled: &Compiled, clock: usize, heard: &[Heard<Numbers>]) -> Vec<u8
         let mut bytes = vec![0; record.size];
         for (id, at) in &record.rows {
             let values = heard.given(*id).iter();
-            let values =
-                values.flat_map(|value| Numbers::answer(value, Begins).1.expect("a value"));
+            let values = values.flat_map(|value| match Numbers::answer(value, Begins).1 {
+                Before::Constant(value) => value,
+                Before::First(_) | Before::Nothing => panic!("a value is given as a constant"),
+            });
             for (byte, value) in bytes[*at..].iter_mut().zip(values) {
                 *byte = value;
             }

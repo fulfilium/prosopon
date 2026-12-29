@@ -5,7 +5,8 @@ mod engine;
 mod rust;
 
 use circuits::numbers::{Circuit, Sheet, Signal};
-use circuits::{Compiled, On, Same, choose, define, delay, named};
+use circuits::wasm::Compiled;
+use circuits::{On, Same, choose, define, delay, named};
 use clocked::wiring::Delay;
 use clocked::{Clock, Runner};
 use sha2::{Digest, Sha256};

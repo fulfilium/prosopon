@@ -63,7 +63,7 @@ the same tick, also where the definition delays them. So a loop through a call p
 beside the call, or lies whole inside the definition.
 
 A circuit has one list of inputs. A factor that never changes is an input like a knob. What does not depend on a tick can
-be seen in the equations, so a compiler works it out once, and nobody has to declare it.
+be seen in the equations, so a compiler can work it out once, and nobody has to declare it. That of §8 does not do so yet.
 
 ## 2. Choices
 
@@ -151,8 +151,8 @@ not agree on them. `if a < b then a else b` says which one is meant.
 `sum n: e[n]` is the sum of `e` over the places `n`, down each of eight lanes and then across them, as `Together` adds: the
 place `n` is in lane `n mod 8`, and each lane and the sum of the lanes begin at `-0`.
 
-**`exponent` and `scale` have a value for every number**, because both sides of an `if` are worked out. `circuits::numbers`
-has them.
+**`exponent` and `scale` have a value for every number**, because the run works out both sides of an `if`.
+`circuits::numbers` has them.
 
 - `exponent(x)` is the eleven bits of the exponent in `x`, less 1023. That is the power of two in every normal number, of
   either sign. It is -1023 for 0 and for the numbers below the normal ones, and 1024 for an infinity and for NaN.
@@ -338,7 +338,7 @@ order somebody has to keep. Two calls are of one definition when their definitio
 the names in them, with the clock of each layer and the definitions that they call. The text writes each definition once.
 Two definitions can have the same equations in the text and be two, because the text leaves out a layer that nothing hears.
 A definition without outputs may be called. It is heard by nobody, so the text leaves the call out, and it
-is worked out and counted as each layer is.
+is worked out and counted as each layer is. A compiled circuit works out only what an output, a delay or a crossing hears.
 
 **Two functors meet in one type.** `Layer<S, K>` is a layer whose values are of the kind `K` of the set `S`. Its first five
 cases and the seventh are the wiring, and the sixth holds a `K::Operation`, which is the set's. An operation has a part
@@ -397,9 +397,16 @@ its new value at the end of the round, all at once. The state has one row for ea
 written out, and `Compiled::kept` says where. A program can read it there and set it in another module.
 
 A layer that is heard only through one side of a choice is worked out only when the choice hears that side. This changes no
-value, because an operation has no state. The truth must have one place, since eight places have no single answer. It is why
-a key at rest takes a fifteenth of its time in contact: each output of the hammer is `if flies then … else …`. `exp`, `ln`
-and `power` have no case of their own in the compiler.
+value, because an operation has no state. The truth must have one place, since eight places have no single answer. Each
+output of the hammer is `if flies then … else …`, so a key at rest takes a fifteenth of its time in contact. `exp`, `ln` and
+`power` have no case of their own in the compiler.
+
+`Compiled` has what a circuit costs in memory and in bytes: the length of its state and that of its module. `crates/circuits`
+writes the bytes of the module itself, because the compiler needs few instructions and six sections. The core has the
+instructions of the wiring, and a set has its own. The tests run a module in `wasmi`, an engine in Rust, so `cargo test`
+needs no browser. Two things limit a large circuit. Each layer has local variables of its own, and V8 refuses a function with
+more than 50,000: 220 keys in one circuit load there, and 300 do not. And the time to compile grows with the cube of the
+number of choices inside each other: 1,000 took 15 seconds, and the 88 keys above a tenth of a second.
 
 The delay and the work of a definition could be found once and used at each call. They are not, because that would be a
 second account of a call beside `written_out`. The price is that each question writes the circuit out, and a definition that
