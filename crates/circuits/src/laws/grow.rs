@@ -1,12 +1,14 @@
 //! Random circuits on two clocks, written with the signals that everybody has. A tape of numbers makes each choice, so a
 //! shorter tape with smaller numbers is a smaller circuit.
 
+use std::sync::Arc;
+
 use clocked::Clock;
 
 use super::Row;
 use super::meaning::{Value, WorkedOut, constant};
-use crate::circuit::{Circuit, On, Values};
-use crate::layer::{Id, Layer};
+use crate::circuit::{Circuit, Faces, On, Values};
+use crate::layer::{Id, Layer, Shape};
 use crate::readings::Counts;
 use crate::run::Runs;
 use crate::set::{Answers, Ask, Kind, Question, Set};
@@ -208,6 +210,19 @@ pub trait Another {
     fn another(&self) -> Self;
 }
 
+/// Puts something else in the place of one of the equations of a circuit itself, and not of the definitions that it calls.
+pub fn change<S: Grows, F: Faces<S>>(circuit: &mut Circuit<S, F>, tape: &mut Tape<'_>) {
+    let nodes = &mut Arc::make_mut(&mut circuit.definition).table.nodes;
+    let mut written: Vec<_> = nodes
+        .iter_mut()
+        .filter(|node| !matches!(node.shape(), Shape::Input | Shape::Output { .. }))
+        .collect();
+    if !written.is_empty() {
+        let at = tape.below(written.len());
+        written[at].layer = S::answer(&written[at].layer, Changed(tape));
+    }
+}
+
 /// Something else in the place of a layer: a constant, or 3 times of 4 a delay or a crossing that begins with another value,
 /// a choice the other way, and another operation.
 pub struct Changed<'t, 'c>(pub &'t mut Tape<'c>);
@@ -263,44 +278,72 @@ pub struct Pools<'p, S: Grows> {
     frame: Pool<'p, S, Frame>,
 }
 
-trait Side: Clock {
+impl<S: Grows> Pools<'_, S> {
+    fn new() -> Self {
+        Pools {
+            sound: Pool::new(),
+            frame: Pool::new(),
+        }
+    }
+}
+
+pub trait Side: Clock {
+    type Other: Side;
+
     fn pool<'a, 'p, S: Grows>(pools: &'a mut Pools<'p, S>) -> &'a mut Pool<'p, S, Self>
     where
         Self: Sized;
 }
 
 impl Side for Sound {
+    type Other = Frame;
+
     fn pool<'a, 'p, S: Grows>(pools: &'a mut Pools<'p, S>) -> &'a mut Pool<'p, S, Sound> {
         &mut pools.sound
     }
 }
 
 impl Side for Frame {
+    type Other = Sound;
+
     fn pool<'a, 'p, S: Grows>(pools: &'a mut Pools<'p, S>) -> &'a mut Pool<'p, S, Frame> {
         &mut pools.frame
     }
 }
 
 impl<'p, S: Grows, C: Clock> Pool<'p, S, C> {
-    /// With an input of each kind and size, or with nothing for a clock that the circuit does not have.
-    fn new(inputs: Option<Ports<'p, S, C>>) -> Self {
-        let mut pool = Pool {
+    fn new() -> Self {
+        Pool {
             one: Shelves::new(),
             many: Shelves::new(),
-        };
-        if let Some((value, other, truth, values, others, truths, second)) = inputs {
-            pool.one.put(value);
-            pool.one.put(second);
-            pool.one.put(other);
-            pool.one.put(truth);
-            pool.many.put(values);
-            pool.many.put(others);
-            pool.many.put(truths);
         }
-        pool
     }
 
-    fn outputs(&mut self, sheet: Sheet<'p, S>, tape: &mut Tape<'_>) -> Ports<'p, S, C> {
+    fn put(&mut self, (value, other, truth, values, others, truths, second): Ports<'p, S, C>) {
+        self.one.put(value);
+        self.one.put(second);
+        self.one.put(other);
+        self.one.put(truth);
+        self.many.put(values);
+        self.many.put(others);
+        self.many.put(truths);
+    }
+
+    /// A constant for each port.
+    fn constants(sheet: Sheet<'p, S>, tape: &mut Tape<'_>) -> Ports<'p, S, C> {
+        (
+            sheet.always(tape.value::<S, _>()),
+            sheet.always(tape.value::<S, _>()),
+            sheet.always(tape.value::<S, _>()),
+            sheet.always(tape.value::<S, _>()),
+            sheet.always(tape.value::<S, _>()),
+            sheet.always(tape.value::<S, _>()),
+            sheet.always(tape.value::<S, _>()),
+        )
+    }
+
+    /// A signal for each port.
+    fn picked(&mut self, sheet: Sheet<'p, S>, tape: &mut Tape<'_>) -> Ports<'p, S, C> {
         (
             self.one.pick(sheet, tape),
             self.one.pick(sheet, tape),
@@ -362,18 +405,88 @@ impl<'p, S: Grows, C: Clock, const N: usize> Shelves<'p, S, C, N> {
     }
 }
 
+/// How a circuit has the random definitions that it calls. One tape grows the same circuit each way but for that.
+#[derive(Clone, Copy)]
+pub enum Calls {
+    /// The function of Rust that writes a definition writes its equations at each call, and the circuit has no calls.
+    Copied,
+    Kept,
+    /// As `Kept`, but this definition has something else in the place of one of its equations.
+    Changed(usize),
+}
+
+/// The names of the random definitions. Each may call those before it, more than once.
+pub const DEFINITIONS: [Name; 3] = ["f", "g", "h"];
+
+/// What the definition `which` of a tape gives. The function starts at its own place of the tape, so it writes the same
+/// equations at each call.
+fn body<'p, S: Grows, C: Side>(
+    choices: &[u32],
+    (clocks, calls): (usize, Calls),
+    which: usize,
+    sheet: Sheet<'p, S>,
+    inputs: Ports<'p, S, C>,
+) -> Ports<'p, S, C> {
+    let tape = &mut Tape {
+        choices,
+        at: 50 * (which + 1),
+    };
+    let mut pools = Pools::new();
+    if clocks > 1 {
+        // The definition hears nothing from outside on its other clock, and may hold a crossing from there.
+        C::Other::pool(&mut pools).put(Pool::constants(sheet, tape));
+    }
+    C::pool(&mut pools).put(inputs);
+    let mut growth = Growth {
+        clocks,
+        calls,
+        callable: which,
+        left: tape.below(8),
+        tape,
+    };
+    growth.steps(growth.left, sheet, &mut pools);
+    C::pool(&mut pools).picked(sheet, growth.tape)
+}
+
+/// The definition `which` of a tape, on the clock `C`.
+pub fn definition<S: Grows, C: Side>(
+    choices: &[u32],
+    (clocks, calls): (usize, Calls),
+    which: usize,
+) -> Circuit<S, On<C, Port<S>, Port<S>>> {
+    let names = (SOUND, HEARD);
+    let mut definition = Circuit::new(DEFINITIONS[which], names, |sheet, inputs| {
+        body::<S, C>(choices, (clocks, calls), which, sheet, inputs)
+    });
+    match calls {
+        Calls::Changed(changed) if changed == which => {
+            change(&mut definition, &mut Tape { choices, at: 7 });
+        }
+        Calls::Changed(_) | Calls::Kept | Calls::Copied => {}
+    }
+    definition
+}
+
 /// How a circuit grows: on one clock, or on two.
 struct Growth<'t, 'a> {
     tape: &'t mut Tape<'a>,
     clocks: usize,
+    calls: Calls,
+    /// How many of the definitions it may call.
+    callable: usize,
     /// How many steps it may still take, inside its loops too.
     left: usize,
 }
 
 impl<'t, 'c> Growth<'t, 'c> {
-    fn new(tape: &'t mut Tape<'c>, clocks: usize) -> Self {
-        let left = tape.below(32);
-        Growth { tape, clocks, left }
+    fn new(tape: &'t mut Tape<'c>, clocks: usize, calls: Calls) -> Self {
+        Growth {
+            clocks,
+            calls,
+            callable: DEFINITIONS.len(),
+            left: tape.below(32),
+            tape,
+        }
     }
 
     fn steps<'p, S: Grows>(&mut self, most: usize, sheet: Sheet<'p, S>, pools: &mut Pools<'p, S>) {
@@ -409,7 +522,8 @@ impl<'t, 'c> Growth<'t, 'c> {
         ) -> &'a mut Shelves<'p, S, C, PLACES> {
             &mut pool.many
         }
-        match self.tape.below(12) {
+        let calls = if self.callable == 0 { 0 } else { 3 };
+        match self.tape.below(12 + calls) {
             0..=2 => S::operation(&mut C::pool(pools).one, sheet, self.tape),
             3 | 4 => S::operation(&mut C::pool(pools).many, sheet, self.tape),
             5 => {
@@ -437,13 +551,26 @@ impl<'t, 'c> Growth<'t, 'c> {
                 3 => self.earlier::<S, C, F, S::Value, PLACES>(sheet, pools, many, many),
                 _ => self.earlier::<S, C, F, bool, PLACES>(sheet, pools, many, many),
             },
-            _ => match self.tape.below(4) {
+            8..=11 => match self.tape.below(4) {
                 0 => self.feedback::<S, C, F, S::Value, S::Value, 1>(sheet, pools, one, one),
                 1 => self.feedback::<S, C, F, S::Other, bool, 1>(sheet, pools, one, one),
                 2 => self.feedback::<S, C, F, bool, S::Value, 1>(sheet, pools, one, one),
                 _ => self.feedback::<S, C, F, S::Value, S::Other, PLACES>(sheet, pools, many, many),
             },
+            _ => self.call(sheet, C::pool(pools)),
         }
+    }
+
+    fn call<'p, S: Grows, C: Side>(&mut self, sheet: Sheet<'p, S>, pool: &mut Pool<'p, S, C>) {
+        let which = self.tape.below(self.callable);
+        let inputs = pool.picked(sheet, self.tape);
+        let (choices, how) = (self.tape.choices, (self.clocks, self.calls));
+        pool.put(match self.calls {
+            Calls::Copied => body(choices, how, which, sheet, inputs),
+            Calls::Kept | Calls::Changed(_) => {
+                sheet.call(&definition::<S, C>(choices, how, which), inputs)
+            }
+        });
     }
 
     fn earlier<'p, S: Grows, C: Side, F: Side, K: Drawn<S>, const N: usize>(
@@ -488,32 +615,29 @@ const FRAME: Names = ("d", "e", "f", "ds", "es", "fs", "d2");
 const HEARD: Names = ("u", "v", "w", "us", "vs", "ws", "u2");
 const DRAWN: Names = ("x", "y", "z", "xs", "ys", "zs", "x2");
 
-pub fn one<S: Grows>(tape: &mut Tape<'_>) -> Circuit<S, One<S>> {
+pub fn one<S: Grows>(tape: &mut Tape<'_>, calls: Calls) -> Circuit<S, One<S>> {
     Circuit::new("one", (SOUND, HEARD), |sheet, inputs| {
-        let mut pools = Pools {
-            sound: Pool::new(Some(inputs)),
-            frame: Pool::new(None),
-        };
-        let mut growth = Growth::new(tape, 1);
+        let mut pools = Pools::new();
+        pools.sound.put(inputs);
+        let mut growth = Growth::new(tape, 1, calls);
         growth.steps(growth.left, sheet, &mut pools);
-        pools.sound.outputs(sheet, tape)
+        pools.sound.picked(sheet, tape)
     })
 }
 
-pub fn two<S: Grows>(tape: &mut Tape<'_>) -> Circuit<S, Two<S>> {
+pub fn two<S: Grows>(tape: &mut Tape<'_>, calls: Calls) -> Circuit<S, Two<S>> {
     Circuit::new(
         "two",
         ((SOUND, HEARD), (FRAME, DRAWN)),
         |sheet, (sound, frame)| {
-            let mut pools = Pools {
-                sound: Pool::new(Some(sound)),
-                frame: Pool::new(Some(frame)),
-            };
-            let mut growth = Growth::new(tape, 2);
+            let mut pools = Pools::new();
+            pools.sound.put(sound);
+            pools.frame.put(frame);
+            let mut growth = Growth::new(tape, 2, calls);
             growth.steps(growth.left, sheet, &mut pools);
             (
-                pools.sound.outputs(sheet, tape),
-                pools.frame.outputs(sheet, tape),
+                pools.sound.picked(sheet, tape),
+                pools.frame.picked(sheet, tape),
             )
         },
     )

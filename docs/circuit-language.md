@@ -3,8 +3,8 @@
 What a `clocked::Circuit` does is Rust today, and only the compiler sees it. This note gives it a syntax, so that one
 definition can be run, drawn, counted, changed and compiled for another target. `crates/circuits` has the syntax, the
 signals in Rust that write it, definitions and calls, its text, its run, starting again, the delay from an input, the work
-of a tick, and which layers of a changed circuit are still the same. The compiler and the page are not built. §7 says what is tested there and
-what only a trial outside this repository tried.
+of a tick, and which layers of a changed circuit are still the same. The compiler and the page are not built. §7 says what
+is tested there and what only a trial outside this repository tried.
 
 The language knows wiring and nothing of what a wire carries. What it carries, and the operations on that, come with a use,
 as a **set of operations**. The numbers of sound are one set (§5), and the examples here are written over it.
@@ -246,25 +246,32 @@ that of the hammer is tested over two sets: the numbers of §5, and texts, with 
 `joined`, which does so with all places, and `empty`, which gives a truth. A text is not a number, Rust does not copy it by
 itself, and `after` hears the order of its parts. The second set is a file of the tests and three lines that name it.
 
+The random circuits call up to three definitions, each at several places, on both clocks and inside loops. The definitions
+have delays and crossings in them and call each other. One tape of numbers grows a circuit in two ways: with its calls, and
+with the function of Rust that writes a definition writing its equations at each call.
+
 | Law | Tested on |
 |---|---|
-| a run that keeps one number for each delay and each crossing gives the meaning of §1 | 500 random circuits on two clocks, each with a random order of 48 ticks |
+| a circuit with calls is, written out, the one that has the equations at each call: the same layers in the same order, the same delays from the inputs to the outputs, and the same circuit when it is started again | 500 random circuits on two clocks, and on one for starting again |
+| a definition that is replaced from outside gives the circuit that Rust writes with the new definition | the same circuits, with one equation of one definition changed |
+| a run that keeps one number for each delay and each crossing gives the meaning of §1, which is worked out on the circuit that has no calls | 500 random circuits on two clocks, each with a random order of 48 ticks |
 | a definition can take the place of its name, also under a `delay` and a `latest` | the same kind of circuits |
 | a circuit in which a shared value is written out at each use has the run of the one that shares it, and each copy is in the class of its original by `Circuit::same` | the same kind of circuits |
-| a circuit started again is a new one that hears its inputs from there | 500 random circuits on one clock |
+| a circuit started again is a new one that hears its inputs from there, also in what it calls | 500 random circuits on one clock |
 | the circuit of §6 is the looper's hammer on a group of eight modes, and its text is the one above | 48,000 samples |
 | a change of one input from some tick on is not heard in a layer before that tick and the layer's delay from the input | the circuits on two clocks |
-| what `Circuit::same` pairs has the same value at each tick, also within one circuit | the circuits on two clocks, each beside itself with one equation changed: a constant, another first value, the other way of a choice, or another operation |
-| the work of a tick is how many operations the meaning of §1 does for it | the circuits on two clocks |
+| what `Circuit::same` pairs has the same value at each tick, also within one circuit | the circuits on two clocks, each beside itself with one equation changed, of its own or of a definition: a constant, another first value, the other way of a choice, or another operation |
+| the work of a tick is how many operations the meaning of §1 does for it, worked out on the circuit that has no calls | the circuits on two clocks |
 | two circuits with one text give the same | the circuits on two clocks, each beside itself changed in the same way |
 
 The values are compared by their bytes and not by the sameness of the set, which is under test itself. That two values are
 the same, and have one constant in the text, just when their bytes are, is tested for each kind on the values where an
 operation is most likely to be wrong. (All NaN count as one.)
 
-One more test counts how many random circuits choose, cross and loop, in how many the change of one equation parts some
-delays and leaves others the same, and in how many a change of the inputs is heard at a delay exactly when its delay says,
-for each set, because a circuit that does none of these proves little.
+One more test counts how many random circuits choose, cross and loop, how many call one definition with a state more than
+once, in how many the change of one equation parts some delays and leaves others the same, and in how many a change of the
+inputs is heard at a delay exactly when its delay says, for each set, because a circuit that does none of these proves
+little.
 
 The law of the text is one for these pairs and not for any two circuits: the text leaves out what §5 says it does, so the sum
 of one value in eight places reads as the sum of it in four.
