@@ -1,15 +1,15 @@
 //! The text of a program: the equations of `docs/machine-language.md`.
 //!
-//! There is an equation for each output, for each layer with a name, and for each layer that is used more than once, which
-//! gets a name here when it has none. All others stand where they are used. So a loop always goes through a name: the
+//! There is an equation for each output, for each layer with a name, and for each layer but a constant that is used more
+//! than once, which gets a name here when it has none. All others stand where they are used. So a loop always goes through a name: the
 //! layer where one enters it is used from outside and from the loop.
 
-use std::collections::BTreeSet;
 use std::collections::btree_map::{BTreeMap, Entry};
+use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 
 use crate::layer::{Comparison, Id, Kind, Layer, Narrow, Number, Operation, Term, Truth, Wide};
-use crate::program::{Faces, Node, Program};
+use crate::program::{ClockName, Faces, Node, Program};
 
 /// How closely a piece of text holds together. A piece stands in parentheses where a closer one is needed.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -29,6 +29,24 @@ struct Text<'a, F: Faces> {
     /// Each later name of a layer that has one.
     others: Vec<(Id, String)>,
     outputs: Vec<(Id, String)>,
+    clocks: HashMap<ClockName, String>,
+}
+
+/// What a name cannot be, because the text says something else with it.
+const WORDS: [&str; 18] = [
+    "if", "then", "else", "sum", "n", "delay", "latest", "on", "sqrt", "wide", "narrow", "floor",
+    "exponent", "scale", "inf", "NaN", "true", "false",
+];
+
+/// `name` with a `_` for what a name in an equation does not have.
+fn word(name: &str) -> String {
+    let start = if name.starts_with(char::is_alphabetic) {
+        ""
+    } else {
+        "_"
+    };
+    let inner = name.replace(|c: char| !c.is_alphanumeric() && c != '_', "_");
+    format!("{start}{inner}")
 }
 
 /// The names that are taken.
@@ -55,15 +73,25 @@ impl<'a, F: Faces> Text<'a, F> {
             names: BTreeMap::new(),
             others: vec![],
             outputs: vec![],
+            clocks: HashMap::new(),
         };
-        let mut taken = Taken::default();
-        let (inputs, inner): (Vec<_>, Vec<_>) = program
-            .table
-            .names
-            .iter()
-            .partition(|(id, _)| is_input(program, *id));
-        for (id, name) in inputs {
-            text.name(*id, name, &mut taken);
+        let mut clocks = Taken::default();
+        for clock in [F::clock()]
+            .into_iter()
+            .chain(program.layers().map(|(_, node)| node.clock))
+        {
+            text.clocks
+                .entry(clock)
+                .or_insert_with(|| clocks.free(&clock.short()));
+        }
+        let mut taken = Taken(WORDS.map(str::to_owned).into());
+        let mut inner = vec![];
+        for (id, name) in &program.table.names {
+            if is_input(program, *id) && !text.names.contains_key(id) {
+                text.name(*id, name, &mut taken);
+            } else {
+                inner.push((id, name));
+            }
         }
         for (id, name) in &program.outputs {
             let name = text.name(*id, name, &mut taken);
@@ -80,10 +108,11 @@ impl<'a, F: Faces> Text<'a, F> {
 
     /// Calls the layer `id` by `name`, or by the next free one, and gives that.
     fn name(&mut self, id: Id, name: &str, taken: &mut Taken) -> String {
-        if self.names.get(&id).is_some_and(|first| first == name) {
-            return name.to_owned();
+        let name = word(name);
+        if self.names.get(&id) == Some(&name) {
+            return name;
         }
-        let name = taken.free(name);
+        let name = taken.free(&name);
         match self.names.entry(id) {
             Entry::Vacant(first) => {
                 first.insert(name.clone());
@@ -226,7 +255,7 @@ impl<'a, F: Faces> Text<'a, F> {
                     if from == self.program.layer(id).clock {
                         format!("delay {first} {of}")
                     } else {
-                        format!("latest {from} {first} {of}")
+                        format!("latest {} {first} {of}", self.clocks[&from])
                     },
                 )
             }
@@ -249,7 +278,7 @@ impl<'a, F: Faces> Text<'a, F> {
         if clock == F::clock() {
             String::new()
         } else {
-            format!(" on {clock}")
+            format!(" on {}", self.clocks[&clock])
         }
     }
 

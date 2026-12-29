@@ -26,11 +26,10 @@ impl ClockName {
             name: type_name::<C>(),
         }
     }
-}
 
-impl fmt::Display for ClockName {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&short(self.name))
+    /// The name of its type, which two clocks may share.
+    pub(crate) fn short(self) -> String {
+        short(self.name)
     }
 }
 
@@ -245,8 +244,9 @@ impl<C: Clock, I: Values, O: Values> Program<On<C, I, O>> {
                 .map(|(id, name)| (new(*id), name.clone()))
                 .collect()
         };
-        let mut names = vec![(input.id(), again.to_owned())];
-        names.extend(renamed(&self.table.names));
+        // The last, so that the names of the program stay when `again` is one of them.
+        let mut names = renamed(&self.table.names);
+        names.push((input.id(), again.to_owned()));
         let (inputs, outputs) = &self.ports;
         Ok(Program {
             name: self.name.clone(),
