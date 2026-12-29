@@ -276,6 +276,7 @@ caller's state is the only state:
 label(words) -> Node<A>
 button("Add", Act::Add) -> Node<A>
 button_unavailable("Add", "Name the book first") -> Node<A>       // says why, no handler
+button_waiting("Waiting for the microphone") -> Node<A>          // says that it waits, no handler
 toggle("Read", book.read, Act::Flip(id)) -> Node<A>
 choice(&COURSES, chosen, Act::Course) -> Node<A>
 field(Line, "Title", &draft.title, Act::Title) -> Node<A>
