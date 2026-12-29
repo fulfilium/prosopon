@@ -77,7 +77,7 @@ about another text changes nothing. They send the text and hear it back.
 
 ### The looper's page and worklet
 
-Today, from `docs/design-machines.md` §14, and afterwards:
+Today, from `docs/design-circuits.md` §14, and afterwards:
 
 ```rust
 struct Looper {
@@ -150,7 +150,7 @@ objects of all fifty in its next answer, and the page applies each once to the v
 
 ### 1. The program with its threads forgotten
 
-A program is a set of machines joined by wires. Some wires are crossings: the reader finds what was written *some time ago*,
+A program is a set of circuits joined by wires. Some wires are crossings: the reader finds what was written *some time ago*,
 and the program does not say how long. Write `⟦P⟧` for the set of all runs of `P`, one for each choice of those delays.
 Write `σ` for a placement: a map from parts to threads. Then:
 
@@ -170,13 +170,13 @@ test on one thread is a real test, if it tries many delays, and why it is no tes
 what its writer had seen. It fails in one place, and to our advantage: a port between two threads keeps the order and loses
 nothing, until one end is gone. A network promises none of that. The crossings here must not promise the network's case.
 
-### 2. Where a machine may be cut
+### 2. Where a circuit may be cut
 
 Where two runners meet already, and nowhere else. The types refuse the rest today:
 
-- The parts of one `Machine` step in one `step` with one `Tick<C>`. Only a runner makes a tick, and a tick is not `Crosses`. So
+- The parts of one `Circuit` step in one `step` with one `Tick<C>`. Only a runner makes a tick, and a tick is not `Crosses`. So
   a part cannot be stepped on another thread *inside* its parent's step.
-- Two machines with two runners can be joined only by a buffer or a port. These are the places where time enters. In a browser it is always
+- Two circuits with two runners can be joined only by a buffer or a port. These are the places where time enters. In a browser it is always
   a port, because the memories are two: `clocked::latest` and `clocked::queue` join two runners *inside* one memory, as the worklet's port and its audio.
 
 One hole: a tick names the type of its clock, and not its runner. In a native process somebody could send a tick to another thread. No host of ours does,
@@ -386,7 +386,7 @@ the old `enum Worker` in `sourcefield`, two flags in an application. `Tells` is 
 One would expect one law with two halves: on any threads the logs are equal, and so are the readings. The logs are not (3), and the
 readings are equal only at the end, and only while no part is gone (2).
 
-[design-machines.md](design-machines.md) §15 asks the same question for clocks: when does the schedule not matter? It names three ways: the
+[design-circuits.md](design-circuits.md) §15 asks the same question for clocks: when does the schedule not matter? It names three ways: the
 reader waits, the value says its time, or the values are joined. It says that a `latest` is none of the three. Both notes are right, about two moments. What a reader
 finds *on the way* depends on the schedule, so a replay holds what was read (1). What it has *at the end* does not, because the letters of a newest value join by the
 greater number (2).
@@ -472,7 +472,7 @@ reading of the audio clock at which the page sent it, and the frame was done 200
 - The step for the key ends in a `postMessage`, before the page is painted. So it waits for no frame. It waits for the *task that is
   running*. No crossing removes that wait, and a worker between the key and the sound would only add to it.
 - So the long task must leave the page, not the key: the compiler, the store, a large fold. This is what threads are for.
-- What is left is a late arrival, and `design-machines.md` §14 has the answer: the decision carries the sample that the person heard.
+- What is left is a late arrival, and `design-circuits.md` §14 has the answer: the decision carries the sample that the person heard.
   A thread changes when it is heard, and not where it sits in the loop.
 - MIDI could go round the page. The specification lets a [`MIDIAccess`](https://webaudio.github.io/web-midi-api/#MIDIAccess) move to a worker, though
   only the page can ask for it. Chromium 159 had no `MIDIAccess` in a worker. A port can go from a worker straight to the worklet,
@@ -513,7 +513,7 @@ change what else that page may embed. No measurement asks for it.
 
 ## The simulator
 
-`sourcefield` does not need it. It is one `Machine` with a wire of its own, and `simulator` runs whole programs of `prosopon` in a `World`. Its law
+`sourcefield` does not need it. It is one `Circuit` with a wire of its own, and `simulator` runs whole programs of `prosopon` in a `World`. Its law
 runs in its own tests, over every order of few turns (`clocked::laws::every_order`), as the trial does.
 
 Piece 5 has its own small world, in `crates/prosopon-store/tests/thread.rs`: pages, a thread, a device and a server, in
@@ -570,7 +570,7 @@ Refused, with the form that was tried:
 
 - **One type for both crossings**, with a parameter for "all" or "the newest". Their writers differ in what they give when they cannot send:
   one refuses the *person*, the other keeps the value. A common type would have to hide that, and it is the fact that matters most.
-- **A derive that makes the crossing from a machine's `In`, `Out` and `Reading`.** It is tempting: an input is a queue, an output is a queue, and a reading is a newest value.
+- **A derive that makes the crossing from a circuit's `In`, `Out` and `Reading`.** It is tempting: an input is a queue, an output is a queue, and a reading is a newest value.
   Three programs are too few to know that it is always so. `sourcefield`'s text is an input, and is a newest value.
 - **A type `Place` for every kind of thread**, with an event `Stopped` for the program. The first draft had it. It said less than `Unanswered`, which names the ask, and
   it fitted neither the store nor the looper.
@@ -600,7 +600,7 @@ Refused, with the form that was tried:
 - **Joe Armstrong** asks what the second worker does with the text that killed the first. The first draft had no good answer.
 - **Aaron Turon** gives the writer's end to one owner and wants no type for the reader's, because it would own nothing.
 - **Alexis King** replaces three counters by `Read(letter)` and `Sent(letter)`.
-- **Justin Le** wants the crossing from the machine's three types, and agrees to wait for a fourth program.
+- **Justin Le** wants the crossing from the circuit's three types, and agrees to wait for a fourth program.
 - **Evan Czaplicki** reads the page and wants two questions, not three laws.
 - **The Rust maintainers** put it beside `Sends`, with the same names where the meaning is the same.
 

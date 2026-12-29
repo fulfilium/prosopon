@@ -1,10 +1,10 @@
-//! Three audio machines (a gain, a one-pole smoother written as feedback, an echo) composed in the plain form and
+//! Three audio circuits (a gain, a one-pole smoother written as feedback, an echo) composed in the plain form and
 //! by combinators, and the same three written by hand as one loop.
 
 use crate::combinators::{Arrow, feedback, lift, mealy};
 use std::num::NonZeroUsize;
 
-use clocked::{DelayLine, Machine, Prev, Reset, Tick};
+use clocked::{DelayLine, Circuit, Prev, Reset, Tick};
 
 use crate::Audio;
 
@@ -40,7 +40,7 @@ pub fn wired() -> impl Arrow<Clock = Audio, In = f32, Out = f32> {
     gain.then(smooth).then(echo)
 }
 
-/// The same three machines as one loop over one struct, written by hand.
+/// The same three circuits as one loop over one struct, written by hand.
 pub struct Hand {
     pub smooth: f32,
     pub samples: Box<[f32]>,
@@ -87,22 +87,22 @@ impl Hand {
     }
 }
 
-/// A wired machine over a block: one tick per sample.
+/// A wired circuit over a block: one tick per sample.
 pub fn run_wired<M: Arrow<In = f32, Out = f32>>(
-    machine: &M,
+    circuit: &M,
     state: &mut M::State,
     input: &[f32],
     output: &mut [f32],
 ) {
     for (x, out) in input.iter().zip(output.iter_mut()) {
-        *out = machine.step(state, *x);
+        *out = circuit.step(state, *x);
     }
 }
 
-/// The gain, as a plain machine: no state.
+/// The gain, as a plain circuit: no state.
 pub struct Gain;
 
-impl Machine for Gain {
+impl Circuit for Gain {
     type Clock = Audio;
     type In<'t> = f32;
     type Out = f32;
@@ -120,7 +120,7 @@ pub struct Smooth {
     pub y: Prev<f32>,
 }
 
-impl Machine for Smooth {
+impl Circuit for Smooth {
     type Clock = Audio;
     type In<'t> = f32;
     type Out = f32;
@@ -143,7 +143,7 @@ pub struct Echo {
     pub line: DelayLine<f32>,
 }
 
-impl Machine for Echo {
+impl Circuit for Echo {
     type Clock = Audio;
     type In<'t> = f32;
     type Out = f32;
@@ -194,7 +194,7 @@ impl Reset for Chain {
     }
 }
 
-impl Machine for Chain {
+impl Circuit for Chain {
     type Clock = Audio;
     type In<'t> = f32;
     type Out = f32;

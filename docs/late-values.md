@@ -361,8 +361,8 @@ wrong piece, and one copy of the tape for each event would be far too much.
 - **What stays its own:** the tape, the group, and what a press means. A press there is decided no earlier than the one
   before it was, so its state depends on the list of what was told, and law 1 does not hold for it.
 
-Its note says that a second machine which keeps its last inputs would change the answer about a piece in `clocked`, and
-sketches one, `Past<T>`, a ring of inputs. The pole is that machine, but the two share the question and not the method. So
+Its note says that a second circuit which keeps its last inputs would change the answer about a piece in `clocked`, and
+sketches one, `Past<T>`, a ring of inputs. The pole is that circuit, but the two share the question and not the method. So
 this piece has another name, and that ring still has one user.
 
 ## Where it lives
@@ -389,7 +389,7 @@ little later. No word on the page changes, and no state is added to a tap.
 
 **Is it worth it?** (1) That the order of arrival does not count is now said once, in the piece, with a test on lists in
 place of a pole. (2) Nobody can act on a state that is behind without having said so, and an event that a new map
-puts too early is no longer kept in silence. (3) A machine with a deadline can correct a long past. (4) The next author
+puts too early is no longer kept in silence. (3) A circuit with a deadline can correct a long past. (4) The next author
 writes a key, a `step` and a number. (5) A reader holds in mind two cursors.
 
 **The two simplicities.** For the person nothing changes. The code gets one general type more, and the pole keeps only what

@@ -94,7 +94,7 @@ without a beat. The link would have to lose every beat for so long.
 
 | need | what `clocked` and `scene` say already | what is new |
 |---|---|---|
-| how old a value is | `scene::Time<C>`. `design-machines.md` says "a value with its time is a pair" | the value cannot be had without its age |
+| how old a value is | `scene::Time<C>`. `design-circuits.md` says "a value with its time is a pair" | the value cannot be had without its age |
 | late values in order | `pop_if` and `Arrivals` hold back a value until it is due, for values that come early | a value that is due in the past: the fold over the window, which is `clocked::log` now |
 | two drifting clocks | `Time::across`, from one pair, with equal seconds | many pairs, a stated drift, and the error |
 | a missed turn | `Fixed::advance` counts `dropped`; `Runner::catch_up` passes ticks with an input of rest | the missed turn is the part's output at that tick, and the next part matches on it |
@@ -106,7 +106,7 @@ without a beat. The link would have to lose every beat for so long.
 step takes one `Tick<C>`, and a struct whose fields tick at different moments has no such step. That is the right refusal:
 two clocks are joined only by buffers.
 
-`Machine::wiring` of the push names the ears as a part that hears nothing. That is all it can say. `Wiring` has one clock,
+`Circuit::wiring` of the push names the ears as a part that hears nothing. That is all it can say. `Wiring` has one clock,
 and `Delay` counts ticks of it. The other clock, the lateness and the loss of the link are not described. This toy does not
 need them described, so nothing is added.
 
@@ -121,7 +121,7 @@ impl Clock for Picture {}
 impl Periodic for Picture { const RATE: u32 = 30; }
 
 pub struct Camera;
-impl Machine for Camera {
+impl Circuit for Camera {
     type Clock = Picture;
     type In<'t> = &'t Body;
     type Out = f64;
@@ -134,7 +134,7 @@ impl Machine for Camera {
 and its line in the wiring: `part(Who::Picture, Camera, |world| &world.body, place)`. It says nothing of time, lateness,
 drift or missed turns. The clock stamps its output, the link makes it late, and the push reads it by its age.
 
-A part at a fifth speed is one more such machine and one more such line. It also needs its name in `Who`, so that a schedule
+A part at a fifth speed is one more such circuit and one more such line. It also needs its name in `Who`, so that a schedule
 can trouble it, and a `link(ms, every)`, whose far end goes to the part that hears it.
 
 The parts:
@@ -155,7 +155,7 @@ of the page.
 
 ## A schedule
 
-The whole toy is one machine on the clock of the truth, 1000 ticks a second. Its input at a tick is the slice of what
+The whole toy is one circuit on the clock of the truth, 1000 ticks a second. Its input at a tick is the slice of what
 happens then:
 
 ```rust

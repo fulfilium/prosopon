@@ -1,6 +1,6 @@
 # A language for circuits
 
-What a machine of `clocked` does is Rust today, and only the compiler sees it. This note gives it a syntax, so that one definition can
+What a `clocked::Circuit` does is Rust today, and only the compiler sees it. This note gives it a syntax, so that one definition can
 be run, drawn, counted, changed and compiled for another target. `crates/circuits` has the syntax, the signals in Rust that
 write it, its text, its run, starting again, the delay from an input, the work of a tick, and which layers of a changed
 circuit are still the same. The compiler and the page are not built. §7 says what is tested there and what only a trial
@@ -19,8 +19,8 @@ string(cos, sin, kick) -> out
 name and its definition can stand for each other anywhere. There is no next value and no assignment. A circuit is a
 function from its input signals to its output signals, whose value at a tick depends on no later input. It is boxes
 joined by wires, with delays and loops: a box is an operation, a wire carries a signal, and the drawing of a circuit is its
-string diagram. [design-machines.md](design-machines.md) §1 gives a machine the same meaning; a machine is written in Rust,
-and a circuit is written with signals.
+string diagram. [design-circuits.md](design-circuits.md) §1 gives the same meaning to a `clocked::Circuit`, which is
+written in Rust as a step; a circuit of this note is written with signals.
 
 | Construct | Its value at tick `t` |
 |---|---|
@@ -31,7 +31,7 @@ and a circuit is written with signals.
 | `latest k x a` | `a` at the last tick of the clock `k` before this one, or `x` when there was none |
 | `sum n: e[n]` | the sum of `e` over the places `n`, down each of eight lanes and then across them, as `Together` adds: the place `n` is in lane `n mod 8`, and each lane and the sum of the lanes begin at `-0` |
 | a call `f(a, b)` | `f`'s output, with `a` and `b` in the places of its inputs |
-| a box | what a machine in Rust puts out; the syntax will know its name and its delay, and has no case for it yet (§9) |
+| a box | what a `clocked::Circuit` puts out; the syntax will know its name and its delay, and has no case for it yet (§9) |
 
 `delay x a` is `latest k x a` where `k` is the clock that it is on: the last tick of its own clock before this one is
 `t - 1`. The syntax has one case for both, and the text says `delay` where the two clocks are one.
@@ -219,7 +219,7 @@ These were only tried, outside this repository:
 
 | Law | Tried on |
 |---|---|
-| a circuit compiled to WebAssembly is the machine in Rust | the string above: a module of 99 bytes, 48,000 samples |
+| a circuit compiled to WebAssembly is the circuit written by hand in Rust | the string above: a module of 99 bytes, 48,000 samples |
 | a string at rest that hears 0 stays at rest, up to the sign of a zero | 200,000 pairs of finite factors |
 
 Not tried: places in a compiled circuit, places inside places, a box, the check of §4 by a circuit, and the speed of any of it.
@@ -250,8 +250,8 @@ What follows:
 - **One way in: Rust.** A circuit is written with values of Rust that stand for signals, and what comes out is this syntax.
   There is no parser. The kind, the places and the clock of a signal are in its type, so Rust refuses what §3 and §5 refuse.
   A choice is a function of three signals, so the hammer is written the same way as the string. A name for a later
-  definition is only given by a `delay` or a `latest`, so a loop without one cannot be written. A machine that is there
-  already is held to its Rust by its samples, until that Rust is deleted. The string above is
+  definition is only given by a `delay` or a `latest`, so a loop without one cannot be written. A circuit that is written
+  by hand in Rust is held to that Rust by its samples, until that Rust is deleted. The string above is
 
   ```rust
   p.feedback((delay(0.0), delay(0.0)), |(v, s)| {
@@ -267,7 +267,7 @@ What follows:
 - **`Wiring` becomes a reading.** It is this syntax with what the boxes do forgotten, so it is computed and not a second
   description.
 - **`derive(Part)` gives equations whose parts are boxes.** A page's circuit hears events and holds values that are not
-  numbers, so it stays a box, and turning a page into a machine of `clocked` need not wait for this language.
+  numbers, so it stays a box, and turning a page into a `clocked::Circuit` need not wait for this language.
 - **Names mean nothing to the circuit and much to its reader.** `Circuit::same` does not read them. The text and the diagram keep them,
   to group what is shown.
 
