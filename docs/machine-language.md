@@ -28,7 +28,7 @@ function from its input signals to its output signals, whose value at a tick dep
 | `latest k x a` | `a` at the last tick of the clock `k` before this one, or `x` when there was none |
 | `sum n: e[n]` | the sum of `e` over the places `n`, down each of eight lanes and then across them, as `Together` adds: the place `n` is in lane `n mod 8`, and each lane and the sum of the lanes begin at `-0` |
 | a call `f(a, b)` | `f`'s output, with `a` and `b` in the places of its inputs |
-| a box | what a machine in Rust puts out; the syntax knows its name and its delay |
+| a box | what a machine in Rust puts out; the syntax will know its name and its delay, and has no case for it yet (§9) |
 
 `delay x a` is `latest k x a` where `k` is the clock that it is on: the last tick of its own clock before this one is
 `t - 1`. The syntax has one case for both, and the text says `delay` where the two clocks are one.
@@ -74,7 +74,7 @@ An instrument with a string for each key is a product whose size is known, and t
 What comes and goes is only whether a string sounds.
 
 **A name can have places.** `cos[8]` in the list of inputs is eight signals, `s[n] = …` is one equation for each place, and
-`sum n: s[n]` puts them together. The size comes from the inputs and is known before the program runs.
+`sum n: s[n]` puts them together. The size is in the type of the signal and is known before the program runs.
 
 **A place at rest can be left out**, and the equations say when. Put 0 for what wakes it, the first value for each delay, and
 "some finite number" for the rest, with `0 * finite = 0`. When each delay gets its first value again and the output is 0, the place
@@ -94,8 +94,8 @@ input or an output that does not say its kind is an `f32`.
 the difference, and then the difference is worked out in that kind. In Rust that is how a literal gets its type, and the
 syntax holds each number with its kind, so none is open there. Where nothing says a kind, as in `out = 1 / 3`, it is the kind
 that `out` has in the type of its program. The text leaves the kind out where a number meets only numbers, as in
-`if 0.1 < 0.2`, and it leaves out how many places a name has that meets no input. It is for a reader, and the syntax holds
-both.
+`if 0.1 < 0.2`, and it leaves out how many places a name or a `sum` has where the first line does not say it. It is for a reader, and
+the syntax holds both.
 
 The operations are `+ - * / sqrt`, `<` and `>`, and for `f64` also `floor`, `exponent(x)` (the power of two in `x`) and
 `scale(x, n)` (`x` times two to the `n`). WebAssembly and Rust agree on each of them to the last bit, except on the bits of
@@ -107,8 +107,8 @@ says which one is meant.
 - `exponent(x)` is the eleven bits of the exponent in `x`, less 1023. That is the power of two in every normal number, of
   either sign. It is -1023 for 0 and for the numbers below the normal ones, and 1024 for an infinity and for NaN.
 - `scale(x, n)` is `x` times two to the largest whole number that is not above `n`, rounded once, as each operation is. So a
-  very large `n` gives an infinity, a very small one gives a zero, and a zero stays a zero with any of them. It is NaN when
-  either of the two is.
+  very large `n` gives an infinity, a very small one gives a zero, and a zero and an infinity stay what they are with any
+  of them. It is NaN when   either of the two is.
 
 WebAssembly has the bits of a number and an exact product with a power of two, so a function there gives the same.
 
@@ -244,8 +244,9 @@ What follows:
   to group what is shown.
 
 **Changing a program while it runs.** State goes with a definition and not with a name. A delay of the new program that is in
-one class with a delay of the old one takes its value. The new program is one that Rust built while the old one played. Another starts at its first value, or is played again from the
-recorded input. A knob is an input, so turning it changes no program.
+one class with a delay of the old one takes its value. Another starts at its first value, or is played again from the
+recorded input. The new program is one that Rust built while the old one played. A knob is an input, so turning it
+changes no program.
 
 ## 9. In this order
 
