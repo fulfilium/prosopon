@@ -1,6 +1,7 @@
 //! A program (one model, one pure `update`, a view of the model, the sources it listens to) and the
 //! runtime that steps it.
 
+use std::borrow::Cow;
 use std::collections::{BTreeSet, VecDeque};
 
 use crate::node::{Node, On};
@@ -399,7 +400,7 @@ impl<P: Program> Runtime<P> {
         match &self.picture {
             Picture::Now => P::view(&self.model),
             Picture::Behind { model, told, .. } => {
-                hold(&retold(P::view(model), told), &P::view(&self.model))
+                hold(&retold(&P::view(model), told), &P::view(&self.model))
             }
             Picture::Hidden(_) => self.shown.clone(),
         }
@@ -478,13 +479,13 @@ impl<P: Program<Model: Clone>> Runtime<P> {
     fn weigh(&mut self, seen: P::Model, anew: &BTreeSet<Path>) -> Vec<Patch> {
         let (older, mut told) = match &self.picture {
             // The view of `seen` is on the page already.
-            Picture::Now => (self.shown.clone(), Kept::new()),
-            Picture::Behind { told, .. } => (P::view(&seen), told.clone()),
+            Picture::Now => (Cow::Borrowed(&self.shown), Kept::new()),
+            Picture::Behind { told, .. } => (Cow::Owned(P::view(&seen)), told.clone()),
             Picture::Hidden(_) => return Vec::new(),
         };
         let now = P::view(&self.model);
         keep(&mut told, &now, anew);
-        let shown = hold(&retold(older, &told), &now);
+        let shown = hold(&retold(&older, &told), &now);
         match still(&shown, &now, &self.window) {
             Still::Taken => {
                 self.picture = Picture::Now;
@@ -677,7 +678,8 @@ impl<P: Program<Model: Clone>> Runtime<P> {
             Picture::Behind { told, .. } => told.clone(),
             Picture::Now | Picture::Hidden(_) => Kept::new(),
         };
-        let page = retold(P::view(&older), &told);
+        let view = P::view(&older);
+        let page = retold(&view, &told);
         let mut seen = older.clone();
         drop(P::update(&mut seen, msg));
         let anew = changed::<P>(&older, &seen, &told);
@@ -686,9 +688,10 @@ impl<P: Program<Model: Clone>> Runtime<P> {
             before: was,
             after: &now,
         };
+        let next = P::view(&seen);
         let older = Around {
             before: &page,
-            after: &retold(P::view(&seen), &told),
+            after: &retold(&next, &told),
         };
         if !withheld(&newest, &older) {
             return self.weigh(seen, &anew);

@@ -21,6 +21,7 @@
 //! So is a row that an answer to a write of the person's rewrote, as that answer left it
 //! ([`Runtime::hear`](crate::Runtime::hear)).
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::node::{Attr, Keying, Kids, Node, Run};
@@ -200,11 +201,11 @@ pub(crate) fn keep<M: Clone>(kept: &mut Kept<M>, newest: &Node<M>, anew: &BTreeS
 }
 
 /// `older` with each row that is in `kept` as it is kept, in the place where `older` has it.
-pub(crate) fn retold<M: Clone>(older: Node<M>, kept: &Kept<M>) -> Node<M> {
+pub(crate) fn retold<'a, M: Clone>(older: &'a Node<M>, kept: &Kept<M>) -> Cow<'a, Node<M>> {
     if kept.is_empty() {
-        return older;
+        return Cow::Borrowed(older);
     }
-    retell(&older, kept, &mut Vec::new())
+    Cow::Owned(retell(older, kept, &mut Vec::new()))
 }
 
 fn retell<M: Clone>(node: &Node<M>, told: &Kept<M>, at: &mut Path) -> Node<M> {
