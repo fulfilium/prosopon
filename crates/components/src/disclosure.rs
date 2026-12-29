@@ -1,5 +1,5 @@
 use crate::catalogue::Catalogued;
-use clocked::{Events, Machine, Part, Readout, Reset, Tick};
+use clocked::{Circuit, Events, Part, Readout, Reset, Tick};
 use partnames::Attr::{self, AriaControls, AriaExpanded, Class, Id, Type};
 use partnames::node::{El, el};
 use partnames::part::el_for;
@@ -40,7 +40,7 @@ impl Fold {
 
 /// A fold is a part, so a page keeps its folds as one `Keyed<FoldKey, Fold, ..>`: a press flips the fold it names,
 /// and `reconcile` drops the folds whose key has gone. It is lent nothing and answers the state it flipped to.
-impl Machine for Fold {
+impl Circuit for Fold {
     type Clock = Events;
     type In<'t> = ((), Press);
     type Out = Fold;

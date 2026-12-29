@@ -1,10 +1,10 @@
 //! The pool: the product whose number of parts changes at run time, within a capacity fixed at start.
 
 use crate::wiring::{Hears, Placed, Wire, Wiring};
-use crate::{Full, Gone, Machine, Reset, Tick};
+use crate::{Circuit, Full, Gone, Reset, Tick};
 
-/// `N` machines made at start, each busy or free. A spawn takes a free one, already at rest; freeing one resets it in
-/// place, so neither allocates. Busy machines step in index order; a free one is not stepped.
+/// `N` circuits made at start, each busy or free. A spawn takes a free one, already at rest; freeing one resets it in
+/// place, so neither allocates. Busy circuits step in index order; a free one is not stepped.
 #[derive(Clone)]
 pub struct Pool<M, const N: usize> {
     slots: [Slot<M>; N],
@@ -14,7 +14,7 @@ pub struct Pool<M, const N: usize> {
 struct Slot<M> {
     generation: u64,
     held: Held,
-    machine: M,
+    circuit: M,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -31,13 +31,13 @@ pub struct Id {
 }
 
 impl<M: Reset, const N: usize> Pool<M, N> {
-    /// `N` machines from `make`, every slot free.
+    /// `N` circuits from `make`, every slot free.
     pub fn new(mut make: impl FnMut() -> M) -> Self {
         Self {
             slots: [(); N].map(|()| Slot {
                 generation: 0,
                 held: Held::Free,
-                machine: make(),
+                circuit: make(),
             }),
         }
     }
@@ -57,7 +57,7 @@ impl<M: Reset, const N: usize> Pool<M, N> {
         })
     }
 
-    /// Frees `id`'s slot, its machine back at rest.
+    /// Frees `id`'s slot, its circuit back at rest.
     pub fn free(&mut self, id: Id) -> Result<(), Gone> {
         self.busy(id)?.release();
         Ok(())
@@ -65,7 +65,7 @@ impl<M: Reset, const N: usize> Pool<M, N> {
 
     pub fn get(&self, id: Id) -> Result<&M, Gone> {
         let slot = self.slots.get(id.index).ok_or(Gone)?;
-        slot.spawned(id).then_some(&slot.machine).ok_or(Gone)
+        slot.spawned(id).then_some(&slot.circuit).ok_or(Gone)
     }
 
     /// Frees every busy slot whose id `keep` refuses.
@@ -81,13 +81,13 @@ impl<M: Reset, const N: usize> Pool<M, N> {
         }
     }
 
-    /// The machine of a busy slot whose id the crate holds and has not freed.
+    /// The circuit of a busy slot whose id the crate holds and has not freed.
     pub(crate) fn held(&self, id: Id) -> &M {
-        &self.slots[id.index].machine
+        &self.slots[id.index].circuit
     }
 
     pub(crate) fn held_mut(&mut self, id: Id) -> &mut M {
-        &mut self.slots[id.index].machine
+        &mut self.slots[id.index].circuit
     }
 
     fn busy(&mut self, id: Id) -> Result<&mut Slot<M>, Gone> {
@@ -108,16 +108,16 @@ impl<M> Slot<M> {
 }
 
 impl<M: Reset> Slot<M> {
-    /// Free, the machine back at rest, and every id given before gone.
+    /// Free, the circuit back at rest, and every id given before gone.
     fn release(&mut self) {
-        self.machine.reset();
+        self.circuit.reset();
         self.held = Held::Free;
         self.generation += 1;
     }
 }
 
-/// Each busy machine steps on the input at its index, and answers its output there; a free slot answers `None`.
-impl<M: Machine, const N: usize> Machine for Pool<M, N> {
+/// Each busy circuit steps on the input at its index, and answers its output there; a free slot answers `None`.
+impl<M: Circuit, const N: usize> Circuit for Pool<M, N> {
     type Clock = M::Clock;
     type In<'t> = [M::In<'t>; N];
     type Out = [Option<M::Out>; N];
@@ -127,7 +127,7 @@ impl<M: Machine, const N: usize> Machine for Pool<M, N> {
             let slot = &mut self.slots[at];
             at += 1;
             match slot.held {
-                Held::Busy => Some(slot.machine.step(tick, x)),
+                Held::Busy => Some(slot.circuit.step(tick, x)),
                 Held::Free => None,
             }
         })
@@ -141,7 +141,7 @@ impl<M: Machine, const N: usize> Machine for Pool<M, N> {
                 Held::Busy => Hears::One(vec![Wire::InputAt(at)]),
                 Held::Free => Hears::Each(Vec::new()),
             },
-            wiring: slot.machine.wiring(),
+            wiring: slot.circuit.wiring(),
         });
         let out = (0..N).map(Wire::Part).collect();
         Wiring::parts::<Self>(&[], parts.collect(), out)

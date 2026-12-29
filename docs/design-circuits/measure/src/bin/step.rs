@@ -1,13 +1,13 @@
 //! Nanoseconds a sample, as the median of 15 rounds of 100 blocks of one second at 48 kHz: three composed audio
-//! machines against the same code written by hand. The looper's core is timed by `clocked`'s `looper` example.
+//! circuits against the same code written by hand. The looper's core is timed by `clocked`'s `looper` example.
 
 use std::hint::black_box;
 use std::time::Instant;
 
+use circuits_measure::Audio;
+use circuits_measure::chain::{Chain, Hand, run_wired, tone, wired};
+use circuits_measure::combinators::Arrow;
 use clocked::Runner;
-use machines_measure::Audio;
-use machines_measure::chain::{Chain, Hand, run_wired, tone, wired};
-use machines_measure::combinators::Arrow;
 
 const BLOCK: usize = 48_000;
 const BLOCKS: u32 = 100;
@@ -54,8 +54,8 @@ fn main() {
     });
     let fields = timed(|| hand.run(black_box(&input), black_box(&mut output)));
     let locals = timed(|| hand.run_in_registers(black_box(&input), black_box(&mut output)));
-    println!("three machines, plain structs: {plain_ns:.3} ns a sample");
-    println!("three machines, combinators: {wired_ns:.3} ns a sample");
+    println!("three circuits, plain structs: {plain_ns:.3} ns a sample");
+    println!("three circuits, combinators: {wired_ns:.3} ns a sample");
     println!("by hand, state in fields: {fields:.3} ns a sample");
     println!("by hand, state in locals: {locals:.3} ns a sample");
 }

@@ -5,8 +5,8 @@ import type sourcefield from "../prosopon/sourcefield"
 
 export default function init(input: { readonly module_or_path: URL | string }): Promise<unknown>
 
-/** The machine, as the host's `sourcefield.Machine` reads it. */
-export class SourceField implements sourcefield.Machine {
+/** The circuit, as the host's `sourcefield.Circuit` reads it. */
+export class SourceField implements sourcefield.Circuit {
   constructor()
   reading(): string
   step(event: string): string

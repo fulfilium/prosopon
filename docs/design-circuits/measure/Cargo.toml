@@ -1,6 +1,6 @@
 [package]
-name = "machines-measure"
-description = "The measurements of docs/design-machines.md that chose the clocked core's forms: plain machines against combinators and a loop by hand, and Typst as a library"
+name = "circuits-measure"
+description = "The measurements of docs/design-circuits.md that chose the clocked core's forms: plain circuits against combinators and a loop by hand, and Typst as a library"
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.97"

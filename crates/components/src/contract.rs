@@ -1,5 +1,5 @@
 //! The wire types of `Settle`, `Share`, `Inset`, `Key` and the layer `Stack` as TypeScript, written by `tests/contract.rs`, for an
-//! application whose page drives a `Settle` through `export_machine!`.
+//! application whose page drives a `Settle` through `export_circuit!`.
 
 use partnames::contract::module;
 use ts_rs::TS;

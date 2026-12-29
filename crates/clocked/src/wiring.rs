@@ -1,13 +1,13 @@
-//! A machine's description: its equations with each part's inside forgotten. The parts stand by name, each says which
+//! A circuit's description: its equations with each part's inside forgotten. The parts stand by name, each says which
 //! wires it hears, and a small part says how late it answers each of its inputs. No part hears one that stands below it,
 //! so [`Wiring::delay`] is one pass from the top to the bottom in (min, +): delays add along a path, and where paths
-//! meet the least counts. [`laws::delay_is_as_described`](crate::laws::delay_is_as_described) holds it to the machine.
+//! meet the least counts. [`laws::delay_is_as_described`](crate::laws::delay_is_as_described) holds it to the circuit.
 
 use std::any::type_name;
 use std::fmt;
 use std::ops::Add;
 
-use crate::Machine;
+use crate::Circuit;
 
 /// What a part that nobody hears may give: nothing. A struct that derives its wiring asks it of each such part.
 #[doc(hidden)]
@@ -41,7 +41,7 @@ impl Add for Delay {
     }
 }
 
-/// A wire inside a machine: its one input, one of its several inputs, or what a part of it gives.
+/// A wire inside a circuit: its one input, one of its several inputs, or what a part of it gives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wire {
     Input,
@@ -49,10 +49,10 @@ pub enum Wire {
     Part(usize),
 }
 
-/// What a part hears of the machine that holds it.
+/// What a part hears of the circuit that holds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Hears {
-    /// The machine's inputs, each as the input of the same place.
+    /// The circuit's inputs, each as the input of the same place.
     Same,
     /// One input, made of these wires.
     One(Vec<Wire>),
@@ -69,12 +69,12 @@ pub enum Answers {
     Each(Vec<Delay>),
 }
 
-/// What is inside a described machine.
+/// What is inside a described circuit.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Inside {
     /// A box: nothing to see but how late it answers.
     Part(Answers),
-    /// Parts, the names of the machine's inputs, and the wires that its output is made of.
+    /// Parts, the names of the circuit's inputs, and the wires that its output is made of.
     Parts {
         inputs: Vec<String>,
         parts: Vec<Placed>,
@@ -90,7 +90,7 @@ pub struct Placed {
     pub wiring: Wiring,
 }
 
-/// A machine described: the name of its type and of its clock, and what is inside. It is plain data.
+/// A circuit described: the name of its type and of its clock, and what is inside. It is plain data.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Wiring {
     pub name: String,
@@ -99,7 +99,7 @@ pub struct Wiring {
 }
 
 impl Wiring {
-    fn of<M: Machine + ?Sized>(inside: Inside) -> Wiring {
+    fn of<M: Circuit + ?Sized>(inside: Inside) -> Wiring {
         Wiring {
             name: short(type_name::<M>()),
             clock: short(type_name::<M::Clock>()),
@@ -109,13 +109,13 @@ impl Wiring {
 
     /// The box that `M` is.
     #[must_use]
-    pub fn part<M: Machine + ?Sized>(answers: Answers) -> Wiring {
+    pub fn part<M: Circuit + ?Sized>(answers: Answers) -> Wiring {
         Self::of::<M>(Inside::Part(answers))
     }
 
     /// `M` as its parts: a part hears the inputs and the parts that stand before it.
     #[must_use]
-    pub fn parts<M: Machine + ?Sized>(
+    pub fn parts<M: Circuit + ?Sized>(
         inputs: &[&str],
         parts: Vec<Placed>,
         out: Vec<Wire>,
@@ -130,7 +130,7 @@ impl Wiring {
     /// `M` as a router over the parts it holds: its input says which of them is heard, so the output hears each part
     /// and, at once, the input.
     #[must_use]
-    pub fn routed<M: Machine + ?Sized>(held: impl IntoIterator<Item = (String, Wiring)>) -> Wiring {
+    pub fn routed<M: Circuit + ?Sized>(held: impl IntoIterator<Item = (String, Wiring)>) -> Wiring {
         let parts: Vec<Placed> = held
             .into_iter()
             .map(|(name, wiring)| Placed {
@@ -162,7 +162,7 @@ impl Wiring {
     }
 
     /// The least count of ticks after which a change on `from` can be heard in the output. A wire that carries several
-    /// values is one wire here, so the delay that is given can be shorter than the machine's, and never longer.
+    /// values is one wire here, so the delay that is given can be shorter than the circuit's, and never longer.
     #[must_use]
     pub fn delay(&self, from: Wire) -> Delay {
         match &self.inside {
@@ -294,7 +294,7 @@ pub fn short(name: &str) -> String {
     out
 }
 
-/// The machine and its clock, then each part on a line, its own parts below it, and what the output is made of.
+/// The circuit and its clock, then each part on a line, its own parts below it, and what the output is made of.
 impl fmt::Display for Wiring {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{} on {}", self.name, self.clock)?;

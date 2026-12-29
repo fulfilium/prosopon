@@ -55,7 +55,7 @@ What the talk no longer has, compared with the application at the head of its dr
 
 ## 1. What an inner page means
 
-**Meaning.** The shared parts of a state, while they run, are a machine:
+**Meaning.** The shared parts of a state, while they run, are a circuit:
 
     start : Replica → Live
     step  : Live → Msg → Live            Msg = Write(event, instant) + Undo(instant) + End(wait, out or back) + Try + Heard(what a holder said)
@@ -77,12 +77,12 @@ and when a message `j m` changes nothing in a state that has no talk. In words: 
 
 **What the maps must be.** `Subs::map(slot, source)` keeps identity and composition, and `diff (map a) (map b) = map (diff a b)`, so putting a talk into a case never restarts a source. That holds when `slot` and `source` are injective and `slot` keeps the order, as the constructor of a case does. Effects are a `Vec` and need no map, and `Node::map` exists.
 
-**Why not `clocked::Machine`: a page has no tick to give.** It is the same idea, so I tried it: `impl Machine` and `impl Readout for Live<S>` with `Clock = Events` and `Out = ()`. `replay_is_exact`, `reading_is_pure`, and `locality` on a derived sum all passed on the toy store of `tests/live.rs`. But only a `Runner` makes a tick, and a page cannot own one: `Hosted` asks that a model is `Clone`, and a `Runner` is not, because two copies would both make tick `n`. The trial made a new runner for each step, so every tick was tick 0, and that is not true. The honest place for the tick is `Runtime`, which would hand it to the `update` of every program; that is work of its own. So `Live` keeps the shape (`start`, `step`, readings) and not the trait. What the trial cost beside that:
+**Why not `clocked::Circuit`: a page has no tick to give.** It is the same idea, so I tried it: `impl Circuit` and `impl Readout for Live<S>` with `Clock = Events` and `Out = ()`. `replay_is_exact`, `reading_is_pure`, and `locality` on a derived sum all passed on the toy store of `tests/live.rs`. But only a `Runner` makes a tick, and a page cannot own one: `Hosted` asks that a model is `Clone`, and a `Runner` is not, because two copies would both make tick `n`. The trial made a new runner for each step, so every tick was tick 0, and that is not true. The honest place for the tick is `Runtime`, which would hand it to the `update` of every program; that is work of its own. So `Live` keeps the shape (`start`, `step`, readings) and not the trait. What the trial cost beside that:
 
-- **Lines.** `live.rs` and `page.rs` grow by 66 and lose 10. `Machine` alone is 10 of the 56 more. The rest is `Readout`: it answers with one owned value, so it needs a struct of the five readings with `Debug` and `PartialEq` by hand, and it copies what `known` lends.
+- **Lines.** `live.rs` and `page.rs` grow by 66 and lose 10. `Circuit` alone is 10 of the 56 more. The rest is `Readout`: it answers with one owned value, so it needs a struct of the five readings with `Debug` and `PartialEq` by hand, and it copies what `known` lends.
 - **An application** writes `runner.step(&mut talk, msg)` for `talk.step(msg)`, depends on `clocked`, and has the same trouble with its model.
 - **`Paged`** cannot take every step through the trait. A page whose clock is one of its parts reads the instant before each change of one write, and `live::Msg::Write` holds one instant.
-- **The derive.** `#[derive(Part)]` on an enum does not fit here. Each variant must hold one part, so the case with nobody needs a machine that hears nothing (21 lines), and the talk needs a wrapper (25 lines) because a `Part` is lent a store. A `Part` is also a `Reset`, which goes back to rest without an allocation. The rest of a `Live` is the replica it began with, so its reset allocates and `reset_is_fresh` fails. The sum does not have the program's slots, so `locality` does not see the second line of the law, `sources (i t) = map k l (sources t)`, and the test written by hand has to stay.
+- **The derive.** `#[derive(Part)]` on an enum does not fit here. Each variant must hold one part, so the case with nobody needs a circuit that hears nothing (21 lines), and the talk needs a wrapper (25 lines) because a `Part` is lent a store. A `Part` is also a `Reset`, which goes back to rest without an allocation. The rest of a `Live` is the replica it began with, so its reset allocates and `reset_is_fresh` fails. The sum does not have the program's slots, so `locality` does not see the second line of the law, `sources (i t) = map k l (sources t)`, and the test written by hand has to stay.
 
 **A sum, not pages in sequence.** In a sequence, each page ends with the value that starts the next. The application goes back as well as on: a person who leaves can be returned to the talk when the device does not forget it, a link that leads astray keeps the stage below it, and the offer to take someone stands over the same room. Three cases hold the same running talk, so the talk is a value inside cases and no step in a chain. `Parts` on a sum is not needed either. `Live<Talk>` is an ordinary field, and a case that has none cannot name one.
 
@@ -175,8 +175,8 @@ What a full phone refuses, it refuses whole. A small seat used to be kept also w
 
 ## The six questions
 
-1. **Meaning.** `Live` is a machine from messages to what is known; `Reach` is the last word of one line.
-2. **Already there.** `Paged` had this machine inside it, private. The kind of a refused keep was known in the browser, and turning it into words lost it.
+1. **Meaning.** `Live` is a circuit from messages to what is known; `Reach` is the last word of one line.
+2. **Already there.** `Paged` had this circuit inside it, private. The kind of a refused keep was known in the browser, and turning it into words lost it.
 3. **Law.** The case is a homomorphism, above. `Subs::map` commutes with `diff`.
 4. **By construction.** A device cannot refuse in a server's words. A case without a `Live` has no sources of one.
 5. **What goes.** The list above.

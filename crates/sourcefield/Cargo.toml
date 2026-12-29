@@ -1,6 +1,6 @@
 [package]
 name = "sourcefield"
-description = "The machine of a field of Typst source: what the textarea and the typesetter's worker say in, what to draw and ask out"
+description = "The circuit of a field of Typst source: what the textarea and the typesetter's worker say in, what to draw and ask out"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -20,7 +20,7 @@ viewtree = { path = "../viewtree", features = ["host"] }
 
 [dev-dependencies]
 proptest.workspace = true
-# Only the worker's side of the boundary: its words are what the machine reads (`tests/worker.rs`). The machine itself does
+# Only the worker's side of the boundary: its words are what the circuit reads (`tests/worker.rs`). The circuit itself does
 # not link the typesetter, which a main-thread module could not afford.
 typeset = { path = "../typeset", features = ["html", "ide"] }
 

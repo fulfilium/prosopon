@@ -1,4 +1,4 @@
-//! The browser hosts of `web/src/prosopon` on a page of their own (`web/src/hosts`): the two machines the page needs
+//! The browser hosts of `web/src/prosopon` on a page of their own (`web/src/hosts`): the two circuits the page needs
 //! from Rust, a stack of two named layers and the settle of a mark's share. An application does the same in its own
 //! wasm crate with the names of its own layers.
 #![forbid(unsafe_code)]
@@ -31,7 +31,7 @@ impl Named for Pane {
 pub type Panes = Stack<Pane, 2>;
 
 #[cfg(target_arch = "wasm32")]
-viewtree::export_machine!(Stacking = Panes);
+viewtree::export_circuit!(Stacking = Panes);
 
 #[cfg(target_arch = "wasm32")]
-viewtree::export_machine!(Settling = components::Settle, shown(at: u64));
+viewtree::export_circuit!(Settling = components::Settle, shown(at: u64));

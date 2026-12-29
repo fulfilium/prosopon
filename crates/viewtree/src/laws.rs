@@ -1,4 +1,4 @@
-//! The laws of `docs/one-machine.md` that hold for each part on its own, as functions a property test calls.
+//! The laws of `docs/one-circuit.md` that hold for each part on its own, as functions a property test calls.
 
 use crate::replica::{Over, Store, onward};
 use crate::state::Part;

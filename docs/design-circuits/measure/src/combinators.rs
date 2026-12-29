@@ -1,10 +1,10 @@
-//! Candidate one's library: machines wired by combinators, each handed its state.
+//! Candidate one's library: circuits wired by combinators, each handed its state.
 
 use std::marker::PhantomData;
 
 use clocked::Clock;
 
-/// Candidate one's library: a machine as a description, `&self`, and a state it is handed, so the combinators
+/// Candidate one's library: a circuit as a description, `&self`, and a state it is handed, so the combinators
 /// below build the product of the parts' states.
 pub trait Arrow {
     type Clock: Clock;
@@ -38,12 +38,12 @@ pub struct Then<A, B>(A, B);
 pub struct Beside<A, B>(A, B);
 pub struct Feedback<M, Z>(M, Z);
 
-/// A machine with no state: `f` at every tick.
+/// A circuit with no state: `f` at every tick.
 pub fn lift<C: Clock, I, O, F: Fn(I) -> O>(f: F) -> Lift<C, I, F> {
     Lift(f, PhantomData)
 }
 
-/// A machine from its state at rest and its step.
+/// A circuit from its state at rest and its step.
 pub fn mealy<C: Clock, I, O, S: Clone, F: Fn(&mut S, I) -> O>(rest: S, f: F) -> Mealy<C, I, S, F> {
     Mealy(rest, f, PhantomData)
 }

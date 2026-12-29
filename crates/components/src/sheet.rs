@@ -1,4 +1,4 @@
-use clocked::{Events, Machine, Part, Readout, Reset, Tick};
+use clocked::{Circuit, Events, Part, Readout, Reset, Tick};
 use partnames::Attr::{AriaModal, Class, Data, Role};
 use partnames::node::{el, slot};
 use partnames::{Node, Tag, view};
@@ -166,7 +166,7 @@ impl Sheet {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Seat;
 
-impl Machine for Seat {
+impl Circuit for Seat {
     type Clock = Events;
     type In<'t> = ((), Key);
     type Out = Option<Ev>;

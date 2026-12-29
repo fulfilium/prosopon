@@ -5,7 +5,7 @@
 mod support;
 
 use clocked::laws::{self, Route, Shape};
-use clocked::{Events, Machine, Part, Readout, Reset, Tick};
+use clocked::{Circuit, Events, Part, Readout, Reset, Tick};
 use clocked_derive::Part;
 use proptest::prelude::*;
 use support::{
@@ -73,10 +73,10 @@ where
     second: M,
 }
 
-/// A machine lifted to optional inputs: `None` steps nothing and answers nothing.
+/// A circuit lifted to optional inputs: `None` steps nothing and answers nothing.
 struct Lift<M>(M);
 
-impl<M: Machine> Machine for Lift<M> {
+impl<M: Circuit> Circuit for Lift<M> {
     type Clock = M::Clock;
     type In<'t> = Option<M::In<'t>>;
     type Out = Option<M::Out>;
@@ -158,7 +158,7 @@ proptest! {
         let store = store();
         laws::agree(
             Shape {
-                machine: sheet(),
+                circuit: sheet(),
                 input: |event| (&store, event),
                 output: |out| match out {
                     SheetOut::Count(out) => (Some(out), None),
@@ -170,7 +170,7 @@ proptest! {
                 },
             },
             Shape {
-                machine: Tabulated { count: Lift(Counter(0)), draft: Lift(Draft(String::new())) },
+                circuit: Tabulated { count: Lift(Counter(0)), draft: Lift(Draft(String::new())) },
                 input: |event| match event {
                     SheetEv::Count(event) => TabulatedFields {
                         count: Some((Sheet::lent_count(&store), event)),
@@ -200,7 +200,7 @@ proptest! {
         let store = store();
         laws::agree(
             Shape {
-                machine: Flat { a: Counter(0), c: Counter(0), d: Draft(String::new()) },
+                circuit: Flat { a: Counter(0), c: Counter(0), d: Draft(String::new()) },
                 input: |event| (&store, event),
                 output: |out| out,
                 observe: |flat: &Flat| {
@@ -209,7 +209,7 @@ proptest! {
                 },
             },
             Shape {
-                machine: Nested {
+                circuit: Nested {
                     a: Counter(0),
                     inner_part: InnerPart { c: Counter(0), d: Draft(String::new()) },
                 },
@@ -237,7 +237,7 @@ proptest! {
         let store = store();
         laws::agree(
             Shape {
-                machine: One { a: Counter(0) },
+                circuit: One { a: Counter(0) },
                 input: |count| (&store, OneEv::A(count)),
                 output: |out| match out {
                     OneOut::A(out) => out,
@@ -245,7 +245,7 @@ proptest! {
                 observe: |one: &One| one.reading().a,
             },
             Shape {
-                machine: Counter(0),
+                circuit: Counter(0),
                 input: |count| (&store.step, count),
                 output: |out| out,
                 observe: Readout::reading,

@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 
-use clocked::{Clock, Full, Latest, Machine, Periodic, Queue, Read, Tick, Write, latest, queue};
+use clocked::{Circuit, Clock, Full, Latest, Periodic, Queue, Read, Tick, Write, latest, queue};
 use scene::Time;
 
 use crate::reading::{ClockMap, Pair, Reading, Turn};
@@ -159,7 +159,7 @@ impl<A: Clock + Copy, B: Clock + Copy, T> Newest<A, B, T> {
     }
 }
 
-impl<A: Clock + Copy, B: Periodic + Copy, T: Copy> Machine for Newest<A, B, T> {
+impl<A: Clock + Copy, B: Periodic + Copy, T: Copy> Circuit for Newest<A, B, T> {
     type Clock = B;
     type In<'t> = ();
     type Out = Reading<B, Turn<T>>;

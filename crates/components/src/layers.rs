@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use clocked::{Full, Keyed, Machine, Part, Readout, Reset, Tick, Wiring};
+use clocked::{Circuit, Full, Keyed, Part, Readout, Reset, Tick, Wiring};
 use scene::Scene;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -172,7 +172,7 @@ where
     }
 }
 
-impl<M: Part, S: ?Sized + 'static, const N: usize> Machine for Layers<M, S, N>
+impl<M: Part, S: ?Sized + 'static, const N: usize> Circuit for Layers<M, S, N>
 where
     M::Ev: From<Key>,
 {

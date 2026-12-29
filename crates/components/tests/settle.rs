@@ -1,5 +1,5 @@
 //! The laws of `Settle` (§4 of the components plan), over random tick sequences. Run once at
-//! `PROPTEST_CASES=20000` before a change to the machine; the committed count is the default.
+//! `PROPTEST_CASES=20000` before a change to the circuit; the committed count is the default.
 
 use clocked::{Events, Runner, laws};
 use components::settle::Event;
@@ -134,7 +134,7 @@ proptest! {
     }
 
     #[test]
-    fn the_share_is_a_machine(events in proptest::collection::vec(event(), 0..24), cut in 0usize..24) {
+    fn the_share_is_a_circuit(events in proptest::collection::vec(event(), 0..24), cut in 0usize..24) {
         laws::reading_is_pure(Settle::default, 2, &events);
         let tape = laws::recorded(Settle::default(), |s| *s, &events);
         laws::replay_is_exact(Settle::default, |s| *s, &tape);

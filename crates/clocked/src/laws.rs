@@ -1,5 +1,5 @@
-//! The laws a machine keeps, as functions a test calls with its own machines and inputs. Rust cannot state an
-//! equation in a trait bound, so a machine shows it is one by passing these. Each panics when its law fails.
+//! The laws a circuit keeps, as functions a test calls with its own circuits and inputs. Rust cannot state an
+//! equation in a trait bound, so a circuit shows it is one by passing these. Each panics when its law fails.
 //!
 //! The laws that count allocations need [`Counting`] installed as the test's global allocator:
 //!
@@ -15,7 +15,7 @@ use std::fmt::Debug;
 use std::hint::black_box;
 
 use crate::wiring::{Delay, Wire};
-use crate::{Fixed, Full, Keyed, Machine, Mint, Part, Periodic, Pipe, Prev, Readout, Reset};
+use crate::{Circuit, Fixed, Full, Keyed, Mint, Part, Periodic, Pipe, Prev, Readout, Reset};
 
 /// The system allocator, counting the allocations and reallocations made on each thread.
 pub struct Counting;
@@ -83,29 +83,29 @@ pub fn every_order<S: Clone, T: Copy>(
     from(state, moves, turns, play, check, &mut Vec::new());
 }
 
-/// One side of [`agree`]: a machine, how the common input becomes its input, and how its output and what is observed
+/// One side of [`agree`]: a circuit, how the common input becomes its input, and how its output and what is observed
 /// of it become the common ones.
 pub struct Shape<M, I, O, V> {
-    pub machine: M,
+    pub circuit: M,
     pub input: I,
     pub output: O,
     pub observe: V,
 }
 
-/// Two machines are one machine up to reshaping: stepped from tick 0 on one input each tick, put in each one's shape,
+/// Two circuits are one circuit up to reshaping: stepped from tick 0 on one input each tick, put in each one's shape,
 /// their outputs agree at every tick, and so do their observations after it.
 pub fn agree<'a, L, R, X, O, V>(
     left: Shape<L, impl Fn(X) -> L::In<'a>, impl Fn(L::Out) -> O, impl Fn(&L) -> V>,
     right: Shape<R, impl Fn(X) -> R::In<'a>, impl Fn(R::Out) -> O, impl Fn(&R) -> V>,
     input: &[X],
 ) where
-    L: Machine,
-    R: Machine<Clock = L::Clock>,
+    L: Circuit,
+    R: Circuit<Clock = L::Clock>,
     X: Clone,
     O: PartialEq + Debug,
     V: PartialEq + Debug,
 {
-    let (mut l, mut r) = (left.machine, right.machine);
+    let (mut l, mut r) = (left.circuit, right.circuit);
     let (mut lm, mut rm) = (Mint::new(), Mint::new());
     for (n, x) in input.iter().enumerate() {
         assert_eq!(
@@ -121,17 +121,17 @@ pub fn agree<'a, L, R, X, O, V>(
     }
 }
 
-/// A machine taken as it is, with nothing observed.
+/// A circuit taken as it is, with nothing observed.
 type Plain<'a, M> = Shape<
     M,
-    fn(<M as Machine>::In<'a>) -> <M as Machine>::In<'a>,
-    fn(<M as Machine>::Out) -> <M as Machine>::Out,
+    fn(<M as Circuit>::In<'a>) -> <M as Circuit>::In<'a>,
+    fn(<M as Circuit>::Out) -> <M as Circuit>::Out,
     fn(&M),
 >;
 
-fn plain<'a, M: Machine>(machine: M) -> Plain<'a, M> {
+fn plain<'a, M: Circuit>(circuit: M) -> Plain<'a, M> {
     Shape {
-        machine,
+        circuit,
         input: identity,
         output: identity,
         observe: |_| (),
@@ -145,10 +145,10 @@ pub fn pipe_associates<'a, A, B, C>(
     c: impl Fn() -> C,
     input: &[A::In<'a>],
 ) where
-    A: Machine,
+    A: Circuit,
     A::In<'a>: Copy,
-    B: for<'t> Machine<Clock = A::Clock, In<'t> = A::Out>,
-    C: for<'t> Machine<Clock = A::Clock, In<'t> = B::Out>,
+    B: for<'t> Circuit<Clock = A::Clock, In<'t> = A::Out>,
+    C: for<'t> Circuit<Clock = A::Clock, In<'t> = B::Out>,
     C::Out: PartialEq + Debug,
 {
     agree(
@@ -203,8 +203,8 @@ where
     }
 }
 
-/// One tick of a live run as a replay needs it: the input the machine was given, which holds what each crossing
-/// read, and what the machine answered and showed.
+/// One tick of a live run as a replay needs it: the input the circuit was given, which holds what each crossing
+/// read, and what the circuit answered and showed.
 #[derive(Clone, Copy, Debug)]
 pub struct Recorded<I, O, R> {
     pub input: I,
@@ -212,9 +212,9 @@ pub struct Recorded<I, O, R> {
     pub observed: R,
 }
 
-/// The tape of `machine` run live from tick 0 on `input`, as [`replay_is_exact`] takes it.
-pub fn recorded<'a, M: Machine, R>(
-    mut machine: M,
+/// The tape of `circuit` run live from tick 0 on `input`, as [`replay_is_exact`] takes it.
+pub fn recorded<'a, M: Circuit, R>(
+    mut circuit: M,
     observe: impl Fn(&M) -> R,
     input: &[M::In<'a>],
 ) -> Vec<Recorded<M::In<'a>, M::Out, R>>
@@ -226,46 +226,46 @@ where
         .iter()
         .map(|x| Recorded {
             input: x.clone(),
-            output: mint.step(&mut machine, x.clone()),
-            observed: observe(&machine),
+            output: mint.step(&mut circuit, x.clone()),
+            observed: observe(&circuit),
         })
         .collect()
 }
 
-/// Replay is exact: a machine made as the live one was and stepped on the recorded inputs answers and shows what the
+/// Replay is exact: a circuit made as the live one was and stepped on the recorded inputs answers and shows what the
 /// live one did at every tick.
 pub fn replay_is_exact<'a, M, R>(
     make: impl Fn() -> M,
     observe: impl Fn(&M) -> R,
     tape: &[Recorded<M::In<'a>, M::Out, R>],
 ) where
-    M: Machine,
+    M: Circuit,
     M::In<'a>: Clone,
     M::Out: PartialEq + Debug,
     R: PartialEq + Debug,
 {
-    let mut machine = make();
+    let mut circuit = make();
     let mut mint = Mint::new();
     for (n, tick) in tape.iter().enumerate() {
         assert_eq!(
-            mint.step(&mut machine, tick.input.clone()),
+            mint.step(&mut circuit, tick.input.clone()),
             tick.output,
             "output at tick {n}"
         );
-        assert_eq!(observe(&machine), tick.observed, "observed at tick {n}");
+        assert_eq!(observe(&circuit), tick.observed, "observed at tick {n}");
     }
 }
 
 /// A block may be cut anywhere: running the parts one after another is running the whole, in the outputs and in what is
 /// observed afterwards. `parts` are the lengths of the parts from the start of `input`, and what they leave is the last
-/// part. A machine that does not override [`Machine::run`] keeps this; an override must not show where a block ends.
+/// part. A circuit that does not override [`Circuit::run`] keeps this; an override must not show where a block ends.
 pub fn blocks_join<'a, M, R>(
     make: impl Fn() -> M,
     observe: impl Fn(&M) -> R,
     input: &[M::In<'a>],
     parts: &[usize],
 ) where
-    M: Machine,
+    M: Circuit,
     M::In<'a>: Copy,
     M::Out: Default + Clone + PartialEq + Debug,
     R: PartialEq + Debug,
@@ -302,12 +302,12 @@ pub fn fixed_step_ignores_the_split<C: Periodic>(make: impl Fn() -> Fixed<C>, el
     assert_eq!(counted, owed / 1_000_000_000, "ticks for {sum} ns");
 }
 
-/// The delay that a machine describes is the delay it has: after the ticks before `at`, a second machine hears
+/// The delay that a circuit describes is the delay it has: after the ticks before `at`, a second circuit hears
 /// `changed` in the place of `input[at]`, and the first output that differs is as many ticks later as
 /// [`Wiring::delay`](crate::Wiring::delay) said of `from`; none differs where it said never, or said a delay that ends
-/// past `input`. Give a change that the machine can hear, and `input` long enough after `at` for the delays that the test
+/// past `input`. Give a change that the circuit can hear, and `input` long enough after `at` for the delays that the test
 /// is about. It asks for the measured delay exactly, and a description can rightly be shorter than that: where an array
-/// or a record goes on one wire, a function ignores a name, or a machine is described as a router. A change that goes
+/// or a record goes on one wire, a function ignores a name, or a circuit is described as a router. A change that goes
 /// that way fails here.
 pub fn delay_is_as_described<'a, M>(
     mut make: impl FnMut() -> M,
@@ -316,7 +316,7 @@ pub fn delay_is_as_described<'a, M>(
     from: Wire,
     changed: M::In<'a>,
 ) where
-    M: Machine,
+    M: Circuit,
     M::In<'a>: Clone,
     M::Out: PartialEq,
 {
@@ -347,7 +347,7 @@ pub fn delay_is_as_described<'a, M>(
     );
 }
 
-/// After any steps, `reset` makes no allocation and gives a machine that answers as one just made: the same outputs,
+/// After any steps, `reset` makes no allocation and gives a circuit that answers as one just made: the same outputs,
 /// and the same observation (its reading, or `()`) after each step.
 pub fn reset_is_fresh<'a, M, R>(
     make: impl Fn() -> M,
@@ -355,7 +355,7 @@ pub fn reset_is_fresh<'a, M, R>(
     before: &[M::In<'a>],
     after: &[M::In<'a>],
 ) where
-    M: Machine + Reset,
+    M: Circuit + Reset,
     M::In<'a>: Clone,
     M::Out: PartialEq + Debug,
     R: PartialEq + Debug,
@@ -477,7 +477,7 @@ fn keyed_agree<K, M, S, const N: usize>(
     M::Reading: PartialEq + Debug,
 {
     let shape = |keyed| Shape {
-        machine: keyed,
+        circuit: keyed,
         input: |event| (store, event),
         output: identity,
         observe: Readout::reading,

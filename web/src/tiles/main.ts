@@ -132,8 +132,8 @@ const page = (leaf: string, place: tiles.Place): ((root: HTMLElement) => tiles.M
 
 let host: tiles.Host<string>
 
-// The desk as the host's machine: a request is answered by the address it comes to, which the host then draws.
-const machine = (desk: Desk): tiles.Machine<string> => ({
+// The desk as the host's circuit: a request is answered by the address it comes to, which the host then draws.
+const circuit = (desk: Desk): tiles.Circuit<string> => ({
   changed: url => desk.changed(url),
   room: ({ w, h }) => desk.room(w, h),
   resize: (before, after, [first, second]) => desk.resize(before, after, first, second),
@@ -146,8 +146,8 @@ const machine = (desk: Desk): tiles.Machine<string> => ({
   drawing: () => JSON.parse(desk.drawing()) as Drawing<string>,
 })
 
-host = tiles.install<string, tiles.Machine<string>>(view, layers, {
-  start: async () => machine(new Desk()),
+host = tiles.install<string, tiles.Circuit<string>>(view, layers, {
+  start: async () => circuit(new Desk()),
   arrived: () => {},
   moved: () => {},
   release: () => {

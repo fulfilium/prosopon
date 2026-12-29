@@ -9,6 +9,8 @@ pub mod asks;
 #[cfg(feature = "host")]
 pub mod at;
 #[cfg(feature = "host")]
+pub mod circuit;
+#[cfg(feature = "host")]
 pub mod contract;
 pub mod dom;
 pub mod gap;
@@ -17,8 +19,6 @@ pub mod host;
 pub mod kit;
 pub mod laws;
 pub mod live;
-#[cfg(feature = "host")]
-pub mod machine;
 pub mod node;
 pub mod optic;
 pub mod page;

@@ -2,7 +2,7 @@
 
 use std::num::NonZeroUsize;
 
-use clocked::{Fixed, Machine, Periodic, Runner, Tick};
+use clocked::{Circuit, Fixed, Periodic, Runner, Tick};
 use scene::Time;
 
 use crate::link::{Air, Weather, link};
@@ -50,29 +50,29 @@ pub(crate) struct Now<'a> {
 
 pub(crate) type Part = Box<dyn FnMut(&mut Now<'_>)>;
 
-/// A machine that hears something of the world, and whose way carries what it makes to another clock.
+/// A circuit that hears something of the world, and whose way carries what it makes to another clock.
 pub(crate) fn part<M>(
     who: Who,
-    machine: M,
+    circuit: M,
     hears: impl for<'w> Fn(&'w World) -> M::In<'w> + 'static,
     air: Air<M::Clock, M::Out>,
 ) -> Part
 where
-    M: Machine<Clock: Periodic + Copy + Default, Out: Copy> + 'static,
+    M: Circuit<Clock: Periodic + Copy + Default, Out: Copy> + 'static,
 {
-    acting(who, machine, hears, air, |_, _, _| ())
+    acting(who, circuit, hears, air, |_, _, _| ())
 }
 
 /// A [`part`] that does something in the world too, at each turn that it does not miss.
 pub(crate) fn acting<M>(
     who: Who,
-    mut machine: M,
+    mut circuit: M,
     hears: impl for<'w> Fn(&'w World) -> M::In<'w> + 'static,
     mut air: Air<M::Clock, M::Out>,
     acts: impl Fn(&mut Now<'_>, Tick<M::Clock>, M::Out) + 'static,
 ) -> Part
 where
-    M: Machine<Clock: Periodic + Copy + Default, Out: Copy> + 'static,
+    M: Circuit<Clock: Periodic + Copy + Default, Out: Copy> + 'static,
 {
     let mut clock = Fixed::new(Runner::new(M::Clock::default()), MOST);
     let mut miss = 0_u16;
@@ -95,7 +95,7 @@ where
                 miss -= 1;
                 Turn::Missed
             } else {
-                let made = machine.step(turn, hears(now.world));
+                let made = circuit.step(turn, hears(now.world));
                 acts(now, turn, made);
                 Turn::Done(made)
             };
@@ -160,7 +160,7 @@ impl Toy {
     }
 }
 
-impl Machine for Toy {
+impl Circuit for Toy {
     type Clock = Truth;
     type In<'t> = &'t [Move];
     type Out = Shown;

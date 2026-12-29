@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 use std::fmt;
 
 use crate::wiring::Wiring;
-use crate::{Full, Gone, Id, Machine, Part, Pool, Readout, Reset, Tick};
+use crate::{Circuit, Full, Gone, Id, Part, Pool, Readout, Reset, Tick};
 
 /// A part for each key of a set the owner's store decides, within a capacity of `N`. An event names its key, and
 /// only that key's part steps on it. The owner never reaches a part's state: it sees the parts' readings and their
@@ -61,7 +61,7 @@ impl<K: Ord, M: Part, S: ?Sized, const N: usize> Keyed<K, M, S, N> {
 
 /// The event for a key steps that key's part, lent its own entry. A key the list does not hold, or one the store has
 /// no entry for, answers `Gone`.
-impl<K: Ord, M: Part, S: ?Sized + 'static, const N: usize> Machine for Keyed<K, M, S, N> {
+impl<K: Ord, M: Part, S: ?Sized + 'static, const N: usize> Circuit for Keyed<K, M, S, N> {
     type Clock = M::Clock;
     type In<'t> = (&'t S, (K, M::Ev));
     type Out = Result<(K, M::Out), Gone>;

@@ -1,4 +1,4 @@
-//! The measurements behind `docs/design-machines.md` that the clocked core does not carry: three audio machines
+//! The measurements behind `docs/design-circuits.md` that the clocked core does not carry: three audio circuits
 //! composed as plain structs and by combinators against the same loop by hand, and Typst as a library (`bin/typeset`).
 
 pub mod chain;

@@ -1,8 +1,8 @@
-//! Input that is rare: what happens and at which tick, for a machine that takes what happens at a tick as a slice.
+//! Input that is rare: what happens and at which tick, for a circuit that takes what happens at a tick as a slice.
 
-use crate::{Clock, Machine, Runner, Tick};
+use crate::{Circuit, Clock, Runner, Tick};
 
-/// How many ticks [`Runner::run_timed`] hands to a machine's [`Machine::run`] at once. The inputs of these ticks lie on the
+/// How many ticks [`Runner::run_timed`] hands to a circuit's [`Circuit::run`] at once. The inputs of these ticks lie on the
 /// stack.
 const WINDOW: usize = 64;
 
@@ -40,11 +40,11 @@ impl<C: Clock> Runner<C> {
     /// which ticks come next, so each block is given the same whole list. An event is never heard if its tick was over when
     /// the list was first given.
     ///
-    /// The machine's `run` gets at most 64 ticks at once, so the outputs are those of `run` for each machine that keeps
+    /// The circuit's `run` gets at most 64 ticks at once, so the outputs are those of `run` for each circuit that keeps
     /// [`laws::blocks_join`](crate::laws::blocks_join).
-    pub fn run_timed<Ev, M>(&mut self, machine: &mut M, events: &Timed<Ev>, output: &mut [M::Out])
+    pub fn run_timed<Ev, M>(&mut self, circuit: &mut M, events: &Timed<Ev>, output: &mut [M::Out])
     where
-        M: for<'t> Machine<Clock = C, In<'t> = &'t [Ev]>,
+        M: for<'t> Circuit<Clock = C, In<'t> = &'t [Ev]>,
     {
         for output in output.chunks_mut(WINDOW) {
             let ticks = self.block(output.len());
@@ -57,7 +57,7 @@ impl<C: Clock> Runner<C> {
                 times = &times[count..];
                 (*now, later) = later.split_at(count);
             }
-            machine.run(ticks, input, output);
+            circuit.run(ticks, input, output);
         }
     }
 }

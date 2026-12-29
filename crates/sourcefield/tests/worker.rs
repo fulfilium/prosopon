@@ -1,4 +1,4 @@
-//! The host boundary: the words the real typesetter says are the words the machine reads.
+//! The host boundary: the words the real typesetter says are the words the circuit reads.
 
 use clocked::{Events, Runner};
 use sourcefield::{Answer, Effect, Event, Preview, SourceField};

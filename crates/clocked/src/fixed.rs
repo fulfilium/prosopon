@@ -1,4 +1,4 @@
-//! The fixed step: a periodic clock advanced by elapsed wall time, so a machine whose state depends on its rate (an
+//! The fixed step: a periodic clock advanced by elapsed wall time, so a circuit whose state depends on its rate (an
 //! Euler step differs at 60 and 120 Hz) steps at its own rate whatever the frame rate.
 
 use std::num::NonZeroUsize;

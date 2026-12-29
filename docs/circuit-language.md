@@ -1,6 +1,6 @@
 # A language for circuits
 
-What a machine of `clocked` does is Rust today, and only the compiler sees it. This note gives it a syntax, so that one
+What a `clocked::Circuit` does is Rust today, and only the compiler sees it. This note gives it a syntax, so that one
 definition can be run, drawn, counted, changed and compiled for another target. `crates/circuits` has the syntax, the
 signals in Rust that write it, its text, its run, starting again, the delay from an input, the work of a tick, and which
 layers of a changed circuit are still the same. The compiler and the page are not built. §7 says what is tested there and
@@ -21,8 +21,9 @@ string(cos, sin, kick) -> out
 **A name is a whole signal, and `=` is equality.** A signal on a clock is a function from that clock's ticks to values. A
 name and its definition can stand for each other anywhere. There is no next value and no assignment. A circuit is a function
 from its input signals to its output signals, whose value at a tick depends on no later input. It is operations joined by
-wires, with delays and loops, and the drawing of a circuit is its string diagram. [design-machines.md](design-machines.md)
-§1 gives a machine the same meaning; a machine is written in Rust, and a circuit is written with signals.
+wires, with delays and loops, and the drawing of a circuit is its string diagram. [design-circuits.md](design-circuits.md)
+§1 gives the same meaning to a `clocked::Circuit`, which is written in Rust as a step; a circuit of this note is written
+with signals.
 
 **The core has six constructs.** Nothing in them asks what a value is, but that a truth is `true` or `false`. In words of
 the literature it is the free category with products and feedback over the operations of a set.
@@ -47,7 +48,7 @@ These are written with the six:
 `delay x a` is `latest k x a` where `k` is the clock that it is on: the last tick of its own clock before this one is
 `t - 1`. The syntax has one case for both, and the text says `delay` where the two clocks are one.
 
-A machine in Rust inside a circuit would be one more construct, a box. No program needs one, so there is none (§9).
+A `clocked::Circuit` inside a circuit of this note would be one more construct, a box. No program needs one, so there is none (§9).
 
 An equation may use any name of the circuit. A name that needs itself in the same tick is refused: a loop passes a `delay`
 or a `latest`, which both read an earlier tick.
@@ -257,7 +258,7 @@ These were only tried, outside this repository:
 
 | Law | Tried on |
 |---|---|
-| a circuit compiled to WebAssembly is the machine in Rust | the string above: a module of 99 bytes, 48,000 samples |
+| a circuit compiled to WebAssembly gives the samples of the same step written by hand in Rust | the string above: a module of 99 bytes, 48,000 samples |
 | a string at rest that hears 0 stays at rest, up to the sign of a zero | 200,000 pairs of finite factors |
 
 Not tried: places in a compiled circuit, places inside places, the check of §4 by a circuit, and the speed of any of it.
@@ -329,8 +330,8 @@ What follows:
 - **One way in: Rust.** A circuit is written with values of Rust that stand for signals, and what comes out is this syntax.
   There is no parser. The kind, the places and the clock of a signal are in its type, so Rust refuses what §3 and §5 refuse.
   A choice is a function of three signals, so the hammer is written the same way as the string. A name for a later
-  definition is only given by a `delay` or a `latest`, so a loop without one cannot be written. A machine that is there
-  already is held to its Rust by its samples, until that Rust is deleted. The string above is
+  definition is only given by a `delay` or a `latest`, so a loop without one cannot be written. A circuit that replaces a
+  `clocked::Circuit` written by hand is held to that Rust by its samples, until that Rust is deleted. The string above is
 
   ```rust
   p.feedback((delay(0.0), delay(0.0)), |(v, s)| {
@@ -345,7 +346,7 @@ What follows:
 - **A call leaves no layer yet.** It is a function of Rust, and the equations of what it calls stand in the circuit that calls it.
 - **`Wiring` becomes a reading.** It is this syntax with what the operations do forgotten, so it is computed and not a second
   description.
-- **A page stays outside.** It hears events and talks to a store. Turning it into a machine of `clocked` need not wait for this
+- **A page stays outside.** It hears events and talks to a store. Turning it into a `clocked::Circuit` need not wait for this
   language.
 - **Names mean nothing to the circuit and much to its reader.** `Circuit::same` does not read them. The text and the diagram keep them,
   to group what is shown.

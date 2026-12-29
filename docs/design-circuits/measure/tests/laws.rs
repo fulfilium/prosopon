@@ -2,12 +2,12 @@
 //! bit; the chain's parts keep `clocked::laws`; stepping and reset allocate nothing; and a store lent to parts as
 //! `&'t S` keeps interchange however the parts are ordered.
 
+use circuits_measure::Audio;
+use circuits_measure::chain::{Chain, Echo, Gain, Hand, Smooth, line, run_wired, tone, wired};
+use circuits_measure::combinators::Arrow;
 use clocked::laws::{self, Counting, allocations};
-use clocked::{Machine, Pipe, Prev, Readout, Reset, Runner, Tick};
+use clocked::{Circuit, Pipe, Prev, Readout, Reset, Runner, Tick};
 use clocked_derive::Part;
-use machines_measure::Audio;
-use machines_measure::chain::{Chain, Echo, Gain, Hand, Smooth, line, run_wired, tone, wired};
-use machines_measure::combinators::Arrow;
 
 #[global_allocator]
 static COUNTING: Counting = Counting;
@@ -21,8 +21,8 @@ fn each_composite_is_the_loop_by_hand() {
     let input = tone(20_000);
     let [mut plain, mut arrows, mut fields, mut locals] = [(); 4].map(|()| vec![0.0; input.len()]);
     Runner::new(Audio).run(&mut Chain::new(), &input, &mut plain);
-    let machine = wired();
-    run_wired(&machine, &mut machine.start(), &input, &mut arrows);
+    let circuit = wired();
+    run_wired(&circuit, &mut circuit.start(), &input, &mut arrows);
     Hand::start().run(&input, &mut fields);
     Hand::start().run_in_registers(&input, &mut locals);
     assert!(same(&plain, &arrows) && same(&plain, &fields) && same(&plain, &locals));
@@ -70,7 +70,7 @@ struct Tally {
     seen: u32,
 }
 
-impl Machine for Tally {
+impl Circuit for Tally {
     type Clock = Audio;
     type In<'t> = (&'t Counts, u32);
     type Out = Add;
@@ -101,7 +101,7 @@ struct Every {
     handed: u32,
 }
 
-impl Machine for Every {
+impl Circuit for Every {
     type Clock = Audio;
     type In<'t> = Add;
     type Out = Add;
@@ -131,8 +131,8 @@ impl Readout for Every {
 #[derive(Part)]
 #[part(clock = Audio, every_tick)]
 struct Both<
-    A: Machine<Clock = Audio> + Readout + Reset,
-    B: Machine<Clock = Audio> + Readout + Reset,
+    A: Circuit<Clock = Audio> + Readout + Reset,
+    B: Circuit<Clock = Audio> + Readout + Reset,
 > {
     first: A,
     second: B,
@@ -144,7 +144,7 @@ struct Backwards<A, B> {
     second: B,
 }
 
-impl<A: Machine<Clock = Audio>, B: Machine<Clock = Audio>> Machine for Backwards<A, B> {
+impl<A: Circuit<Clock = Audio>, B: Circuit<Clock = Audio>> Circuit for Backwards<A, B> {
     type Clock = Audio;
     type In<'t> = BothFields<A::In<'t>, B::In<'t>>;
     type Out = BothFields<A::Out, B::Out>;
@@ -166,7 +166,7 @@ struct Owner<M> {
 
 impl<M> Owner<M>
 where
-    M: for<'t> Machine<
+    M: for<'t> Circuit<
             Clock = Audio,
             In<'t> = BothFields<(&'t Counts, u32), (&'t Counts, u32)>,
             Out = BothFields<Add, Add>,

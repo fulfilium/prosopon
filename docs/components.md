@@ -58,14 +58,14 @@ view : Known S → Node Act
 A part is the meaning this plan builds on, not a type to write today. Write a `Program`, and write a
 `viewtree::page::Page` only for a page that writes parts kept in a Prodrome store and has the
 runtime send each write and show where it stands, as the recipe box does: that second form is an
-experiment and may change ([one-machine.md](one-machine.md)).
+experiment and may change ([one-circuit.md](one-circuit.md)).
 
 A part is `viewtree::page::Page` without its runner items: `init`, `Flags` and `Effect` belong to the
 root that runs a part, and `now` is a reading of `Known`. A page is a part at the root. A row, a
 sheet and a whole route table are parts too. There is no second kind, so no question of "how a
 component and a page fit together" arises.
 
-Three facts from `docs/one-machine.md` carry through:
+Three facts from `docs/one-circuit.md` carry through:
 
 - `view` is a function: the same `Known` draws the same nodes.
 - An `Update` is the only way a part changes state. A part cannot reach the replica.
@@ -98,7 +98,7 @@ under it down.
 
 **Motion** is the browser's. A view says what is there, and the CSS says how it comes and goes: a part that is drawn
 enters, and a sheet that is gone leaves as a picture that nothing can press (`leaving.ts`). A row that is gone goes at once. A mark that a page draws on a canvas
-keeps a `Settle`, a closed form of the instant and the last `set` (`design-machines.md` §5), so a late frame or none leaves
+keeps a `Settle`, a closed form of the instant and the last `set` (`design-circuits.md` §5), so a late frame or none leaves
 the same picture. The times are tokens, and under reduced motion a movement takes none.
 
 ## 2. Inside and surface: the admission rule
@@ -155,7 +155,7 @@ fn over<O: Optic<T, S>>(optic: O, part: Part<S, A>) -> Part<T, O::Acts<A>>;
 | Optic | Operation it gives | Already in `viewtree` | Missing |
 |---|---|---|---|
 | lens | **focus**: a part used inside a larger state | `Field<S>` (`get` gives the `KnownPart`, `put`), `Update::over`, one per field from the `Parts` derive | the act injection beside it, as part of `over` |
-| prism | **choice**: one of several parts is present | the sum arm of `#[derive(Part)]` (machines only) | a prism on page state: `preview` (the case, if present) and `review` (build that case) |
+| prism | **choice**: one of several parts is present | the sum arm of `#[derive(Part)]` (circuits only) | a prism on page state: `preview` (the case, if present) and `review` (build that case) |
 | traversal | **each**: one part per keyed item | `clocked::Keyed`, `Kids::Keyed`, `mark(key, now)` | a traversal joining the three, whose items are rows (`El::rows`), so the page stays still |
 
 **Focus** replaces, in an application:
@@ -225,7 +225,7 @@ already holds the start (§7).
 
 | Structure | Laws |
 |---|---|
-| lens | put-get, get-put, put-put (law L of `one-machine.md`) |
+| lens | put-get, get-put, put-put (law L of `one-circuit.md`) |
 | prism | `preview(review a) = Some a`; if `preview s = Some a` then `review a = s` |
 | traversal | identity and composition; reordering other keys leaves a row's nodes and element identity unchanged (stillness) |
 | `over` | view and act commute with the optic: `view(over o p) = map o ∘ view p ∘ focus o`, and the same for `act` through `Update::over` |
@@ -305,7 +305,7 @@ embedding fail to compile.
 | `Toggle` + `PlacedToggle`, `Choice` + `PlacedChoice` | no | one function each; the target is an act or a link | four `Component`s: **Mealy for nothing** |
 | `ActionSheet` | none beyond its sheet | function giving a sheet's body | `Component`: Mealy for nothing |
 | `Inset`, `Share` | no | values | values |
-| `Settle`, `Seat` | yes: motion, a key | stateful leaves, embedded by `over` | machines: right |
+| `Settle`, `Seat` | yes: motion, a key | stateful leaves, embedded by `over` | circuits: right |
 | `Fold`, `Folds` | yes: open or closed | a prism's case, keyed for `Folds` | a `clocked::Part`: close |
 | `Disclosure` | its `Fold` | structure: `disclosure(State::x, header, body: Node<A>)` | a leaf taking `Vec<Node<Never>>`: **wrong kind** |
 | `Sheet` | its `Fold` | structure: a layer over a body | a value whose `drawn(flip, body)` draws the layer: right |
@@ -382,7 +382,7 @@ pub fn catalogue() -> Vec<Catalogued>;
   - *What #71 gives.* Every public item of the listed crates under the module a user names it by.
   - *What is printed whole.* A page is written with `components`, `viewtree`, `prosopon` and
     `prosopon-store`: each item of these has its signature line and the first sentence of its doc,
-    and each enum its variants' fields. The other listed crates are machines of their own, which a
+    and each enum its variants' fields. The other listed crates are subjects of their own, which a
     page reads about when it uses one: the catalogue prints their items by name, one line a module,
     and `cargo run -p catalogue -- <crate>` prints any listed crate whole. Which crate prints how
     is one column of the list in `crates/catalogue/src/catalogue.rs`.
@@ -1035,7 +1035,7 @@ A page with writes uses this axis only after the About test of §13 wins.
    fix (§3.6). A leaf never sees a gap, and a piece takes no class. A state missing from the
    catalogue is missing everywhere. The agent's brief is #71's catalogue, extended with
    laws, refused pages and worked calls, and computed from the code where it is read (§5).
-5. **What goes.** Everything listed in §8: the `Component` trait and seven needless machines, the
+5. **What goes.** Everything listed in §8: the `Component` trait and seven needless circuits, the
    placed twins, the leaf-shaped `Sheet` and `Disclosure`, one layer stack, `Fold::of_open`, the
    class-taking helpers, hand-written `Page` items, and in pages every `lift`, wrapper, forwarding
    arm and "which is open" flag.

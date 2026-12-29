@@ -1,4 +1,4 @@
-// The laws of the toast host's machine: a notice is never lost to one that comes after it, never shown past its time.
+// The laws of the toast host's circuit: a notice is never lost to one that comes after it, never shown past its time.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

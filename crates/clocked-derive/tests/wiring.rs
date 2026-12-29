@@ -1,4 +1,4 @@
-//! What a machine says of its wiring is what it does: the delay that it describes from each input is the delay that is
+//! What a circuit says of its wiring is what it does: the delay that it describes from each input is the delay that is
 //! measured, for the derive's forms and for the pieces of `clocked` that take an input, over parts of 0 to 8 ticks of
 //! delay and parts that give nothing of what they hear. A struct whose parts hear each other steps as its equations
 //! written by hand.
@@ -7,7 +7,7 @@ use std::num::NonZeroUsize;
 
 use clocked::wiring::{Answers, Wire};
 use clocked::{
-    Clock, Delay, DelayLine, Keyed, Machine, Part, Pipe, Pool, Readout, Reset, Runner, Tick,
+    Circuit, Clock, Delay, DelayLine, Keyed, Part, Pipe, Pool, Readout, Reset, Runner, Tick,
     Together, Wiring, laws,
 };
 use clocked_derive::Part;
@@ -38,7 +38,7 @@ impl Lag {
     }
 }
 
-impl Machine for Lag {
+impl Circuit for Lag {
     type Clock = Beat;
     type In<'t> = f32;
     type Out = f32;
@@ -76,7 +76,7 @@ impl Readout for Lag {
 /// A [`Lag`] as a part of a routed product, of a sum and of a keyed list.
 struct Held(Lag);
 
-impl Machine for Held {
+impl Circuit for Held {
     type Clock = Beat;
     type In<'t> = (&'t (), f32);
     type Out = f32;
@@ -108,7 +108,7 @@ impl Part for Held {
 /// The sum of two values, late.
 struct Sum(Lag);
 
-impl Machine for Sum {
+impl Circuit for Sum {
     type Clock = Beat;
     type In<'t> = (f32, f32);
     type Out = f32;
@@ -124,7 +124,7 @@ impl Machine for Sum {
 /// One, on every tick.
 struct One;
 
-impl Machine for One {
+impl Circuit for One {
     type Clock = Beat;
     type In<'t> = ();
     type Out = f32;
@@ -163,7 +163,7 @@ impl Mesh {
 /// How many values come in one tick, and their sum.
 struct Heard;
 
-impl Machine for Heard {
+impl Circuit for Heard {
     type Clock = Beat;
     type In<'t> = &'t [f32];
     type Out = f32;
@@ -175,7 +175,7 @@ impl Machine for Heard {
 /// A part that listens and gives nothing, which nobody has to hear.
 struct Listens;
 
-impl Machine for Listens {
+impl Circuit for Listens {
     type Clock = Beat;
     type In<'t> = f32;
     type Out = ();

@@ -1,6 +1,6 @@
 //! The shared parts of a state, while they run: [`Live`].
 //!
-//! A [`Live`] is a machine from messages to what is known. It starts from a replica, a [`Msg`] takes it on, and it is
+//! A [`Live`] is a circuit from messages to what is known. It starts from a replica, a [`Msg`] takes it on, and it is
 //! read in four ways: [`Live::known`], [`Live::sources`], [`Live::unanswered`], and where each holder is
 //! ([`Live::device`], [`Live::other`]). It has no act, no view, no effect and no clock, because none of those is shared,
 //! so whoever writes gives the instant. A page is this with an act and a view ([`crate::page::Paged`]). A program whose

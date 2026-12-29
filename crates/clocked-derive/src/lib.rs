@@ -22,7 +22,7 @@
 //!
 //! `AddSheetEv`, `AddSheetOut` and `AddSheetReading` name the shapes at the fields' events, outputs and readings, and
 //! `derive(..)` is put on the shapes, so a derived trait is asked of those types and nothing else. It writes the
-//! getters `AddSheet::lent_body` and `AddSheet::lent_group`, and `Machine`, `Readout`, `Reset` and `Part` for
+//! getters `AddSheet::lent_body` and `AddSheet::lent_group`, and `Circuit`, `Readout`, `Reset` and `Part` for
 //! `AddSheet`, whose lent store is `&AddLent`.
 //!
 //! **An enum** whose variants each hold one part is their sum: its state is the part of the variant it is in. It writes
@@ -39,7 +39,7 @@
 //! as a block of audio or a frame needs: no event names a field, and no store is lent, so it takes no `lent`. Its
 //! input is the record of its fields' inputs, its output the record of their outputs, and its reading the record of
 //! their readings, all one generic shape `AddSheetFields<Body, Group>`. `AddSheetIn<'tick>`, `AddSheetOut` and
-//! `AddSheetReading` name it at the fields' inputs, outputs and readings. It writes `Machine`, `Readout` and `Reset`,
+//! `AddSheetReading` name it at the fields' inputs, outputs and readings. It writes `Circuit`, `Readout` and `Reset`,
 //! and not `Part`, since a `Part` takes one event. A missing field is a missing field of the input record.
 //!
 //! **A struct whose parts hear each other** says on each field what it is given, `#[part(from(..))]`: inputs, fields
@@ -57,12 +57,12 @@
 //! ```
 //!
 //! The step is these equations in the order of the fields. A part that is given one value takes it as it is, one that
-//! is given several takes a tuple, and `from()` takes `()`. It writes `Machine` alone, whose input is the one input,
+//! is given several takes a tuple, and `from()` takes `()`. It writes `Circuit` alone, whose input is the one input,
 //! or a tuple of them in their order, and whose [`wiring`] is read from the same text as the step. An input's type may
 //! borrow for `'tick`. A part that hears one below it or itself, an input that nobody hears, a part that nobody hears
 //! and that gives anything but `()`, and a function that uses a wire it does not name do not compile. A value that several hear is `Copy`.
 //!
-//! [`wiring`]: ../clocked/trait.Machine.html#method.wiring
+//! [`wiring`]: ../clocked/trait.Circuit.html#method.wiring
 //!
 //! In a type with generics, build and match through the shapes (`AddSheetField::Body`), since a projection in an alias
 //! cannot be inferred back.
@@ -141,14 +141,14 @@ fn hears(input: &DeriveInput) -> bool {
     attributes.any(|attr| attr.path().is_ident("part"))
 }
 
-/// A struct of machines stepped every tick, read from its declaration: the names it gives, its clock and its fields.
+/// A struct of circuits stepped every tick, read from its declaration: the names it gives, its clock and its fields.
 struct Every {
     name: Ident,
     vis: Visibility,
     generics: Generics,
     clock: Type,
     derives: Vec<Path>,
-    /// Each field's name, the type parameter that stands for its value in the shapes, and its machine's type.
+    /// Each field's name, the type parameter that stands for its value in the shapes, and its circuit's type.
     fields: Vec<(Ident, Ident, Type)>,
 }
 
@@ -311,11 +311,11 @@ impl Composite {
     fn part(&self) -> Tokens {
         let shapes = self.shapes();
         let getters = self.getters();
-        let machine = self.machine();
+        let circuit = self.circuit();
         quote! {
             #shapes
             #getters
-            #machine
+            #circuit
         }
     }
 
@@ -431,7 +431,7 @@ impl Composite {
                 &self.named("Out"),
                 &format!("The outputs of [`{name}`], each tagged with the {child} that answered."),
                 &one,
-                &quote!(::clocked::Machine),
+                &quote!(::clocked::Circuit),
                 "Out",
             ),
             self.alias(
@@ -501,22 +501,22 @@ impl Composite {
             Kind::Product => quote! {
                 [#((
                     ::std::string::String::from(#called),
-                    ::clocked::Machine::wiring(&self.#members),
+                    ::clocked::Circuit::wiring(&self.#members),
                 )),*]
             },
             Kind::Sum => quote! {
                 [match *self {
                     #(#name::#tags(ref part) => (
                         ::std::string::String::from(#called),
-                        ::clocked::Machine::wiring(part),
+                        ::clocked::Circuit::wiring(part),
                     ),)*
                 }]
             },
         }
     }
 
-    /// `Machine`, `Readout`, `Reset` and `Part`: an event steps the child it names, lent its part of the store.
-    fn machine(&self) -> Tokens {
+    /// `Circuit`, `Readout`, `Reset` and `Part`: an event steps the child it names, lent its part of the store.
+    fn circuit(&self) -> Tokens {
         let Self {
             name,
             generics,
@@ -538,7 +538,7 @@ impl Composite {
                 quote!(#out #of),
                 quote! {
                     match event {
-                        #(#one::#tags(event) => #one::#tags(::clocked::Machine::step(
+                        #(#one::#tags(event) => #one::#tags(::clocked::Circuit::step(
                             &mut self.#members,
                             tick,
                             (Self::#getters(lent), event),
@@ -555,7 +555,7 @@ impl Composite {
                     quote! {
                         #name::#tag(ref mut part) => match event {
                             #one::#tag(event) => ::core::result::Result::Ok(#one::#tag(
-                                ::clocked::Machine::step(part, tick, (Self::#getter(lent), event)),
+                                ::clocked::Circuit::step(part, tick, (Self::#getter(lent), event)),
                             )),
                             #(#one::#others(_) => ::core::result::Result::Err(::clocked::Gone),)*
                         }
@@ -571,7 +571,7 @@ impl Composite {
         };
         quote! {
             #[automatically_derived]
-            impl #implied ::clocked::Machine for #name #of #whered {
+            impl #implied ::clocked::Circuit for #name #of #whered {
                 type Clock = #clock;
                 type In<'lent> = (&'lent #lent, #ev #of);
                 type Out = #answer;
@@ -710,7 +710,7 @@ impl Every {
     }
 
     /// The record of the fields' values, aliases that name it at their inputs, outputs and readings, and the
-    /// machine that steps each field once a tick.
+    /// circuit that steps each field once a tick.
     fn part(&self) -> Tokens {
         let Self {
             name,
@@ -732,7 +732,7 @@ impl Every {
         let derives = (!derives.is_empty()).then(|| quote!(#[derive(#(#derives),*)]));
         let record_doc =
             format!("Each of [`{name}`]'s fields, holding a value of that field's type.");
-        let machine = quote!(::clocked::Machine);
+        let circuit = quote!(::clocked::Circuit);
         let aliases = [
             alias_of(
                 vis,
@@ -741,7 +741,7 @@ impl Every {
                 &format!("The input of [`{name}`]: each field's input."),
                 &record,
                 &tys,
-                &machine,
+                &circuit,
                 "In",
                 true,
             ),
@@ -752,7 +752,7 @@ impl Every {
                 &format!("The output of [`{name}`]: each field's output."),
                 &record,
                 &tys,
-                &machine,
+                &circuit,
                 "Out",
                 false,
             ),
@@ -784,7 +784,7 @@ impl Every {
             #(#aliases)*
 
             #[automatically_derived]
-            impl #implied ::clocked::Machine for #name #of #whered {
+            impl #implied ::clocked::Circuit for #name #of #whered {
                 type Clock = #clock;
                 type In<'tick> = #input #tick_of;
                 type Out = #out #of;
@@ -794,7 +794,7 @@ impl Every {
                     input: Self::In<'_>,
                 ) -> Self::Out {
                     #record {
-                        #(#members: ::clocked::Machine::step(&mut self.#members, tick, input.#members),)*
+                        #(#members: ::clocked::Circuit::step(&mut self.#members, tick, input.#members),)*
                     }
                 }
 
@@ -848,7 +848,7 @@ fn beside_wiring(members: &[&Ident]) -> Tokens {
                     hears: ::clocked::wiring::Hears::One(::std::vec![
                         ::clocked::wiring::Wire::InputAt(#places),
                     ]),
-                    wiring: ::clocked::Machine::wiring(&self.#members),
+                    wiring: ::clocked::Circuit::wiring(&self.#members),
                 }),*],
                 ::std::vec![#(::clocked::wiring::Wire::Part(#answered)),*],
             )
