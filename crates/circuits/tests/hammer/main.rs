@@ -1,8 +1,11 @@
 //! The hammer of `docs/circuit-language.md` §6, written with signals, gives the samples of the one in Rust, bit for bit.
 
+#[path = "../engine/mod.rs"]
+mod engine;
 mod rust;
 
 use circuits::numbers::{Circuit, Sheet, Signal};
+use circuits::wasm::Compiled;
 use circuits::{On, Same, choose, define, delay, named};
 use clocked::wiring::Delay;
 use clocked::{Clock, Runner};
@@ -130,6 +133,19 @@ fn circuit() -> Circuit<Key> {
     )
 }
 
+/// The records of the key for what [`given`] gives, as a circuit's module takes them.
+fn records(ticks: std::ops::Range<usize>) -> Vec<u8> {
+    let record = |t| {
+        let (cos, sin, touch, (mass, root, half, give, second), strike) = given(t);
+        let banks = [cos, sin, touch].concat();
+        let numbers = [mass, root, half, give, second, strike];
+        let mut record: Vec<_> = banks.iter().flat_map(|x| x.to_le_bytes()).collect();
+        record.extend(numbers.iter().flat_map(|x| x.to_le_bytes()));
+        record
+    };
+    ticks.flat_map(record).collect()
+}
+
 /// What goes into the key at the sample `t` of the fixture.
 fn given(t: usize) -> Given {
     let [cos, sin, touch] =
@@ -143,14 +159,7 @@ fn given(t: usize) -> Given {
     (cos, sin, touch, felt, strike)
 }
 
-#[test]
-fn the_hammer_of_the_note_gives_the_samples_of_the_rust() {
-    let (circuit, mut sound) = (circuit(), Runner::new(Sound));
-    let mut run = circuit.start();
-    let heard: Vec<u32> = (0..rust::SAMPLES)
-        .map(|t| run.step(sound.tick(), given(t)).to_bits())
-        .collect();
-
+fn is_what_the_rust_gave(heard: &[u32]) {
     let first = rust::STRIKES[0].0;
     assert_eq!(heard[first..][..rust::CONTACT.len()], rust::CONTACT);
     let bytes: Vec<u8> = heard
@@ -158,6 +167,37 @@ fn the_hammer_of_the_note_gives_the_samples_of_the_rust() {
         .flat_map(|sample| sample.to_le_bytes())
         .collect();
     assert_eq!(Sha256::digest(bytes)[..], rust::DIGEST);
+}
+
+#[test]
+fn the_hammer_of_the_note_gives_the_samples_of_the_rust() {
+    let (circuit, mut sound) = (circuit(), Runner::new(Sound));
+    let mut run = circuit.start();
+    let heard: Vec<u32> = (0..rust::SAMPLES)
+        .map(|t| run.step(sound.tick(), given(t)).to_bits())
+        .collect();
+    is_what_the_rust_gave(&heard);
+}
+
+#[test]
+fn the_compiled_hammer_gives_the_samples_of_the_rust() {
+    const BLOCK: usize = 128;
+    /// The hammer has been on the string since the sample 3,040.
+    const MOVES: usize = 24 * BLOCK;
+    let compiled = circuit().compile();
+    let mut plays = engine::Plays::new(&compiled);
+    let mut heard = vec![];
+    for t in (0..rust::SAMPLES).step_by(BLOCK) {
+        if t == MOVES {
+            plays = plays.moved();
+        }
+        heard.extend(plays.block(0, &records(t..t + BLOCK), BLOCK));
+    }
+    let samples = heard.chunks(4);
+    let samples = samples.map(|sample| u32::from_le_bytes(sample.try_into().expect("four bytes")));
+    is_what_the_rust_gave(&samples.collect::<Vec<_>>());
+    // What the key costs: the bytes of its state, and those of its module.
+    assert_eq!((compiled.state.len(), compiled.bytes.len()), (96, 3_289));
 }
 
 #[test]

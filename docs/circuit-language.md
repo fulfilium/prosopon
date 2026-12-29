@@ -3,8 +3,8 @@
 What a `clocked::Circuit` does is Rust today, and only the compiler sees it. This note gives it a syntax, so that one
 definition can be run, drawn, counted, changed and compiled for another target. `crates/circuits` has the syntax, the
 signals in Rust that write it, definitions and calls, its text, its run, starting again, the delay from an input, the work
-of a tick, and which layers of a changed circuit are still the same. The compiler and the page are not built. §7 says what
-is tested there and what only a trial outside this repository tried.
+of a tick, which layers of a changed circuit are still the same, and its compiler to WebAssembly. The page is not built. §7
+says what is tested there and what only a trial outside this repository tried.
 
 The language knows wiring and nothing of what a wire carries. What it carries, and the operations on that, come with a use,
 as a **set of operations**. The numbers of sound are one set (§5), and the examples here are written over it.
@@ -63,7 +63,7 @@ the same tick, also where the definition delays them. So a loop through a call p
 beside the call, or lies whole inside the definition.
 
 A circuit has one list of inputs. A factor that never changes is an input like a knob. What does not depend on a tick can
-be seen in the equations, so a compiler works it out once, and nobody has to declare it.
+be seen in the equations, so a compiler can work it out once, and nobody has to declare it. That of §8 does not do so yet.
 
 ## 2. Choices
 
@@ -151,8 +151,8 @@ not agree on them. `if a < b then a else b` says which one is meant.
 `sum n: e[n]` is the sum of `e` over the places `n`, down each of eight lanes and then across them, as `Together` adds: the
 place `n` is in lane `n mod 8`, and each lane and the sum of the lanes begin at `-0`.
 
-**`exponent` and `scale` have a value for every number**, because both sides of an `if` are worked out. `circuits::numbers`
-has them.
+**`exponent` and `scale` have a value for every number**, because the run works out both sides of an `if`.
+`circuits::numbers` has them.
 
 - `exponent(x)` is the eleven bits of the exponent in `x`, less 1023. That is the power of two in every normal number, of
   either sign. It is -1023 for 0 and for the numbers below the normal ones, and 1024 for an infinity and for NaN.
@@ -268,9 +268,10 @@ That is the price of §2, and it is what to look at when judging how this reads.
 ## 7. What was tried
 
 These are tests of `crates/circuits`, and `cargo test -p circuits` runs them. Numbers are compared bit for bit. Each law but
-that of the hammer is tested over two sets: the numbers of §5, and texts, with `after`, which puts one text after another,
-`joined`, which does so with all places, and `empty`, which gives a truth. A text is not a number, Rust does not copy it by
-itself, and `after` hears the order of its parts. The second set is a file of the tests and three lines that name it.
+those of the hammer and of the compiler is tested over two sets: the numbers of §5, and texts, with `after`, which puts one
+text after another, `joined`, which does so with all places, and `empty`, which gives a truth. A text is not a number, Rust
+does not copy it by itself, and `after` hears the order of its parts. The second set is a file of the tests and three lines
+that name it.
 
 The random circuits call up to three definitions, each at several places, on both clocks and inside loops. The definitions
 have delays and crossings in them and call each other, and some calls have no output. One tape of numbers grows a circuit in
@@ -290,6 +291,8 @@ two ways: with its calls, and with the function of Rust that writes a definition
 | what `Circuit::same` pairs has the same value at each tick, also within one circuit | the circuits on two clocks, each beside itself with one equation changed, of its own or of a definition: a constant, another first value, the other way of a choice, or another operation |
 | the work of a tick is how many operations the meaning of §1 does for it, worked out on the circuit that has no calls | the circuits on two clocks |
 | two circuits with one text give the same | the circuits on two clocks, each beside itself changed in the same way |
+| a compiled circuit gives the bits of the run at each output, and keeps what the run keeps after each block: with one tick in each call, with blocks of random lengths, and with each of these blocks in a fresh module that was given the state of the one before | 500 random circuits of numbers on two clocks, each with a random order of 48 ticks |
+| the compiled key gives the samples of the looper's hammer, also when its state goes to a fresh module while the hammer is on the string | 48,000 samples in blocks of 128 |
 
 The values are compared by their bytes and not by the sameness of the set, which is under test itself. That two values are
 the same, and have one constant in the text, just when their bytes are, is tested for each kind on the values where an
@@ -303,14 +306,24 @@ little.
 The law of the text is one for these pairs and not for any two circuits: the text leaves out what §5 says it does, so the sum
 of one value in eight places reads as the sum of it in four.
 
-These were only tried, outside this repository:
+That a string at rest that hears 0 stays at rest, up to the sign of a zero, was only tried, outside this repository, on
+200,000 pairs of finite factors.
 
-| Law | Tried on |
-|---|---|
-| a circuit compiled to WebAssembly gives the samples of the same step written by hand in Rust | the string above: a module of 99 bytes, 48,000 samples |
-| a string at rest that hears 0 stays at rest, up to the sign of a zero | 200,000 pairs of finite factors |
+**The time of the compiled key** was measured outside this repository, against the key of the looper (`fulfilium/flooper` at
+8a5b762). That Rust was compiled as the looper ships it: `opt-level` 3, `wasm-opt -Oz`, and `simd128` where its sources ask
+for it. Both modules ran in one process of Node 22.24.0 (V8 12.4) on an Intel Xeon at 2.10 GHz, on the same strokes, in
+blocks of 128 ticks, and both gave the samples of the test above.
 
-Not tried: places in a compiled circuit, places inside places, the check of §4 by a circuit, and the speed of any of it.
+| | The Rust, ns a tick | The compiled circuit, ns a tick | Circuit / Rust |
+|---|---|---|---|
+| the string rings and the hammer rests | 13.2 (13.2 to 13.3) | 13.8 (13.7 to 13.8) | 1.04 (1.03 to 1.05) |
+| the hammer flies at each tick, and its felt presses in 98% of them | 193.7 (192.5 to 202.2) | 207.4 (205.8 to 215.2) | 1.07 (1.06 to 1.08) |
+
+These are medians of 400 runs of 32 blocks, with the quartiles. The last column is of the ratios of runs that were next to
+each other. The key has a module of 3,289 bytes and a state of 96. A circuit that calls it 88 times has a module of 303,788
+bytes and takes 27 ns a tick for each key at rest, twice as much as one key alone. The Rust was timed with one key only.
+
+Not tried: places inside places, and the check of §4 by a circuit.
 
 ## 8. The syntax as a type
 
@@ -325,7 +338,7 @@ order somebody has to keep. Two calls are of one definition when their definitio
 the names in them, with the clock of each layer and the definitions that they call. The text writes each definition once.
 Two definitions can have the same equations in the text and be two, because the text leaves out a layer that nothing hears.
 A definition without outputs may be called. It is heard by nobody, so the text leaves the call out, and it
-is worked out and counted as each layer is.
+is worked out and counted as each layer is. A compiled circuit works out only what an output, a delay or a crossing hears.
 
 **Two functors meet in one type.** `Layer<S, K>` is a layer whose values are of the kind `K` of the set `S`. Its first five
 cases and the seventh are the wiring, and the sixth holds a `K::Operation`, which is the set's. An operation has a part
@@ -341,11 +354,15 @@ reading has one trait, and a set without it has the other readings.
 | the run | what an operation gives, and a value to fill a row before its first tick, which no operation sees |
 | the text | how a constant and an operation are written, what the kind is called, and which words a name may not be |
 | the work | how many steps an operation takes |
+| the compiled module | what a value of the kind is in WebAssembly and in memory, and the instructions of an operation |
 
-**The laws.** The core has its own, whatever the set: those of §7 but the hammer. A set owes four things. An operation
-gives the same value for the same values of its parts, and has no state. `Operation::moved` moves each of its parts, because
-that is how the readings find them. Two values that are the same cannot be told apart by an operation, or the classes are
-wrong. And two constants or two operations that are not the same are written differently, or the text hides a difference.
+**The laws.** The core has its own, whatever the set: those of §7 but the hammer, and that of the compiler for a set that
+compiles. A set owes four things. An operation gives the same value for the same values of its parts, and has no state.
+`Operation::moved` moves each of its parts, because that is how the readings find them. Two values that are the same cannot
+be told apart by an operation, or the classes are wrong. And two constants or two operations that are not the same are
+written differently, or the text hides a difference. A set that compiles owes a fifth: the instructions of an operation
+leave the value that Rust gives. A set that has no instructions, such as the texts, keeps its other readings, and Rust
+refuses `compile` on its circuits.
 
 **How Rust refuses what does not fit.** A signal has its set, its clock, its kind and its number of places in its type. An
 operation of a set is written with `Signal::with`, which takes a second signal on the same clock with the same places, and
@@ -365,9 +382,31 @@ methods from a trait of its own, and not operators.
 **What each reading does with a call.** `Circuit::written_out` puts the equations of a definition in the place of each call,
 and it is the one function that says what a call means. The run, the delay, the work and the classes read the circuit
 written out, so the law of §1 holds for them because they have no second account of a call. The run needs each copy anyway,
-since each call has a state. The text reads the circuit as it is. A compiler may want one function for each definition: the
-circuit has the definitions, and the layers of a call stand together in the circuit written out, in the order of the
-definition, so what one call keeps is what the definition keeps, further on in the memory.
+since each call has a state. The text reads the circuit as it is.
+
+The compiler reads the circuit written out too. One function for each definition would make the module smaller, and the
+times of §7 say when to weigh it: with one key they do not ask for it, and with 88 the time of a key at rest doubles. The
+layers of a call stand together in the circuit written out, in the order of the definition, so what one call keeps is what
+the definition keeps, further on in the memory. Then the law is that both forms give the same bits.
+
+**A compiled circuit plays blocks.** `Circuit::compile` gives a module with one function for each clock of the circuit. A
+call takes a block of ticks of that clock, one after another, and leaves their outputs. The functions share the state, which
+stands in the memory of the module, so the order of the ticks of several clocks (§3) is the order of the calls, and a tick of
+another clock ends a block. A layer is a local variable and a tick is a round of a loop. Each delay and each crossing takes
+its new value at the end of the round, all at once. The state has one row for each of them, in the order of the circuit
+written out, and `Compiled::kept` says where. A program can read it there and set it in another module.
+
+A layer that is heard only through one side of a choice is worked out only when the choice hears that side. This changes no
+value, because an operation has no state. The truth must have one place, since eight places have no single answer. Each
+output of the hammer is `if flies then … else …`, so a key at rest takes a fifteenth of its time in contact. `exp`, `ln` and
+`power` have no case of their own in the compiler.
+
+`Compiled` has what a circuit costs in memory and in bytes: the length of its state and that of its module. `crates/circuits`
+writes the bytes of the module itself, because the compiler needs few instructions and six sections. The core has the
+instructions of the wiring, and a set has its own. The tests run a module in `wasmi`, an engine in Rust, so `cargo test`
+needs no browser. Two things limit a large circuit. Each layer has local variables of its own, and V8 refuses a function with
+more than 50,000: 220 keys in one circuit load there, and 300 do not. And the time to compile grows with the cube of the
+number of choices inside each other: 1,000 took 15 seconds, and the 88 keys above less than a tenth of one.
 
 The delay and the work of a definition could be found once and used at each call. They are not, because that would be a
 second account of a call beside `written_out`. The price is that each question writes the circuit out, and a definition that
@@ -456,9 +495,9 @@ circuit.
    and the laws hold over two sets. A box waits until a program needs one.
 1. Done: definitions and calls inside a circuit, first order and without recursion, so that `power(middle, half)` stands in
    the text and one function can be changed in one place (§8).
-2. The compiler to WebAssembly: a block at a time, `sum` in lanes. **It goes on only if the compiled `key` gives the samples
-   of the Rust, and takes at most twice its time, both at rest and in contact.** Otherwise the looper keeps its Rust, and
-   the language is for drawing and trying.
+2. Done: the compiler to WebAssembly, a block at a time, with places and `sum` in lanes (§8). It was to go on only if the
+   compiled `key` gives the samples of the Rust, and takes at most twice its time, both at rest and in contact. It gives
+   them, and takes 1.04 and 1.07 times its time (§7).
 3. The looper's page: the equations of a string beside its sound and its diagram, with the signals on its wires. Nothing
    is typed in.
 4. A fulfillment and what it judges, in one arithmetic (§5). It brings a set, and no construct.
