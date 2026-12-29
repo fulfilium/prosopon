@@ -2,12 +2,12 @@
 //! bit; the chain's parts keep `clocked::laws`; stepping and reset allocate nothing; and a store lent to parts as
 //! `&'t S` keeps interchange however the parts are ordered.
 
-use clocked::laws::{self, Counting, allocations};
-use clocked::{Circuit, Pipe, Prev, Readout, Reset, Runner, Tick};
-use clocked_derive::Part;
 use circuits_measure::Audio;
 use circuits_measure::chain::{Chain, Echo, Gain, Hand, Smooth, line, run_wired, tone, wired};
 use circuits_measure::combinators::Arrow;
+use clocked::laws::{self, Counting, allocations};
+use clocked::{Circuit, Pipe, Prev, Readout, Reset, Runner, Tick};
+use clocked_derive::Part;
 
 #[global_allocator]
 static COUNTING: Counting = Counting;

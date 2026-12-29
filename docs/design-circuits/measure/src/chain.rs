@@ -4,7 +4,7 @@
 use crate::combinators::{Arrow, feedback, lift, mealy};
 use std::num::NonZeroUsize;
 
-use clocked::{DelayLine, Circuit, Prev, Reset, Tick};
+use clocked::{Circuit, DelayLine, Prev, Reset, Tick};
 
 use crate::Audio;
 

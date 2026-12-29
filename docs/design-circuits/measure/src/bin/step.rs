@@ -4,10 +4,10 @@
 use std::hint::black_box;
 use std::time::Instant;
 
-use clocked::Runner;
 use circuits_measure::Audio;
 use circuits_measure::chain::{Chain, Hand, run_wired, tone, wired};
 use circuits_measure::combinators::Arrow;
+use clocked::Runner;
 
 const BLOCK: usize = 48_000;
 const BLOCKS: u32 = 100;
