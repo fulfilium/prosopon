@@ -196,7 +196,8 @@ where it stands; a page that opens does not, and what a person removed is gone a
   stand at its foot, inside it, because they are about what is said. A message that is still being written has the ring of a wait under its last
   line; the ring goes when it is whole, and what is there already can be read and pressed.
 - **A talk keeps its end in sight.** A page with one talk opens at its end. While the end is in view, it is the place the
-  reader holds: it stays where it is on the glass when a message comes, the keyboard opens or the text gets larger. A reader who
+  reader holds: it stays where it is on the glass when a message comes, the keyboard opens or the text gets larger. It stays also while the last
+  message grows, until the first line of that message is at the top. Steps that the reader opens stay where they are, and the end moves. A reader who
   has scrolled up holds what they read, and is told "1 new". What the person sends shows the end from anywhere in the talk,
   and with it the rows that waited, because the person has left the place these waited for.
 

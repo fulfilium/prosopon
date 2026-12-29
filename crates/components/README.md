@@ -160,7 +160,8 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   What is said is a `String`, or a type of the program's that is `Content`: data that says how it is drawn. That is a `Bubble`:
   `Words`, `Drawn` parts (a typeset answer, a picture, a card with its acts, steps in a `Disclosure`), or `Growing`, the
   parts so far of a message that is still being written. What a person does in it comes to the program as `Tap::Said`, and "Try again" as `Tap::Again`.
-  Lines wider than the bubble scroll in it. While the end of the talk is in view, a message that grows stays in view as one that comes does.
+  Lines wider than the bubble scroll in it. While the end of the talk is in view, it stays there as a message grows, until the message fills the window from its first line.
+  Everything in a talk was said by somebody: steps that led to an answer fold away inside it, and there is no row for a note of the program.
 - `pinned(lines)` draws the lines at the foot of the window, over the end of the page, and nothing with no line;
   `line(words, acts)` is one of them: what there is to say, and the things to do about it ("No connection." beside "Try now").
   The words are the caller's. Both are `viewtree::gap`'s, which draws the line for writes that wait for the connection with them.

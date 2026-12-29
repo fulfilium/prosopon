@@ -69,8 +69,9 @@ pub struct Message<S = String> {
 }
 
 /// What a message can hold: data, and how it is drawn.
-/// A message is drawn again only when its data changed, so keep a typeset answer as the key of its
-/// [`block`](partnames::node::block).
+/// A message is not drawn again while its data and the frame around it stay the same, so keep a typeset answer as the key
+/// of its [`block`](partnames::node::block). An id in the drawing, such as the one of a [`Disclosure`](crate::Disclosure),
+/// is the only one on its page when it is made from the data.
 pub trait Content: Clone + Hash + 'static {
     /// What a person can do in it.
     type Act: Clone + 'static;
@@ -351,8 +352,8 @@ enum Fate {
 enum Part {
     /// A question, and what a person can answer.
     Card(&'static str, [&'static str; 2]),
-    /// Steps that fold away.
-    Steps(Fold),
+    /// Steps that fold away, with the id of what is folded.
+    Steps(Fold, &'static str),
     /// Lines wider than the bubble.
     Wide(&'static str),
     /// What is written so far.
@@ -370,10 +371,10 @@ impl Content for Part {
                     crate::row([yes, no].map(|act| (*act, button(*act, Go::Act(()))))),
                 ),
             ])),
-            Self::Steps(fold) => Bubble::Drawn(column([
+            Self::Steps(fold, id) => Bubble::Drawn(column([
                 (
                     "steps",
-                    Disclosure::new("2 steps", *fold, "steps").drawn("", (), || {
+                    Disclosure::new("2 steps", *fold, *id).drawn("", (), || {
                         vec![numbered([
                             ("read", label("Read the recipe")),
                             ("halved", label("Halved the flour")),
@@ -449,8 +450,8 @@ fn more() -> Vec<(Message<Part>, Fate)> {
         Part::Wide("flour   60 g   half of what the book says\nmilk   125 ml   warm, not hot");
     let kept = |by, minute, part| told(by, minute, part, Fate::Kept);
     vec![
-        kept(&grace, 0, Part::Steps(Fold::Shut)),
-        kept(&me, 1, Part::Steps(Fold::Open)),
+        kept(&grace, 0, Part::Steps(Fold::Shut, "read")),
+        kept(&me, 1, Part::Steps(Fold::Open, "weighed")),
         kept(&grace, 2, card),
         kept(&grace, 3, wide),
         kept(&grace, 4, Part::Growing("Next, melt the")),
