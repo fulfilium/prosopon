@@ -124,12 +124,19 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   `Topline::new(layer, news, fold, flip).over(place, shell, inside)` draws a page, which is then a `Shell::new(title,
   bar, body)`, under it, and the bar takes the page's two ends and the title of a page to write on. `News::Said` is one
   sentence in forms, the longest first: the bar shows the first that fits, and a screen reader hears the longest.
-  `News::Quiet` is a small mark. A press on the middle opens or shuts the panel, a `Sheet` at `Edge::Head`, and does
+  A mark stands before every form: its shape is a `Matter` (nothing, under way, needs you, failed), and a stroke through
+  it is `Network::Offline` (`viewtree::replica`). `News::Quiet` is the empty ring without words. No screen reader hears the mark, so the
+  longest form says the same in words. A press on the middle opens or shuts the panel, a `Sheet` at `Edge::Head`, and does
   nothing else. `with_tabs` puts the app's tabs between the way back and the middle in a wide window, and in a row of
-  their own in a narrow one. The width of the window alone says where each part stands. The `aside` of
+  their own in a narrow one. Where each part stands
+  depends on the width of the window and the columns the app sets, never on what the parts hold. The `aside` of
   `News::Said` hangs one sentence under the bar, for news that somebody who reads the page would miss in the middle. It
   covers the page's first lines and moves none of them: the page has room for it at its top, and one scroll up shows
-  them. A press on it opens the panel. The app says when it is over, and gives `None` then.
+  them. A press on it opens the panel. The app says when it is over, and gives `None` then. An app that draws its pages
+  another way draws the bar and the panel by themselves: `.alone(bar, inside)`. An app whose words need other columns, or
+  whose panel hangs elsewhere, says so in its stylesheet, on an element around the bar: `--topline-wide`,
+  `--topline-way`, `--topline-news`, `--topline-act`, `--topline-tabs`, `--topline-tabs-room`, `--panel-wide` and
+  `--panel-sides`.
 - `page(title, bar, body)` is the frame of a page. `Back::To(label, go)` is its way back, whose link returns to the
   place as the person left it (`sources.address`), and `.beside(label, go)` puts one act at the other end of the same
   line. `Body::Acting(node, label, act)` gives the page its one main act: `Ok(go)` when it can be done, `Err(why)`

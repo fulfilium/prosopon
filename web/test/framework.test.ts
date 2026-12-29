@@ -83,9 +83,10 @@ test("the components crate names no application and depends on no application's 
 });
 
 // The properties whose values may carry a colour. Beside `var(…)`, a number or a unit they take only these words.
-// `Highlight` and its text are the person's own colours, which forced colours give for a chosen thing.
+// `Highlight` and its text are the person's own colours, which forced colours give for a chosen thing, and `ButtonText`
+// is the one they give for what a button holds.
 const COLOURED = /^(color|background(-color)?|border(-(top|right|bottom|left))?(-color)?|outline(-color)?|fill|stroke|box-shadow|text-shadow|caret-color|accent-color)$/;
-const STRUCTURAL = new Set(["none", "solid", "dashed", "dotted", "inset", "inherit", "initial", "unset", "currentcolor", "transparent", "highlight", "highlighttext"]);
+const STRUCTURAL = new Set(["none", "solid", "dashed", "dotted", "inset", "inherit", "initial", "unset", "currentcolor", "transparent", "highlight", "highlighttext", "buttontext"]);
 
 test("the stylesheet of the parts sets structure over custom properties and holds no colour", () => {
   const css = readFileSync("crates/components/src/components.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/"[^"]*"/g, '""');
@@ -96,7 +97,7 @@ test("the stylesheet of the parts sets structure over custom properties and hold
   for (const declaration of declarations) {
     const [property = "", ...rest] = declaration.split(":");
     if (!COLOURED.test(property.trim())) continue;
-    const words = rest.join(":").replace(/var\(--[a-z0-9-]+\)/g, "").replace(/-?[0-9.]+[a-z%]*/g, "").split(/\s+/).filter((w) => w !== "");
+    const words = rest.join(":").replace(/var\(--[a-z0-9-]+\)/g, "").replace(/-?[0-9.]+[a-z%]*/g, "").split(/[\s,]+/).filter((w) => w !== "");
     for (const word of words) assert.ok(STRUCTURAL.has(word.toLowerCase()), `\`${declaration}\` sets a colour of its own: ${word}`);
   }
 });

@@ -13,9 +13,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use components::stack::Named as _;
 use components::{
     Action, Actions, Answered, Back, Body, Chosen, Disclosure, Edge, Empty, Field, Fold, Go, Heard,
-    Inset, Keyed, News, Opener, Said, Sheet, Shell, Tick, Tone, Topline, Typed, action_sheet,
-    button, checkbox, chips, choice, column, entry, field, halves, item, label, list, numbered,
-    row, rows, section,
+    Inset, Keyed, Matter, News, Opener, Said, Sheet, Shell, Tick, Tone, Topline, Typed,
+    action_sheet, button, checkbox, chips, choice, column, entry, field, halves, item, label, list,
+    numbered, row, rows, section,
 };
 use prodrome::schema::headed::Constructors;
 use prodrome_json::FromJson;
@@ -30,7 +30,7 @@ use viewtree::Handle;
 use viewtree::gap::{Mark, Unkept};
 use viewtree::optic::{Each, Only};
 use viewtree::page::{HostedPage, Page, Writes};
-use viewtree::replica::Computes;
+use viewtree::replica::{Computes, Network};
 use viewtree::state::{Known, Set, Shared, Update};
 use viewtree::{Beside, Node, Parts, view};
 
@@ -351,7 +351,7 @@ impl Page for Recipes {
         let unkept = unkept(known);
         let line = Topline::new(
             Lifted::Panel.id(),
-            news(&unkept),
+            news(&unkept, known.book.network),
             known.panel.value,
             Act::Panel,
         );
@@ -382,18 +382,36 @@ fn forgetting() -> Option<Node<Act>> {
     })
 }
 
-/// What the bar says of the changes that were refused.
-fn news(unkept: &[Lost]) -> News {
+/// What the bar says of the changes that were refused, and of a box that cannot be reached.
+fn news(unkept: &[Lost], network: Network) -> News {
     let count = unkept.len();
     let (longest, shorter) = match count {
-        0 => return News::Quiet("Nothing needs you".to_owned()),
+        0 => match network {
+            Network::Online => return News::Quiet("Nothing needs you".to_owned()),
+            Network::Offline => {
+                return News::Said {
+                    matter: Matter::Nothing,
+                    network,
+                    longest: "Offline".to_owned(),
+                    shorter: Vec::new(),
+                    aside: None,
+                };
+            }
+        },
         1 => ("1 change was not kept".to_owned(), "1 not kept".to_owned()),
         _ => (
             format!("{count} changes were not kept"),
             format!("{count} not kept"),
         ),
     };
+    // No screen reader hears the stroke through the mark, so the longest form says it.
+    let longest = match network {
+        Network::Online => longest,
+        Network::Offline => format!("{longest}, offline"),
+    };
     News::Said {
+        matter: Matter::Failed,
+        network,
         longest,
         shorter: vec![shorter, count.to_string()],
         aside: aside(unkept),

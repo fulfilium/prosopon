@@ -48,6 +48,17 @@ impl<A> From<Back<A>> for Bar<A> {
     }
 }
 
+impl<A: Clone + 'static> Bar<A> {
+    /// The way back and the act, each drawn when there is one.
+    pub(crate) fn ends(self) -> (Option<Node<A>>, Option<Node<A>>) {
+        let back = match self.back {
+            Back::Nowhere => None,
+            Back::To(label, go) => Some(way_back(&label, go)),
+        };
+        (back, self.beside.map(|(label, go)| button(label, go)))
+    }
+}
+
 /// What a page or a sheet holds, with its main act when it has one. Nothing else draws a main act.
 #[derive(Debug, Clone)]
 pub enum Body<A> {
@@ -182,11 +193,7 @@ impl<A: Clone + 'static> Shell<A> {
 
     pub(crate) fn parts(self) -> Parts<A> {
         let Self { title, bar, body } = self;
-        let back = match bar.back {
-            Back::Nowhere => None,
-            Back::To(label, go) => Some(way_back(&label, go)),
-        };
-        let beside = bar.beside.map(|(label, go)| button(label, go));
+        let (back, beside) = bar.ends();
         let facts = title.line();
         // The words are an attribute too, so the look can give the title its room beside an act.
         let words = title.words.clone();

@@ -617,8 +617,11 @@
 }
 
 /* Its panel hangs under the bar at every width, and leaves room under itself to press the scrim. In a window too low for
-   both, the panel takes the room, since the bar can still be pressed. */
+   both, the panel takes the room, since the bar can still be pressed. An app whose middle is not over the window's own
+   says on an element around the bar how wide the panel is (`--panel-wide`) and its two margins (`--panel-sides`). */
 .sheet-layer[data-edge="head"] > .sheet {
+  max-width: var(--panel-wide, 40rem);
+  margin-inline: var(--panel-sides, auto);
   top: 0;
   bottom: auto;
   max-height: max(100% - 2 * var(--tap), min(100%, 4 * var(--tap)));
@@ -2416,10 +2419,17 @@ body:has(#view.tiled) {
   min-height: 0;
 }
 
+/* The bar with no page under it (`Topline::alone`) stays at the top of the element it is drawn in. */
+.topline-alone {
+  display: contents;
+}
+
+/* What a phone has at its top, such as a clock, stands over the bar's ground and not over its words. */
 .topline {
   position: sticky;
   top: 0;
   z-index: 1;
+  padding-top: env(safe-area-inset-top);
   background: var(--ground);
   box-shadow: inset 0 -1px 0 var(--rule); /* inside the bar, so a panel under it does not cover it */
 }
@@ -2434,7 +2444,7 @@ body:has(#view.tiled) {
 }
 
 .topline > * {
-  --wide: 40rem;
+  --wide: var(--topline-wide, 40rem);
   box-sizing: border-box;
   max-width: var(--wide);
   margin-inline: auto;
@@ -2469,11 +2479,13 @@ body:has(#view.tiled) {
   overflow-wrap: anywhere;
 }
 
-/* The way back, the middle and the act each have a column that depends on the window's width alone, so none of them
-   moves for what another holds. Words too long for a column end in an ellipsis. */
+/* The way back, the middle and the act each have a column that does not depend on what it holds, so none of them moves
+   for what another says. The window's width gives the columns, and words too long for one end in an ellipsis. An app
+   whose own words need other columns says them on an element around the bar: `--topline-way`, `--topline-news`, `--topline-act`, and in a wide
+   window `--topline-tabs`, each a track of the grid; and `--topline-wide`, how wide the line is. */
 .topline-line {
   display: grid;
-  grid-template: "way news act" auto "tabs tabs tabs" auto / minmax(0, 1fr) 36% minmax(0, 1fr);
+  grid-template: "way news act" auto "tabs tabs tabs" auto / var(--topline-way, minmax(0, 1fr)) var(--topline-news, 36%) var(--topline-act, minmax(0, 1fr));
   align-items: center;
   column-gap: var(--s-with);
   padding-block: var(--s-near);
@@ -2498,10 +2510,11 @@ body:has(#view.tiled) {
   text-align: end;
 }
 
+/* An app that puts its tabs elsewhere in a narrow window says `--topline-tabs-room: 0px`, and no row is left. */
 .topline-tabs {
   grid-area: tabs;
   min-width: 0;
-  margin-block: var(--s-near);
+  margin-block: var(--topline-tabs-room, var(--s-near));
 }
 
 :is(.topline-way, .topline-act) > .button {
@@ -2567,6 +2580,108 @@ body:has(#view.tiled) {
   text-overflow: ellipsis;
 }
 
+/* The panel hangs under the bar, so the middle's chevron points down to it when shut, and up when open. */
+.news.fold .chevron {
+  transform: rotate(45deg) translate(-0.15em, -0.15em);
+}
+
+.news.fold[aria-expanded="true"] .chevron {
+  transform: rotate(225deg) translate(-0.15em, -0.15em);
+}
+
+/* The mark before the words (`Matter`, `Network`): each matter has a shape of its own, so its colour says nothing that the
+   shape does not. */
+.news-mark {
+  flex: none;
+  position: relative;
+  box-sizing: border-box;
+  --clear: var(--ground); /* what a line over a full shape is drawn in */
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid currentcolor;
+  border-radius: 50%;
+  color: var(--edge);
+  forced-color-adjust: none;
+}
+
+.news-mark[data-matter="under-way"] {
+  color: var(--ink);
+}
+
+.news-mark[data-matter="under-way"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 50% 0 0;
+  border-radius: 1rem 0 0 1rem;
+  background: currentcolor;
+}
+
+.news-mark[data-matter="needs-you"] {
+  color: var(--act);
+  background: currentcolor;
+}
+
+.news-mark[data-matter="failed"] {
+  border-radius: 2px;
+  color: var(--danger);
+  background: currentcolor;
+}
+
+/* The exclamation mark: its line is the content, and its dot the lower border, with the padding between them. */
+.news-mark[data-matter="failed"]::before {
+  content: "";
+  position: absolute;
+  inset: 10% auto 10% calc(50% - 1px);
+  box-sizing: border-box;
+  width: 2px;
+  padding-bottom: 2px;
+  border-bottom: 2px solid var(--clear);
+  background: var(--clear);
+  background-clip: content-box;
+}
+
+/* Under the stroke the exclamation mark stands over it, with a rim of its square's colour, and can still be read. The
+   inset shadow fills the gap over the dot. */
+.news-mark[data-matter="failed"][data-network="offline"]::before {
+  z-index: 1;
+  box-shadow: inset 0 -2px currentcolor, 0 0 0 1.5px currentcolor;
+}
+
+/* The stroke has the ground at its sides, so it is seen over a full shape too. */
+.news-mark[data-network="offline"]::after {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 1.7rem;
+  height: 2px;
+  background: currentcolor;
+  box-shadow: 0 0 0 1.5px var(--clear);
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+@media (forced-colors: active) {
+  .news-mark,
+  .news-mark[data-matter] {
+    --clear: Canvas;
+    color: ButtonText;
+  }
+}
+
+@media (width < 24rem) {
+  .topline-line {
+    column-gap: var(--s-near);
+  }
+}
+
+/* Below the wide columns the words take the chevron's room, and the mark stays beside them. A chevron that came back at a
+   width where the middle's column does not jump would take the words' room, and a wider bar would say less. At 56rem the
+   column jumps by more than the chevron takes. */
+@media (width < 56rem) {
+  .news-words + .chevron {
+    display: none;
+  }
+}
+
 /* With text at twice its size on a phone the middle has a line of its own, no wider than it is in a wider window. What
    belongs to the page comes last, so it moves nothing of the app's, and takes no room without an end. */
 @media (width < 20rem) {
@@ -2583,11 +2698,11 @@ body:has(#view.tiled) {
 /* A wide window has the app's tabs on the line, and the middle stays about over the middle of its panel. */
 @media (min-width: 56rem) {
   .topline > :is(.topline-line, .topline-says) {
-    --wide: 64rem;
+    --wide: var(--topline-wide, 64rem);
   }
 
   .topline-line {
-    grid-template: "way tabs news act" auto / minmax(0, 1fr) minmax(0, 1fr) 30% minmax(0, 2fr);
+    grid-template: "way tabs news act" auto / var(--topline-way, minmax(0, 1fr)) var(--topline-tabs, minmax(0, 1fr)) var(--topline-news, 30%) var(--topline-act, minmax(0, 2fr));
   }
 
   .topline-tabs {

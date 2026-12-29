@@ -2,16 +2,17 @@
 
 use components::laws::{
     a_list_keeps_the_run, chips_press_what_is_lit, code_is_a_named_picture, draw_is_idempotent,
-    entry_names_what_it_removes, expanded_is_the_fold, field_is_named_and_said, film_has_its_shape,
-    first_shows_a_prefix, instant_is_its_moment, item_keeps_its_title_and_taps,
-    layout_absent_is_nothing, layout_associates, layout_unit, pile_says_why, places,
-    required_is_lit_once, section_names_its_body, seen_once_and_heard_once,
+    entry_names_what_it_removes, every_form_has_the_mark, expanded_is_the_fold,
+    field_is_named_and_said, film_has_its_shape, first_shows_a_prefix, instant_is_its_moment,
+    item_keeps_its_title_and_taps, layout_absent_is_nothing, layout_associates, layout_unit,
+    pile_says_why, places, required_is_lit_once, section_names_its_body, seen_once_and_heard_once,
     sentence_reads_in_order, steps_cut_in_two_is_one_line, talk_is_its_messages, thumb_size,
 };
 use components::{Answered, column, grouped, list, row};
 use components::{
     AnyKind, Case, Date, Days, Field, Heard, Keyed, Kind, Layout, Said, Typed, Unkeyed,
 };
+use components::{Back, Matter, News, Topline, layers::LayerId};
 use components::{By, Message, Reached, talk};
 use components::{
     Chosen, Disclosure, Fold, Folds, Go, Press, Role, Shows, Switch, Tick, button,
@@ -30,6 +31,7 @@ use viewtree::kit::Reading;
 use viewtree::node::{Never, el};
 use viewtree::optic::{All, Optic};
 use viewtree::part::LIBRARY;
+use viewtree::replica::Network;
 use viewtree::still::{Still, still};
 use viewtree::{Key, Moment, Node, Painter, Tag};
 
@@ -43,6 +45,15 @@ fn switch() -> impl Strategy<Value = Switch> {
 
 fn fold() -> impl Strategy<Value = Fold> {
     prop_oneof![Just(Fold::Shut), Just(Fold::Open)]
+}
+
+fn matter() -> impl Strategy<Value = Matter> {
+    use Matter::{Failed, NeedsYou, Nothing, UnderWay};
+    prop_oneof![Just(Nothing), Just(UnderWay), Just(NeedsYou), Just(Failed)]
+}
+
+fn network() -> impl Strategy<Value = Network> {
+    prop_oneof![Just(Network::Online), Just(Network::Offline)]
 }
 
 /// The two headers an opening may have.
@@ -355,6 +366,16 @@ proptest! {
         let said = [(led, "tick"), (true, "flip"), (foot, "later")];
         let said: Vec<_> = said.into_iter().filter_map(|(there, said)| there.then_some(said)).collect();
         prop_assert_eq!(view().answers(""), said);
+    }
+
+    #[test]
+    fn no_width_hides_the_mark(matter in matter(), network in network(), mut words in words(), fold in fold()) {
+        let forms = words.len();
+        let longest = words.remove(0);
+        let news = News::Said { matter, network, longest, shorter: words, aside: None };
+        let view = || Topline::new(LayerId("panel"), news.clone(), fold, "flip").alone(Back::Nowhere, || label("Ada"));
+        draw_is_idempotent(view);
+        every_form_has_the_mark(&view(), forms);
     }
 
     /// The opening is one thing in each layout around it.

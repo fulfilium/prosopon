@@ -193,7 +193,7 @@ phone.scene("a wider bar never says less, and cuts no form but the shortest", as
       await open(NARROW, text);
       for (let press = 0; press < presses; press += 1) await turn("Change what is said");
       let least = 0;
-      for (let width = 200; width <= 1400 * (text / 16); width += 20) {
+      for (let width = 200; width <= 1400 * (text / 16); width += 10) {
         await page.viewport(width, 740);
         const now = await says();
         const at = forms.indexOf(now?.words ?? "");
