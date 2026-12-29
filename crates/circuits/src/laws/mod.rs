@@ -61,7 +61,7 @@ impl<S: Set> Question<S> for Row<'_, S> {
 
 impl<S: Set, K: Kind<S>> Ask<S, K> for Row<'_, S> {
     fn ask(self, _: &Layer<S, K>) -> Vec<S::Layers> {
-        let values = self.store.row::<K>(At::new(self.id)).iter();
+        let values = self.store.row::<K, _>(At::new(self.id)).iter();
         values
             .map(|value| K::held(Layer::Is(value.clone())))
             .collect()

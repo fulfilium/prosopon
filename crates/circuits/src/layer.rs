@@ -11,14 +11,27 @@ use crate::set::{Kind, Member, Operation, Set};
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct Id(pub(crate) usize);
 
-/// A layer whose values are of the kind `K`.
-pub struct At<K>(Id, PhantomData<fn() -> K>);
+/// A layer whose values are of the kind `K`, for an operation that hears it in its own place, or in all places when it is
+/// an [`All`].
+pub struct At<K, Heard = OnePlace>(Id, PhantomData<fn() -> (K, Heard)>);
+
+/// A layer that an operation hears in all places.
+pub type All<K> = At<K, EveryPlace>;
+
+pub enum OnePlace {}
+pub enum EveryPlace {}
 
 impl<K> At<K> {
     pub(crate) fn new(id: Id) -> Self {
         At(id, PhantomData)
     }
 
+    pub(crate) fn all(self) -> All<K> {
+        At(self.0, PhantomData)
+    }
+}
+
+impl<K, Heard> At<K, Heard> {
     #[must_use]
     pub fn id(self) -> Id {
         self.0
@@ -27,33 +40,33 @@ impl<K> At<K> {
     /// Where `to` puts it.
     #[must_use]
     pub fn moved(self, to: &dyn Fn(Id) -> Id) -> Self {
-        At::new(to(self.0))
+        At(to(self.0), PhantomData)
     }
 }
 
-impl<K> Clone for At<K> {
+impl<K, Heard> Clone for At<K, Heard> {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<K> Copy for At<K> {}
+impl<K, Heard> Copy for At<K, Heard> {}
 
-impl<K> Debug for At<K> {
+impl<K, Heard> Debug for At<K, Heard> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.0.fmt(f)
     }
 }
 
-impl<K> PartialEq for At<K> {
+impl<K, Heard> PartialEq for At<K, Heard> {
     fn eq(&self, other: &Self) -> bool {
         self.0 == other.0
     }
 }
 
-impl<K> Eq for At<K> {}
+impl<K, Heard> Eq for At<K, Heard> {}
 
-impl<K> Hash for At<K> {
+impl<K, Heard> Hash for At<K, Heard> {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.0.hash(state);
     }

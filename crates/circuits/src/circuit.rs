@@ -44,8 +44,7 @@ pub struct Node<S: Set> {
 
 impl<S: Set> Node<S> {
     /// Its construct, with its parts when they are wiring.
-    #[must_use]
-    pub fn shape(&self) -> Shape {
+    pub(crate) fn shape(&self) -> Shape {
         S::shape(&self.layer)
     }
 
@@ -123,7 +122,7 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
     ///
     /// Two kinds of number do not meet:
     ///
-    /// ```compile_fail,E0308
+    /// ```compile_fail,E0277
     /// # struct Sound;
     /// # impl clocked::Clock for Sound {}
     /// use circuits::{On, numbers::Circuit};
@@ -132,7 +131,7 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
     ///
     /// Nor do two sizes:
     ///
-    /// ```compile_fail,E0308
+    /// ```compile_fail,E0277
     /// # struct Sound;
     /// # impl clocked::Clock for Sound {}
     /// use circuits::{On, numbers::Circuit};
@@ -141,7 +140,7 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
     ///
     /// Nor two clocks:
     ///
-    /// ```compile_fail,E0308
+    /// ```compile_fail,E0277
     /// # struct Sound;
     /// # struct Frame;
     /// # impl clocked::Clock for Sound {}
@@ -156,7 +155,7 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
     ///
     /// A truth is not a number:
     ///
-    /// ```compile_fail,E0277
+    /// ```compile_fail,E0369
     /// # struct Sound;
     /// # impl clocked::Clock for Sound {}
     /// use circuits::{On, numbers::Circuit};
@@ -258,7 +257,7 @@ impl<S: Set, C: Clock, I: Values<S>, O: Values<S>> Circuit<S, On<C, I, O>> {
             .nodes
             .iter()
             .scan(0, |last, node| {
-                *last += if node.is_cut() { 4 } else { 1 };
+                *last += S::started(node.layer.clone(), At::new(Id(0)), 0).len();
                 Some(Id(*last))
             })
             .collect();

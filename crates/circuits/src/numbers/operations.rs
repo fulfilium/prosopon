@@ -4,7 +4,7 @@ use std::hash::Hash;
 use std::ops;
 
 use super::{exponent, scale};
-use crate::layer::{At, Id};
+use crate::layer::{All, At, Id};
 use crate::readings::Counted;
 use crate::run::{Does, Here};
 use crate::set::{Kind, Operation};
@@ -20,14 +20,16 @@ crate::kinds! {
     Wide: f64,
 }
 
-/// What both kinds of number have.
+/// What both kinds of number have. It hears an `A` in its own place, and an `E` in every place.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum Arithmetic<A> {
+pub enum Arithmetic<A, E> {
     Of(Sign, A, A),
     Root(A),
-    /// Of all places.
-    Sum(A),
+    Sum(E),
 }
+
+/// [`Arithmetic`] that gives a `K`.
+pub type Over<K> = Arithmetic<At<K>, All<K>>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Sign {
@@ -39,13 +41,13 @@ pub enum Sign {
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Narrow {
-    Arithmetic(Arithmetic<At<f32>>),
+    Arithmetic(Over<f32>),
     OfWide(At<f64>),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Wide {
-    Arithmetic(Arithmetic<At<f64>>),
+    Arithmetic(Over<f64>),
     OfNarrow(At<f32>),
     Floor(At<f64>),
     Exponent(At<f64>),
@@ -79,7 +81,7 @@ pub trait Numeric:
     const NOTHING: Self;
 
     #[doc(hidden)]
-    fn arithmetic(arithmetic: Arithmetic<At<Self>>) -> <Self as Kind<Numbers>>::Operation;
+    fn arithmetic(arithmetic: Over<Self>) -> <Self as Kind<Numbers>>::Operation;
     #[doc(hidden)]
     fn compared(comparison: Comparison, x: At<Self>, y: At<Self>) -> Compared;
     #[doc(hidden)]
@@ -101,7 +103,7 @@ macro_rules! number {
         impl Numeric for $kind {
             const NOTHING: Self = -0.0;
 
-            fn arithmetic(arithmetic: Arithmetic<At<Self>>) -> $layer {
+            fn arithmetic(arithmetic: Over<Self>) -> $layer {
                 $layer::Arithmetic(arithmetic)
             }
 
@@ -134,7 +136,7 @@ macro_rules! number {
 number!(f32, Narrow, "");
 number!(f64, Wide, "f64");
 
-impl<K: Numeric> Arithmetic<At<K>> {
+impl<K: Numeric> Over<K> {
     fn moved(&self, to: &dyn Fn(Id) -> Id) -> Self {
         match *self {
             Arithmetic::Of(sign, x, y) => Arithmetic::Of(sign, x.moved(to), y.moved(to)),

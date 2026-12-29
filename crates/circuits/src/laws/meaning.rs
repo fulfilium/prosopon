@@ -6,7 +6,7 @@ use std::cell::RefCell;
 
 use super::grow::Grows;
 use crate::circuit::{ClockName, Table};
-use crate::layer::{At, Id, Layer};
+use crate::layer::{All, At, Id, Layer};
 use crate::set::{Ask, Kind, Question, Set};
 
 /// What an operation gives, written without its run.
@@ -28,7 +28,7 @@ impl<S: Grows> There<'_, S> {
         self.meaning.at(part, self.place, self.tick)
     }
 
-    pub fn all<K: Kind<S>>(&self, part: At<K>) -> Vec<K> {
+    pub fn all<K: Kind<S>>(&self, part: All<K>) -> Vec<K> {
         let places = 0..self.meaning.table.node(part.id()).places;
         places
             .map(|place| self.meaning.at(part, place, self.tick))
@@ -103,7 +103,7 @@ impl<'a, S: Grows> Meaning<'a, S> {
         })
     }
 
-    fn at<K: Kind<S>>(&self, at: At<K>, place: usize, tick: usize) -> K {
+    fn at<K: Kind<S>, Heard>(&self, at: At<K, Heard>, place: usize, tick: usize) -> K {
         let value = S::answer(&self.value(at.id(), place, tick), Value);
         *value.downcast().expect("a layer has one kind")
     }

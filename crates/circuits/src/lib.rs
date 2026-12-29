@@ -26,7 +26,7 @@ mod store;
 mod text;
 
 pub use circuit::{Circuit, ClockName, Face, Faces, Node, On, TwoClocks, Values};
-pub use layer::{At, Id, Shape};
+pub use layer::{All, At, Id};
 pub use readings::{Counted, Counts};
 pub use run::{Does, Here, Run, Runs};
 pub use set::{Kind, Operation, Set};
@@ -38,7 +38,7 @@ pub use text::{Close, Constant, Piece, Writes, Written};
 pub mod parts {
     pub use clocked::Clock;
 
-    pub use crate::layer::Layer;
+    pub use crate::layer::{Layer, Shape};
     pub use crate::set::{Answers, Ask, Member};
     pub use crate::store::Store;
 }

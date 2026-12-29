@@ -7,7 +7,7 @@ use std::marker::PhantomData;
 use clocked::Clock;
 
 use crate::circuit::{ClockName, Node, Table};
-use crate::layer::{At, Id, Layer};
+use crate::layer::{All, At, Id, Layer};
 use crate::set::{Kind, Set};
 
 /// The table that a circuit is written in. `'p` belongs to one table, so signals of two circuits do not meet.
@@ -257,9 +257,9 @@ impl<'p, S: Set, C: Clock, K: Kind<S>, const N: usize> Signal<'p, S, C, K, N> {
     #[must_use]
     pub fn across<L: Kind<S>>(
         self,
-        operation: impl FnOnce(At<K>) -> L::Operation,
+        operation: impl FnOnce(All<K>) -> L::Operation,
     ) -> Signal<'p, S, C, L> {
-        self.sheet.write(Layer::Operation(operation(self.at)))
+        self.sheet.write(Layer::Operation(operation(self.at.all())))
     }
 }
 

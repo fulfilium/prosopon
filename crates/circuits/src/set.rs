@@ -10,8 +10,9 @@ use crate::layer::{At, Id, Layer, Shape};
 
 /// A set of operations, for which [`kinds!`](crate::kinds) writes this.
 ///
-/// It owes its circuits three laws. An operation gives the same value for the same values of its parts. What
-/// [`same`](Kind::same) says of two values, no operation contradicts. And constants that are not the same have two texts.
+/// It owes its circuits four laws. An operation gives the same value for the same values of its parts.
+/// [`moved`](Operation::moved) moves each part of it. Two values that are the same by [`same`](Kind::same) are so for each
+/// operation. And two constants or two operations that are not the same have two texts.
 pub trait Set: Copy + Eq + Hash + Debug + 'static {
     /// Its operations that give a truth.
     type Truth: Operation;
@@ -20,7 +21,7 @@ pub trait Set: Copy + Eq + Hash + Debug + 'static {
     type Layers: Clone + Eq + Hash + Debug;
     /// The values of each of its kinds.
     #[doc(hidden)]
-    type Rows: Clone + Default;
+    type Rows: Default;
 
     #[doc(hidden)]
     fn truth(layer: Layer<Self, bool>) -> Self::Layers;
@@ -47,9 +48,10 @@ pub trait Kind<S: Set>: Member<S> + Clone + Debug + 'static {
     fn same(&self) -> impl Eq + Hash;
 }
 
-/// An operation with its parts, an [`At`] for each. Two are equal when they are the same operation on the same parts.
+/// An operation with its parts: an [`At`] for each that it hears in its own place, and an [`All`](crate::All) for one that
+/// it hears in all places. Two are equal when they are the same operation on the same parts.
 pub trait Operation: Clone + Eq + Hash + Debug + 'static {
-    /// The same operation, with each part where `to` puts it.
+    /// The same operation, with each part where `to` puts it. The readings find the parts of an operation by this.
     #[must_use]
     fn moved(&self, to: &dyn Fn(Id) -> Id) -> Self;
 }
@@ -107,7 +109,7 @@ pub trait Answers<Q: Question<Self>>: Set {
 /// Makes a type a [`Set`], from a name for each of its kinds. It writes `Layers` and `Rows` beside it, so a module has one
 /// set. The type after `truths from` has the operations that give a truth.
 ///
-/// What each kind is stands in its [`Kind`], and a reading asks for one trait more. This set has a run and no text:
+/// What each kind is stands in its [`Kind`], and each reading asks for traits of its own. This set has a run and no text:
 ///
 /// ```
 /// use circuits::{At, Circuit, Does, Here, Id, Kind, On, Operation, choose, delay, kinds};
@@ -177,21 +179,21 @@ pub trait Answers<Q: Question<Self>>: Set {
 macro_rules! kinds {
     (
         $set:ident, truths from $truth:ty;
-        $($name:ident: $kind:ty),+ $(,)?
+        $($name:ident: $kind:ty),* $(,)?
     ) => {
         #[doc(hidden)]
         #[derive(Clone, PartialEq, Eq, Hash, Debug)]
         pub enum Layers {
             Truth($crate::parts::Layer<$set, bool>),
-            $($name($crate::parts::Layer<$set, $kind>),)+
+            $($name($crate::parts::Layer<$set, $kind>),)*
         }
 
         #[doc(hidden)]
-        #[derive(Clone, Default)]
+        #[derive(Default)]
         #[allow(non_snake_case, reason = "each is called as its kind")]
         pub struct Rows {
             Truth: Vec<bool>,
-            $($name: Vec<$kind>,)+
+            $($name: Vec<$kind>,)*
         }
 
         impl $crate::Set for $set {
@@ -211,36 +213,36 @@ macro_rules! kinds {
                 &mut rows.Truth
             }
 
-            fn shape(layer: &Layers) -> $crate::Shape {
+            fn shape(layer: &Layers) -> $crate::parts::Shape {
                 match layer {
                     Layers::Truth(layer) => layer.shape(),
-                    $(Layers::$name(layer) => layer.shape(),)+
+                    $(Layers::$name(layer) => layer.shape(),)*
                 }
             }
 
             fn moved(layer: &Layers, to: &dyn Fn($crate::Id) -> $crate::Id) -> Layers {
                 match layer {
                     Layers::Truth(layer) => Layers::Truth(layer.moved(to)),
-                    $(Layers::$name(layer) => Layers::$name(layer.moved(to)),)+
+                    $(Layers::$name(layer) => Layers::$name(layer.moved(to)),)*
                 }
             }
 
             fn started(layer: Layers, again: $crate::At<bool>, row: usize) -> Vec<Layers> {
                 match layer {
                     Layers::Truth(layer) => layer.started(again, row),
-                    $(Layers::$name(layer) => layer.started(again, row),)+
+                    $(Layers::$name(layer) => layer.started(again, row),)*
                 }
             }
         }
 
         impl<Q> $crate::parts::Answers<Q> for $set
         where
-            Q: $crate::parts::Ask<$set, bool> $(+ $crate::parts::Ask<$set, $kind>)+,
+            Q: $crate::parts::Ask<$set, bool> $(+ $crate::parts::Ask<$set, $kind>)*,
         {
             fn answer(layer: &Layers, question: Q) -> Q::Answer {
                 match layer {
                     Layers::Truth(layer) => question.ask(layer),
-                    $(Layers::$name(layer) => question.ask(layer),)+
+                    $(Layers::$name(layer) => question.ask(layer),)*
                 }
             }
         }
@@ -261,6 +263,6 @@ macro_rules! kinds {
             }
 
             $crate::plain_value!([] $set, $kind);
-        )+
+        )*
     };
 }

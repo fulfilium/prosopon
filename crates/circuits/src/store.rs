@@ -5,7 +5,6 @@ use std::ops::Range;
 use crate::layer::{At, Id};
 use crate::set::{Member, Set};
 
-#[derive(Clone)]
 pub struct Store<S: Set> {
     /// The row of each layer, among the values of its kind.
     ranges: Vec<Range<usize>>,
@@ -30,7 +29,7 @@ impl<S: Set> Store<S> {
         self.ranges.push(begins..values.len());
     }
 
-    pub fn row<K: Member<S>>(&self, at: At<K>) -> &[K] {
+    pub fn row<K: Member<S>, Heard>(&self, at: At<K, Heard>) -> &[K] {
         let Id(at) = at.id();
         &K::rows(&self.rows)[self.ranges[at].clone()]
     }

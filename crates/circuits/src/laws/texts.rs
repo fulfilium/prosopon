@@ -8,7 +8,7 @@ use clocked::Clock;
 use super::grow::{Drawn, Frame, Grows, Pool, Shelves, Sound, Tape};
 use super::meaning::{Meant, There};
 use crate::circuit::{Circuit, On};
-use crate::layer::{At, Id};
+use crate::layer::{All, At, Id};
 use crate::readings::Counted;
 use crate::run::{Does, Here};
 use crate::set::{Kind, Operation};
@@ -32,7 +32,7 @@ pub enum Put {
     /// The first text put after the second.
     After(At<String>, At<String>),
     /// All places, one after the other.
-    Joined(At<String>),
+    Joined(All<String>),
 }
 
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]

@@ -3,7 +3,7 @@
 use std::iter;
 
 use crate::circuit::{Circuit, ClockName, Face, Faces, Table, Values};
-use crate::layer::{At, Id, Layer};
+use crate::layer::{All, At, Id, Layer};
 use crate::set::{Answers, Ask, Kind, Question, Set};
 use crate::store::Store;
 
@@ -25,9 +25,9 @@ impl<S: Set> Here<'_, S> {
         &self.now.row(part)[self.place]
     }
 
-    /// The values of a part in all its places, for an operation that [`Signal::across`](crate::Signal::across) writes.
+    /// The values of a part in all its places.
     #[must_use]
-    pub fn all<K: Kind<S>>(&self, part: At<K>) -> &[K] {
+    pub fn all<K: Kind<S>>(&self, part: All<K>) -> &[K] {
         self.now.row(part)
     }
 }
@@ -184,7 +184,7 @@ where
                     .at(if *here.at(*when) { *then } else { *otherwise })
                     .clone(),
                 Layer::Earlier { .. } => self.kept.row(itself)[place].clone(),
-                Layer::Each(one) => here.all(*one)[0].clone(),
+                Layer::Each(one) => self.now.row(*one)[0].clone(),
                 Layer::Operation(operation) => operation.run(&here),
             };
             self.now.row_mut(itself)[place] = value;

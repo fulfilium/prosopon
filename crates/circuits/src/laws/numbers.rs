@@ -4,8 +4,7 @@ use clocked::{Clock, Lanes};
 
 use super::grow::{Drawn, Grows, Pool, Shelves, Tape};
 use super::meaning::{Meant, There};
-use crate::layer::At;
-use crate::numbers::operations::{Arithmetic, Compared, Comparison, Narrow, Sign, Wide};
+use crate::numbers::operations::{Arithmetic, Compared, Comparison, Narrow, Over, Sign, Wide};
 use crate::numbers::{Numbers, Numeric, Sheet, Signal, exponent, scale};
 
 macro_rules! drawn {
@@ -127,7 +126,7 @@ impl Grows for Numbers {
 }
 
 fn arithmetic<K: Numeric>(
-    arithmetic: Arithmetic<At<K>>,
+    arithmetic: Over<K>,
     there: &There<'_, Numbers>,
     sum: impl Fn(Vec<K>) -> K,
 ) -> K {
