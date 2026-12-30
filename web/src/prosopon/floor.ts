@@ -151,6 +151,7 @@ export namespace floor {
     const root = document.documentElement
     // Observing an element twice does nothing, and a new observation reports its first size.
     const sizes = new ResizeObserver(() => publish())
+    const changes = new MutationObserver(() => publish())
     const places = new WeakMap<Element, Place>()
     const placeOf = (e: Element): Place => {
       const known = places.get(e) ?? { held: EMPTY, room: 0, over: { page: null, height: 0, room: 0 } }
@@ -254,6 +255,9 @@ export namespace floor {
         scroll.set(scroller, "--room", room)
       }
       for (const { scroller } of rooms) scroll.refit(scroller)
+      // Nothing else ran meanwhile, so what `changes` holds by now was read above or written here, and a size that a write
+      // here changes is heard by `sizes`.
+      changes.takeRecords()
     }
 
     // A tile's scroll does not bubble, so it is heard on the way down.
@@ -279,7 +283,7 @@ export namespace floor {
     document.addEventListener(ASKED, publish)
     // Read once the caller has drawn what it says it about.
     document.addEventListener(ANSWERED, () => queueMicrotask(publish))
-    new MutationObserver(publish).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "data-head", "data-foot", "class", "style"] })
+    changes.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "data-head", "data-foot", "class", "style"] })
     publish()
   }
 }
