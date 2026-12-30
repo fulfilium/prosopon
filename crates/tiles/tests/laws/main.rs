@@ -4,11 +4,11 @@ mod cases;
 mod check;
 mod dock;
 mod laws;
+mod lines;
 /// The example, whose test runs its `main` and the arrangement it asserts.
 #[path = "../../examples/notes.rs"]
 mod notes;
 mod page;
-mod past;
 mod policy;
 mod put;
 mod running;

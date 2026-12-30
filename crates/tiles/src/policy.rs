@@ -3,8 +3,6 @@
 
 use std::num::NonZeroU8;
 
-use super::node::Share;
-
 /// One value for every tree of a lineage: `Tiles::new` takes it, and `act`, `arrange`, `print`
 /// and `parse` read it from the tiles. Start from `Policy::default()`, the rule of Miller
 /// columns, and change it with `with_most` and `with_beside`.
@@ -12,19 +10,18 @@ use super::node::Share;
 pub struct Policy {
     most: NonZeroU8,
     beside: Beside,
-    steps: Share,
 }
 
-/// What an open beside the focused tile does with the free tiles after it in its node. Either
+/// What an open beside the focused tile does with the free tiles after it in its row. Either
 /// way the page stands right after the focused tile, takes the focus and stays before a pinned
 /// end; where the workspace holds the policy's `most` free tiles already, the page replaces the
 /// focused leaf instead, under both.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Beside {
-    /// They close, and the page takes the share of the first: each page opens to the right of the
-    /// page it was opened from and replaces what stood there.
+    /// They close, and the page takes their room, so the line after the focused tile stays: each
+    /// page opens to the right of the page it was opened from and replaces what stood there.
     Replace,
-    /// They stay, after the page, which takes the share it declares (`Page::share`).
+    /// They stay, after the page, which divides the focused tile's room with it.
     Insert,
 }
 
@@ -41,14 +38,6 @@ impl Policy {
         Policy { beside, ..self }
     }
 
-    /// The same policy with `steps` as the largest weight a divider's stops give a child; the
-    /// arrangement costs its square. It is the policy's, not the measures': it does not change with
-    /// the viewport, and it goes with the weights the host gives (`Page::share`).
-    #[must_use]
-    pub fn with_steps(self, steps: Share) -> Policy {
-        Policy { steps, ..self }
-    }
-
     /// The most free tiles a workspace holds; its pinned end is not counted, so a docked page
     /// never costs a person a page. An open or a `Below` that would make more opens here, so a
     /// bound of one opens every page in place of the focused one.
@@ -62,11 +51,6 @@ impl Policy {
         self.beside
     }
 
-    #[must_use]
-    pub fn steps(self) -> Share {
-        self.steps
-    }
-
     pub(crate) fn bound(self) -> usize {
         usize::from(self.most.get())
     }
@@ -77,7 +61,6 @@ impl Default for Policy {
         Policy {
             most: NonZeroU8::MIN.saturating_add(3),
             beside: Beside::Replace,
-            steps: Share::THREE,
         }
     }
 }

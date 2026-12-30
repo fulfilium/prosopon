@@ -2,24 +2,20 @@
 //! focus.
 
 use proptest::prelude::*;
-use tiles::{Act, Address, Fit, Leaf, Node, Tiles, act, arrange, follow, go, print, switch};
+use tiles::{Act, Address, Leaf, Tabs, Tiles, Tree, act, arrange, follow, go, print, switch};
 
 use super::laws::cases;
 use super::page::Pg;
 use super::runs::{page, run, states};
 
-fn names(home: &Node<Pg>) -> Vec<Pg> {
-    home.parts().map(|p| p.tree.focused().clone()).collect()
+fn names(home: &Tabs<Tree<Pg>>) -> Vec<Pg> {
+    home.iter().map(|w| w.focused().clone()).collect()
 }
 
 /// What each workspace shows, in the root's order.
 fn shown(tiles: &Tiles<Pg>) -> Vec<Vec<Pg>> {
     let pages = |leaves: Vec<&Leaf<Pg>>| leaves.into_iter().map(|l| l.page().clone()).collect();
-    tiles
-        .root()
-        .parts()
-        .map(|p| pages(p.tree.leaves()))
-        .collect()
+    tiles.root().iter().map(|w| pages(w.leaves())).collect()
 }
 
 proptest! {
@@ -35,7 +31,7 @@ proptest! {
                 let crumbs: Vec<_> = row.shown.into_iter().chain(row.more).collect();
                 let pages: Vec<Pg> = crumbs.iter().map(|c| c.page.clone()).collect();
                 prop_assert_eq!(pages, named.clone());
-                let focused: Vec<_> = t.root().parts().map(|p| p.tree.focused().id()).collect();
+                let focused: Vec<_> = t.root().iter().map(|w| w.focused().id()).collect();
                 prop_assert_eq!(crumbs.iter().map(|c| c.to).collect::<Vec<_>>(), focused);
             }
         }
@@ -80,16 +76,13 @@ proptest! {
     }
 
     /// The address a crumb leads by (`tileshost::draw`: the crumb's leaf focused, and what is held
-    /// let go) leads, pressed, to the tree it was printed from, whichever leaf the crumb names that a
-    /// person can press: of tabs one in the workspace in focus, the only one drawn, and of a root
-    /// that fits any.
+    /// let go) leads, pressed, to the tree it was printed from, whichever leaf of the workspace in
+    /// focus, the only one drawn, the crumb names.
     #[test]
     fn a_crumbs_address_leads_where_it_was_printed_from((home, _m, first, steps) in run()) {
         let address = |t: Tiles<Pg>| print(&act(t, Act::Release));
         for (_, _, t, _) in states(home.clone(), first, &steps) {
-            let drawn = |i: &usize| t.root().fit == Fit::Fits || *i == t.root().index();
-            let parts = t.root().parts().enumerate().filter(|(i, _)| drawn(i));
-            for leaf in parts.flat_map(|(_, p)| p.tree.leaves()) {
+            for leaf in t.root().focus.leaves() {
                 let printed = address(act(t.clone(), Act::Focus(leaf.id())));
                 prop_assert_eq!(address(go(&printed, &t)), printed);
             }

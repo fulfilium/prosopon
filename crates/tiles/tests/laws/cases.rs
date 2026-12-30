@@ -1,11 +1,12 @@
 //! The design note's worked cases (§2, §5 and §8), with its numbers.
 
 use tiles::{
-    Act, Address, Arranged, At, Axis, Fit, Id, Leaf, Node, Part, Policy, Px, Rect, Share, Tiles,
-    Tree, Viewport, act, arrange, follow, parse, print,
+    Act, Address, Arranged, At, Axis, Id, Leaf, Policy, Px, Rect, Tabs, Tiles, Tree, Viewport, act,
+    arrange, follow, parse, print,
 };
 
 use super::page::{Kind, MEASURES as M, Pg, pg};
+use super::runs::{Sketch, tabs};
 
 fn at(w: u32, h: u32) -> Viewport {
     Viewport { w: Px(w), h: Px(h) }
@@ -20,42 +21,25 @@ fn rect(x: u32, y: u32, w: u32, h: u32) -> Rect {
     }
 }
 
-fn leaf(p: Pg) -> Tree<Pg> {
-    Tree::Leaf(p)
+fn leaf(p: Pg) -> Sketch {
+    Sketch::Leaf(p)
 }
 
-fn part(share: Share, tree: Tree<Pg>) -> Part<Pg> {
-    Part::new(share, tree)
+/// A row across, each pane as large as its number beside the others', focused on `at`.
+fn across(panes: Vec<(u16, Sketch)>, at: usize) -> Tree<Pg> {
+    Sketch::Row(panes, at).tree(Axis::Across)
 }
 
-fn node(axis: Axis, before: Vec<Part<Pg>>, focus: Part<Pg>, after: Vec<Part<Pg>>) -> Node<Pg> {
-    Node {
-        axis,
-        fit: Fit::Fits,
-        before,
-        focus: Box::new(focus),
-        after,
-    }
-}
-
-/// The root of eight workspaces, the first of which is `first`; the others are lists.
-fn root(first: Tree<Pg>) -> Node<Pg> {
-    let rest = (1..8)
-        .map(|n| part(Share::ONE, leaf(pg(Kind::List, n))))
-        .collect();
-    Node {
-        axis: Axis::Across,
-        fit: Fit::Never,
-        before: Vec::new(),
-        focus: Box::new(part(Share::ONE, first)),
-        after: rest,
-    }
+/// Eight workspaces, the first of which is `first`; the others are lists.
+fn root(first: Tree<Pg>) -> Tabs<Tree<Pg>> {
+    let lists = (1..8).map(|n| Tree::Leaf(pg(Kind::List, n)));
+    tabs(std::iter::once(first).chain(lists).collect(), |_| 0)
 }
 
 fn id(t: &Tiles<Pg>, p: &Pg) -> Id {
     t.root()
-        .parts()
-        .flat_map(|q| q.tree.leaves())
+        .iter()
+        .flat_map(Tree::leaves)
         .find(|l| l.page() == p)
         .map(Leaf::id)
         .expect("the page is in the tree")
@@ -65,7 +49,7 @@ fn tile(a: &Arranged<Pg>, id: Id) -> Option<Rect> {
     a.tiles.iter().find(|t| t.id == id).map(|t| t.rect)
 }
 
-fn new(home: Node<Pg>) -> Tiles<Pg> {
+fn new(home: Tabs<Tree<Pg>>) -> Tiles<Pg> {
     Tiles::new(home, Policy::default()).expect("the case's home is well formed")
 }
 
@@ -102,16 +86,11 @@ fn side() -> Pg {
     pg(Kind::Side, 0)
 }
 
-/// The Todos workspace: the list (One), a todo (Two) and the pinned side page (One), focused on
-/// the todo.
+/// The Todos workspace: the list, a todo twice as wide and the pinned side page, focused on the
+/// todo.
 fn three() -> Tiles<Pg> {
-    let ws = node(
-        Axis::Across,
-        vec![part(Share::ONE, leaf(list()))],
-        part(Share::TWO, leaf(todo())),
-        vec![part(Share::ONE, leaf(side()))],
-    );
-    new(root(Tree::Node(ws)))
+    let panes = vec![(1, leaf(list())), (2, leaf(todo())), (1, leaf(side()))];
+    new(root(across(panes, 1)))
 }
 
 #[test]
@@ -161,8 +140,8 @@ fn at_1440_px_all_three_are_drawn_and_the_side_page_is_clamped_to_its_least() {
     assert_eq!(a.rows.len(), 1, "the bar alone: the Todos row is empty");
     assert_eq!(bar(&a).rect, rect(0, 0, 1440, 44));
     assert_eq!(bar(&a).shown.len(), 8);
-    assert_eq!(tile(&a, id(&t, &list())), Some(rect(0, 44, 347, 756)));
-    assert_eq!(tile(&a, id(&t, &todo())), Some(rect(371, 44, 693, 756)));
+    assert_eq!(tile(&a, id(&t, &list())), Some(rect(0, 44, 348, 756)));
+    assert_eq!(tile(&a, id(&t, &todo())), Some(rect(372, 44, 692, 756)));
     assert_eq!(tile(&a, id(&t, &side())), Some(rect(1088, 44, 352, 756)));
     assert_eq!(a.dividers.len(), 2);
 }
@@ -170,28 +149,26 @@ fn at_1440_px_all_three_are_drawn_and_the_side_page_is_clamped_to_its_least() {
 /// Three lists one above the other, made with `Below`, focused on the middle one.
 fn stacked() -> (Tiles<Pg>, [Pg; 3]) {
     let [inbox, mail, todos] = [pg(Kind::List, 10), pg(Kind::List, 11), pg(Kind::List, 12)];
-    let ws = node(
-        Axis::Down,
-        vec![part(Share::ONE, leaf(inbox.clone()))],
-        part(Share::ONE, leaf(mail.clone())),
-        vec![part(Share::ONE, leaf(todos.clone()))],
-    );
-    (new(root(Tree::Node(ws))), [inbox, mail, todos])
+    let lists = [&inbox, &mail, &todos].map(|p| (1, leaf(p.clone())));
+    let ws = Sketch::Row(lists.into(), 1).tree(Axis::Down);
+    (new(root(ws)), [inbox, mail, todos])
 }
 
 #[test]
 fn three_lists_stack_on_a_portrait_tablet_and_stand_two_across_on_a_landscape_phone() {
     let (t, [inbox, mail, todos]) = stacked();
     let a = arrange(&t, at(800, 1280), &M);
-    // 1,280 less the bar (44) and two dividers (48) leaves 1,188: 396 each.
-    assert_eq!(tile(&a, id(&t, &inbox)), Some(rect(0, 0, 800, 396)));
-    assert_eq!(tile(&a, id(&t, &mail)), Some(rect(0, 420, 800, 396)));
-    assert_eq!(tile(&a, id(&t, &todos)), Some(rect(0, 840, 800, 396)));
+    // 1,280 less the bar (44) leaves 1,236: the lines stand at 412 and 824, 12 px of each gap on
+    // either side.
+    assert_eq!(tile(&a, id(&t, &inbox)), Some(rect(0, 0, 800, 400)));
+    assert_eq!(tile(&a, id(&t, &mail)), Some(rect(0, 424, 800, 388)));
+    assert_eq!(tile(&a, id(&t, &todos)), Some(rect(0, 836, 800, 400)));
     let b = arrange(&t, at(740, 360), &M);
-    // Lower than one page is tall, the pages stand side by side all the same.
+    // Lower than one page is tall, the pages stand side by side all the same. The line is at two
+    // thirds of the row, 493 px, and the last page's least width holds it at 408.
     assert_eq!(b.tiles.len(), 2);
-    assert_eq!(tile(&b, id(&t, &mail)), Some(rect(0, 44, 358, 272)));
-    assert_eq!(tile(&b, id(&t, &todos)), Some(rect(382, 44, 358, 272)));
+    assert_eq!(tile(&b, id(&t, &mail)), Some(rect(0, 44, 396, 272)));
+    assert_eq!(tile(&b, id(&t, &todos)), Some(rect(420, 44, 320, 272)));
     assert_eq!(
         crumbs(&b),
         vec![vec![
@@ -205,22 +182,12 @@ fn three_lists_stack_on_a_portrait_tablet_and_stand_two_across_on_a_landscape_ph
 #[test]
 fn a_split_down_inside_a_split_across() {
     let message = pg(Kind::Column, 1);
-    let down = node(
-        Axis::Down,
-        Vec::new(),
-        part(Share::ONE, leaf(todo())),
-        vec![part(Share::ONE, leaf(message.clone()))],
-    );
-    let ws = node(
-        Axis::Across,
-        vec![part(Share::ONE, leaf(list()))],
-        part(Share::TWO, Tree::Node(down)),
-        Vec::new(),
-    );
-    let t = new(root(Tree::Node(ws)));
+    let down = Sketch::Row(vec![(1, leaf(todo())), (1, leaf(message.clone()))], 0);
+    let t = new(root(across(vec![(1, leaf(list())), (2, down)], 1)));
     let a = arrange(&t, at(900, 800), &M);
-    assert_eq!(tile(&a, id(&t, &todo())), Some(rect(0, 44, 900, 344)));
-    assert_eq!(tile(&a, id(&t, &message)), Some(rect(0, 412, 900, 344)));
+    // The line is half of the way down the desk's 756 px, and the row of crumbs is above it.
+    assert_eq!(tile(&a, id(&t, &todo())), Some(rect(0, 44, 900, 322)));
+    assert_eq!(tile(&a, id(&t, &message)), Some(rect(0, 390, 900, 366)));
     assert_eq!(tile(&a, id(&t, &list())), None);
     assert_eq!(
         crumbs(&a),
@@ -230,14 +197,14 @@ fn a_split_down_inside_a_split_across() {
         ]]
     );
     let b = arrange(&t, at(1440, 800), &M);
-    assert_eq!(tile(&b, id(&t, &list())), Some(rect(0, 44, 472, 756)));
-    assert_eq!(tile(&b, id(&t, &todo())), Some(rect(496, 44, 944, 366)));
-    assert_eq!(tile(&b, id(&t, &message)), Some(rect(496, 434, 944, 366)));
+    assert_eq!(tile(&b, id(&t, &list())), Some(rect(0, 44, 468, 756)));
+    assert_eq!(tile(&b, id(&t, &todo())), Some(rect(492, 44, 948, 366)));
+    assert_eq!(tile(&b, id(&t, &message)), Some(rect(492, 434, 948, 366)));
 }
 
 /// The home: eight workspaces of one list each.
 fn home() -> Tiles<Pg> {
-    new(root(leaf(list())))
+    new(root(Tree::Leaf(list())))
 }
 
 #[test]
@@ -265,7 +232,6 @@ fn a_bare_address_is_the_home_with_its_page_opened_from_it() {
 fn shown(t: &Tiles<Pg>) -> Vec<Pg> {
     t.root()
         .focus
-        .tree
         .leaves()
         .into_iter()
         .map(|l| l.page().clone())
@@ -275,7 +241,8 @@ fn shown(t: &Tiles<Pg>) -> Vec<Pg> {
 #[test]
 fn an_open_from_a_page_on_the_chain_opens_the_rest_of_the_chain_first() {
     let slide = pg(Kind::Slide, 1);
-    // From the list, the slide's todo opens beside it and the slide after: the tree its bare address reads as.
+    // From the list, the slide's todo opens beside it and the slide after: the tree its bare
+    // address reads as.
     let opened = follow(home(), slide.clone());
     assert_eq!(
         shown(&opened),
@@ -300,7 +267,7 @@ fn the_1440_px_tree_prints_with_its_other_workspaces_left_out() {
     let t = act(t.clone(), Act::Focus(id(&t, &todo())));
     assert_eq!(
         print(&t),
-        "0todo-(~*)~|!(|(list%2F0,2*,side%270%2C%5E%7C%21%3A),,,,,,,)"
+        "0todo-(~*)~|!(|(list%2F0,*,side%270%2C%5E%7C%21%3A),,,,,,,)"
     );
 }
 
@@ -308,23 +275,9 @@ fn the_1440_px_tree_prints_with_its_other_workspaces_left_out() {
 #[test]
 fn a_slide_deck_arranges_its_presenter_and_its_audience() {
     let (slide, notes, next) = (pg(Kind::Slide, 0), pg(Kind::List, 0), pg(Kind::Slide, 1));
-    let column = node(
-        Axis::Down,
-        Vec::new(),
-        part(Share::ONE, leaf(notes.clone())),
-        vec![part(Share::ONE, leaf(next.clone()))],
-    );
-    let deck = node(
-        Axis::Across,
-        Vec::new(),
-        part(Share::TWO, leaf(slide.clone())),
-        vec![part(Share::ONE, Tree::Node(column))],
-    );
-    let presenter = new(Node::of(
-        Axis::Across,
-        Fit::Never,
-        part(Share::ONE, Tree::Node(deck)),
-    ));
+    let column = Sketch::Row(vec![(1, leaf(notes.clone())), (1, leaf(next.clone()))], 0);
+    let deck = across(vec![(2, leaf(slide.clone())), (1, column)], 0);
+    let presenter = new(Tabs::of(deck));
     let a = arrange(&presenter, at(1920, 1080), &M);
     assert!(a.rows.is_empty(), "a root of one child draws no row");
     assert_eq!(a.dividers.len(), 2);
@@ -337,22 +290,18 @@ fn a_slide_deck_arranges_its_presenter_and_its_audience() {
     };
     assert_eq!(
         placed(&slide),
-        (rect(0, 0, 1264, 1080), rect(0, 184, 1264, 711))
+        (rect(0, 0, 1268, 1080), rect(0, 183, 1268, 713))
     );
     assert_eq!(
         placed(&notes),
-        (rect(1288, 0, 632, 528), rect(1288, 0, 632, 528))
+        (rect(1292, 0, 628, 528), rect(1292, 0, 628, 528))
     );
     assert_eq!(
         placed(&next),
-        (rect(1288, 552, 632, 528), rect(1288, 638, 632, 355))
+        (rect(1292, 552, 628, 528), rect(1292, 639, 628, 353))
     );
 
-    let audience = new(Node::of(
-        Axis::Across,
-        Fit::Never,
-        part(Share::ONE, leaf(slide.clone())),
-    ));
+    let audience = new(Tabs::of(Tree::Leaf(slide.clone())));
     let b = arrange(&audience, at(1600, 1200), &M);
     assert!(b.rows.is_empty() && b.dividers.is_empty());
     assert_eq!(
@@ -361,74 +310,12 @@ fn a_slide_deck_arranges_its_presenter_and_its_audience() {
     );
 }
 
-/// A weight prints as its decimal digits before the child, and one prints nothing, so every
-/// address of a weight of one to three reads as it did. A weight of two is the todo's own here,
-/// which the bare address reads, so it prints bare.
-#[test]
-fn a_weight_prints_in_decimal_and_one_prints_nothing() {
-    let (list, todo) = (list(), todo());
-    let t = act(home(), Act::Open(todo.clone()));
-    let share = |w: u8| Share::of(w).expect("a weight from one");
-    for (weight, printed) in [(1, ""), (3, "3"), (12, "12"), (255, "255")] {
-        let resized = act(
-            t.clone(),
-            Act::Resize {
-                before: id(&t, &list),
-                after: id(&t, &todo),
-                shares: [share(1), share(weight)],
-            },
-        );
-        let s = print(&resized);
-        assert!(
-            s.ends_with(&format!("(list%2F0,{printed}*),,,,,,,)")),
-            "{s}"
-        );
-        assert_eq!(
-            parse(&s, &home()).root().map(&Leaf::page),
-            resized.root().map(&Leaf::page)
-        );
-    }
-    assert_eq!(print(&t), todo.print());
-}
-
-/// The weights the focused workspace's node gives its children, in the tree `address` reads.
-fn weights(address: &str) -> Vec<u8> {
-    match &parse(address, &home()).root().focus.tree {
-        Tree::Node(n) => n.parts().map(|p| p.share.weight()).collect(),
-        Tree::Leaf(_) => Vec::new(),
-    }
-}
-
-/// A weight is the longest run of digits that starts with 1 to 9: 2 to 11 read and print as
-/// written, and 256 and 300 are no share, so the address is no tree and reads as its head alone. A
-/// share that starts with a zero is no share either, and the digits that follow it are no page's
-/// print. A hand-written `21` is twenty-one, never two and then a one.
-#[test]
-fn a_weight_reads_as_its_decimal_run_and_a_run_past_255_or_after_a_zero_is_no_tree() {
-    for weight in 2..=11 {
-        let s = format!("list/1~|!(|(list%2F0,{weight}*),,,,,,,)");
-        assert_eq!(weights(&s), [1, weight], "{s}");
-        assert_eq!(print(&parse(&s, &home())), s);
-    }
-    assert_eq!(weights("list/1~|!(|(list%2F0,21*),,,,,,,)"), [1, 21]);
-    let head = weights("list/1");
-    for refused in ["256", "300", "0", "00", "01"] {
-        let s = format!("list/1~|!(|(list%2F0,{refused}*),,,,,,,)");
-        assert_eq!(weights(&s), head, "{s}");
-    }
-}
-
 /// A todo drawn alone on a phone with the list behind it: moving it before the list changes only
 /// the place of a page, so the history reads its entry again, and a focus on the list pushes.
 #[test]
 fn a_move_of_a_drawn_page_is_the_entry_read_again() {
-    let ws = node(
-        Axis::Across,
-        vec![part(Share::ONE, leaf(list()))],
-        part(Share::TWO, leaf(todo())),
-        vec![],
-    );
-    let from = new(root(Tree::Node(ws)));
+    let panes = vec![(1, leaf(list())), (2, leaf(todo()))];
+    let from = new(root(across(panes, 1)));
     let phone = at(360, 640);
     let moved = act(from.clone(), Act::Move(tiles::Dir::Left));
     assert_eq!(moved.focused().page(), &todo());

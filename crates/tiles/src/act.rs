@@ -1,13 +1,14 @@
 //! What a person does to the tree. No act reads a viewport, so a resize never changes the tree.
 
 use super::Tiles;
-use super::hole::{Hole, Level, descend};
 use super::leaf::{Id, Leaf};
-use super::node::{Axis, Fit, Node, Part, Share};
 use super::open;
+use super::opening::{opening, slid, undocked};
 use super::page::{Page, Pin};
+use super::panes::{Axis, End};
+use super::place::Place;
 use super::put::put;
-use super::tree::Tree;
+use super::tree::{Spot, Tree};
 
 /// What a person or a host does to the tree, as data: `act` is the one function that applies it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,48 +19,57 @@ pub enum Act<P> {
     /// pinned leaf is the same open from the free leaf before it (`open::origin`). `follow` opens
     /// a page's `home` chain first, as its bare address reads.
     Open(P),
-    /// The focused leaf becomes a node down with the page below it: the one act that makes a node
-    /// down. From a pinned leaf, it is made from the free leaf before it. A pinned page opens as
-    /// `Open` opens it: one page; a chain is `follow`'s.
+    /// The page goes right below the focused leaf: after it in its row where that row runs down,
+    /// and else in a new row down that the two of them are. The one act that makes a row down. From
+    /// a pinned leaf, it is made from the free leaf before it; one alone in its workspace has the
+    /// page above it. A pinned page opens as `Open` opens it: one page; a chain is `follow`'s.
     Below(P),
-    /// Removes the focused leaf; the neighbour before it takes the focus, else the one after. A
-    /// node left with one child is replaced by it. A workspace's last free leaf stays, and so does
-    /// its last leaf. Beside a page `Hold` docked, the close is the one made without it.
+    /// Removes the focused leaf. The pane before it takes its room and the focus, so the line
+    /// before it goes; for the first pane, the one after and the line after. Every other line
+    /// stays, so a close right after an open leaves the tree as it was. A row left with one pane is
+    /// replaced by it. A workspace's last free leaf stays, and so does its last leaf.
     Close,
     /// Focuses the leaf `Id`: a crumb's, a tile's, or a workspace's.
     Focus(Id),
-    /// Swaps the focused child with its neighbour, in the nearest node below the root on the
-    /// direction's axis that has one; nothing moves when either child holds a pinned leaf.
+    /// Swaps the focused pane with its neighbour, in the nearest row on the direction's axis that
+    /// has one: the line between them stays, and the lines inside each go with it, scaled to its
+    /// new room. Nothing moves when either pane holds a pinned leaf.
     Move(Dir),
-    /// Takes the leaf `leaf` from where it stands and puts it next to the leaf `beside`, on `edge`:
-    /// a sibling where `beside`'s node fits and runs that way, else beside it in a new node. The
-    /// leaf keeps its id, page and share and stays in its workspace, so the policy's `most` is never
-    /// reached. Nothing changes for a leaf of another workspace, a pinned leaf, `beside` the leaf
-    /// itself, or an id no tile holds. Beside a pinned leaf, a leaf goes before it. The focused leaf
-    /// stays focused, and a node that loses its focused child focuses the one before, else after.
+    /// Takes the leaf `leaf` from where it stands, as `Close` would, and puts it next to the leaf
+    /// `beside`, on `edge`: in `beside`'s row where that runs along the edge's axis, else in a new
+    /// row of the two. The leaf keeps its id and its page and stays in its workspace, so the
+    /// policy's `most` is never reached. Nothing changes for a leaf that stands there already, a
+    /// leaf of another workspace, a pinned leaf, `beside` the leaf itself, or an id no tile holds.
+    /// Beside a pinned leaf, a leaf goes before it. The focused leaf stays focused.
     Put { leaf: Id, beside: Id, edge: Dir },
-    /// Sets the shares of two neighbouring children of a node that fits, the one holding the
-    /// leaf `before` and the one right after it holding `after`: the children either side of the
-    /// divider that names those leaves (`Divider`). Where no such two children stand, nothing
-    /// changes.
-    Resize {
+    /// The person moved a line: the one between the pane that holds the leaf `before` and the pane
+    /// right after it, which holds `after`. It stands at `to`,
+    /// and a later line between the same two kinds of page opens there (`Habit`). `others` are the
+    /// lines the viewport drew away from their places when the person took this one, each named the
+    /// same way, with the place it was drawn at: they are written first, so the drawing the person
+    /// moved the line in is the tree. No other line moves, except one that would be left on the
+    /// wrong side of this one: it takes the same place. Nothing changes for leaves that no one line
+    /// stands between. `Divider::pulled` makes this act.
+    Slide {
         before: Id,
         after: Id,
-        shares: [Share; 2],
+        to: Place,
+        others: Vec<(Id, Id, Place)>,
     },
     /// A pinned page docked at the focused workspace's end, the focus where it stands: it
-    /// replaces a pinned end of another page, or stands after the workspace's children where the
-    /// workspace is a node across that fits, and otherwise beside the whole workspace in a new
-    /// node across; every other workspace lets its pinned end go, but one that is that
+    /// replaces a pinned end of another page, whose line stays, or stands after the workspace's
+    /// panes where the workspace is a row across, and otherwise beside the whole workspace in a new
+    /// row across. Every other workspace lets its pinned end go, but one that is that
     /// workspace's focused leaf, so one page is docked at a time. A pinned end that has the focus
     /// is the person's and stays, and a free page is not held. `Release` after it is `Release`.
     Hold(P),
     /// Every workspace's pinned end let go, the focus where it stands; one that is its
-    /// workspace's focused leaf stays.
+    /// workspace's focused leaf stays. Where its line stood is kept (`Habit`), so a page of that
+    /// kind held again comes back there.
     Release,
 }
 
-/// Where `Act::Move` swaps the focused child, and the edge `Act::Put` puts a leaf on: before it
+/// Where `Act::Move` swaps the focused pane, and the edge `Act::Put` puts a leaf on: before it
 /// (`Left`, `Up`) or after it, along the axis each names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Dir {
@@ -76,82 +86,111 @@ pub fn act<P: Page>(tiles: Tiles<P>, act: Act<P>) -> Tiles<P> {
         Act::Open(page) => opened(tiles, page),
         Act::Below(page) if page.pin() == Pin::Pinned => opened(tiles, page),
         Act::Below(page) => {
-            let opened = page.share();
             let mut tiles = origin(tiles);
             let new = tiles.mint(page);
+            let most = tiles.policy.bound();
+            tiles.on_workspace(|tree, habits| {
+                open::bounded(tree, new, most, |tree, new| {
+                    let spot = Spot {
+                        path: &tree.here(),
+                        axis: Axis::Down,
+                        side: open::side(&tree),
+                    };
+                    let (tree, at) = tree.insert(&spot, new, &|line| opening(habits, &line));
+                    tree.focus(&at)
+                })
+            })
+        }
+        Act::Close => match (tiles.focused().page().pin(), open::free(&tiles.root.focus)) {
+            (Pin::Free, n) if n <= 1 => tiles,
+            (Pin::Free | Pin::Pinned, _) => tiles.on_workspace(|tree, _| {
+                let here = tree.here();
+                tree.remove(&here).0
+            }),
+        },
+        Act::Focus(id) => focused(tiles, id),
+        Act::Move(dir) => tiles.on_workspace(|tree, _| shifted(tree, dir)),
+        Act::Put { leaf, beside, edge } => put(tiles, leaf, beside, edge),
+        Act::Slide {
+            before,
+            after,
+            to,
+            others,
+        } => {
+            let Tiles {
+                root, mut habits, ..
+            } = tiles;
+            let root = root.map(|_, tree| {
+                let Some((row, k)) = between(&tree, before, after) else {
+                    return tree;
+                };
+                let tree = others.iter().fold(tree, |t, &(before, after, to)| {
+                    match between(&t, before, after) {
+                        Some((row, k)) => t.slide(&row, k, to),
+                        None => t,
+                    }
+                });
+                let tree = tree.slide(&row, k, to);
+                slid(&mut habits, &tree, &row, k);
+                tree
+            });
             Tiles {
-                root: open::bounded(tiles.root, new, tiles.policy.bound(), |root, new| {
-                    descend(root, |h| {
-                        h.put(|leaf| open::wrap(Axis::Down, leaf, new, opened))
-                    })
-                }),
+                root,
+                habits,
                 ..tiles
             }
         }
-        Act::Close => match (tiles.focused().page().pin(), open::free(&tiles.root)) {
-            (Pin::Free, n) if n <= 1 => tiles,
-            (Pin::Free | Pin::Pinned, _) => closed(tiles),
-        },
-        Act::Focus(id) => Tiles {
-            root: open::focus(tiles.root, id),
-            ..tiles
-        },
-        Act::Move(dir) => {
-            let root = tiles.root.on_focus(|tree| shifted(tree, dir)).0;
-            Tiles { root, ..tiles }
-        }
-        Act::Put { leaf, beside, edge } => Tiles {
-            root: put(tiles.root, leaf, beside, edge),
-            ..tiles
-        },
-        Act::Resize {
-            before,
-            after,
-            shares,
-        } => Tiles {
-            root: resized(tiles.root, before, after, shares),
-            ..tiles
-        },
         Act::Hold(page) => held(tiles, page),
         Act::Release => released(tiles),
     }
 }
 
-pub(crate) fn opened<P: Page>(tiles: Tiles<P>, page: P) -> Tiles<P> {
-    if let Some(id) = shown(&tiles, &page) {
-        return Tiles {
-            root: open::focus(tiles.root, id),
+/// The tiles focused on the leaf `id`, in its workspace; as they are where none has it.
+pub(crate) fn focused<P: Page>(tiles: Tiles<P>, id: Id) -> Tiles<P> {
+    let found = tiles
+        .root
+        .iter()
+        .enumerate()
+        .find_map(|(i, w)| Some((i, w.path(&|l| l.id() == id)?)));
+    match found {
+        Some((i, path)) => Tiles {
+            root: tiles.root.select(i).on_focus(|w| w.focus(&path)),
             ..tiles
-        };
+        },
+        None => tiles,
     }
-    one(origin(tiles), page)
+}
+
+/// The row and the pane in it that the line between the leaves `before` and `after` is after.
+fn between<P>(tree: &Tree<Leaf<P>>, before: Id, after: Id) -> Option<(Vec<usize>, usize)> {
+    let mut row = tree.path(&|l| l.id() == before)?;
+    let other = tree.path(&|l| l.id() == after)?;
+    let shared = row.iter().zip(&other).take_while(|(a, b)| a == b).count();
+    let (&k, &next) = (row.get(shared)?, other.get(shared)?);
+    row.truncate(shared);
+    (next == k + 1).then_some((row, k))
+}
+
+pub(crate) fn opened<P: Page>(tiles: Tiles<P>, page: P) -> Tiles<P> {
+    match shown(&tiles, &page) {
+        Some(id) => focused(tiles, id),
+        None => one(origin(tiles), page),
+    }
 }
 
 /// The tiles focused where an open from the focused leaf is made (`open::origin`).
 pub(crate) fn origin<P: Page>(tiles: Tiles<P>) -> Tiles<P> {
-    Tiles {
-        root: open::origin(tiles.root),
-        ..tiles
-    }
+    tiles.on_workspace(|tree, _| open::origin(tree))
 }
 
 pub(crate) fn shown<P: Page>(tiles: &Tiles<P>, page: &P) -> Option<Id> {
-    tiles
-        .root
-        .focus
-        .tree
-        .leaves()
-        .iter()
-        .find(|l| l.page() == page)
-        .map(|l| l.id())
+    let leaves = tiles.root.focus.leaves();
+    leaves.iter().find(|l| l.page() == page).map(|l| l.id())
 }
 
 pub(crate) fn one<P: Page>(tiles: Tiles<P>, page: P) -> Tiles<P> {
     if let Some(id) = shown(&tiles, &page) {
-        return Tiles {
-            root: open::focus(tiles.root, id),
-            ..tiles
-        };
+        return focused(tiles, id);
     }
     if tiles.focused().page().kind() == page.kind() {
         return here(tiles, page);
@@ -159,35 +198,32 @@ pub(crate) fn one<P: Page>(tiles: Tiles<P>, page: P) -> Tiles<P> {
     match page.pin() {
         Pin::Pinned => at_end(tiles, page),
         Pin::Free => {
-            let share = page.share();
             let mut tiles = tiles;
             let new = tiles.mint(page);
             let (most, beside) = (tiles.policy.bound(), tiles.policy.beside());
-            Tiles {
-                root: open::bounded(tiles.root, new, most, |root, new| {
-                    open::beside(root, new, share, beside)
-                }),
-                ..tiles
-            }
+            tiles.on_workspace(|tree, habits| {
+                open::bounded(tree, new, most, |tree, new| {
+                    open::beside(tree, new, beside, &|line| opening(habits, &line))
+                })
+            })
         }
     }
 }
 
 fn here<P: Page>(mut tiles: Tiles<P>, page: P) -> Tiles<P> {
     let new = tiles.mint(page);
-    tiles.root = descend(tiles.root, |h| Hole { leaf: new, ..h }.put(Tree::Leaf));
-    tiles
+    tiles.on_workspace(|tree, _| {
+        let here = tree.here();
+        tree.replace(&here, new)
+    })
 }
 
 /// A pinned page held and focused, or in place of a focused pinned end.
 fn at_end<P: Page>(tiles: Tiles<P>, page: P) -> Tiles<P> {
     let tiles = docked_here(tiles, page.clone());
-    let (end, _) = tiles.root.focus.tree.end();
+    let end = tiles.root.focus.end();
     match (*end.page() == page).then(|| end.id()) {
-        Some(id) => Tiles {
-            root: open::focus(tiles.root, id),
-            ..tiles
-        },
+        Some(id) => focused(tiles, id),
         None => here(tiles, page),
     }
 }
@@ -199,61 +235,45 @@ fn held<P: Page>(tiles: Tiles<P>, page: P) -> Tiles<P> {
     }
 }
 
-/// The pinned page at the focused workspace's end, where `Hold` docks it: a pinned end of the same
-/// page stays the same leaf, moved there if it stands elsewhere, with its share; one of another
-/// page is replaced. A pinned end that has the focus stays as it stands.
+/// The pinned page at the focused workspace's end, where `Hold` docks it: a pinned end there stays
+/// the same leaf if it has the same page, and is replaced if it has another, and its line stays. A
+/// pinned end that stands elsewhere goes there. One that has the focus stays as it stands.
 fn docked_here<P: Page>(mut tiles: Tiles<P>, page: P) -> Tiles<P> {
-    let focused = tiles.focused().id();
-    let (end, path) = tiles.root.focus.tree.end();
-    let kept = match (page.pin(), end.page().pin()) {
+    let tree = &tiles.root.focus;
+    let end = tree.end();
+    let path = tree.path(&|l| l.id() == end.id()).unwrap_or_default();
+    let there = path.len() == 1 && tree.runs(&path) == Axis::Across;
+    let same = *end.page() == page;
+    let pinned = match (page.pin(), end.page().pin()) {
         (Pin::Free, _) => return tiles,
-        (Pin::Pinned, Pin::Pinned) if end.id() == focused => return tiles,
-        (Pin::Pinned, Pin::Pinned) if *end.page() == page => {
-            Some((end.clone(), share_at(&tiles.root.focus.tree, &path)))
+        (Pin::Pinned, Pin::Free) => None,
+        (Pin::Pinned, Pin::Pinned) if end.id() == tree.focused().id() || (there && same) => {
+            return tiles;
         }
-        (Pin::Pinned, Pin::Pinned | Pin::Free) => None,
+        (Pin::Pinned, Pin::Pinned) => Some(end.clone()),
     };
-    let (leaf, share) = kept.unwrap_or_else(|| {
-        let share = page.share();
-        (tiles.mint(page), share)
-    });
-    let root = tiles.root.on_focus(|w| {
-        let without = match w.end().0.page().pin() {
-            Pin::Pinned => undocked(w),
-            Pin::Free => w,
+    let leaf = match pinned.clone() {
+        Some(end) if same => end,
+        Some(_) | None => tiles.mint(page),
+    };
+    tiles.on_workspace(|tree, habits| {
+        if pinned.is_some() && there {
+            return tree.replace(&path, leaf);
+        }
+        let tree = match pinned {
+            Some(_) => tree.remove(&path).0,
+            None => tree,
         };
-        (docked(without, leaf, share), ())
-    });
-    Tiles {
-        root: root.0,
-        ..tiles
-    }
-}
-
-/// The workspace with `new` docked at its end, the focus where it stands.
-fn docked<P: Page>(tree: Tree<Leaf<P>>, new: Leaf<P>, share: Share) -> Tree<Leaf<P>> {
-    let end = Part {
-        share,
-        tree: Tree::Leaf(new),
-    };
-    let (part, focus) = match tree {
-        Tree::Node(mut n) if n.axis == Axis::Across && n.fit == Fit::Fits => {
-            n.after.push(end);
-            return Tree::Node(n);
-        }
-        Tree::Leaf(l) => (l.page().share(), Tree::Leaf(l)),
-        Tree::Node(n) => (Share::TWO, Tree::Node(n)),
-    };
-    Tree::Node(Node {
-        after: vec![end],
-        ..Node::of(
-            Axis::Across,
-            Fit::Fits,
-            Part {
-                share: part,
-                tree: focus,
-            },
-        )
+        let last = match &tree {
+            Tree::Row(Axis::Across, row) => vec![row.len() - 1],
+            Tree::Row(Axis::Down, _) | Tree::Leaf(_) => Vec::new(),
+        };
+        let spot = Spot {
+            path: &last,
+            axis: Axis::Across,
+            side: End::After,
+        };
+        tree.insert(&spot, leaf, &|line| opening(habits, &line)).0
     })
 }
 
@@ -272,215 +292,58 @@ enum Where {
 /// leaf: the person's, in every workspace.
 fn let_go<P: Page>(tiles: Tiles<P>, at: Where) -> Tiles<P> {
     let here = tiles.root.index();
-    let root = tiles.root.map_parts(|i, part| {
-        let (end, _) = part.tree.end();
+    let Tiles {
+        root, mut habits, ..
+    } = tiles;
+    let root = root.map(|i, tree| {
         let named = at == Where::Everywhere || i != here;
         match (
-            end.page().pin(),
-            end.id() == part.tree.focused().id(),
-            named,
+            tree.end().page().pin(),
+            tree.end().id() == tree.focused().id(),
         ) {
-            (Pin::Pinned, false, true) => Part {
-                tree: undocked(part.tree),
-                ..part
-            },
-            (Pin::Free, _, _) | (Pin::Pinned, true, _) | (Pin::Pinned, false, false) => part,
+            (Pin::Pinned, false) if named => undocked(&mut habits, tree),
+            (Pin::Free | Pin::Pinned, _) => tree,
         }
     });
-    Tiles { root, ..tiles }
-}
-
-/// The focused leaf closed. Beside a pinned end where `Hold` docks it, the close is the one the
-/// workspace without it makes, and the end is docked again after; a pinned end anywhere else
-/// stays where it stands.
-fn closed<P: Page>(tiles: Tiles<P>) -> Tiles<P> {
-    let shut = |t: Tiles<P>| Tiles {
-        root: descend(t.root, close).normal_children(),
-        ..t
-    };
-    let (end, path) = tiles.root.focus.tree.end();
-    if end.page().pin() == Pin::Free || end.id() == tiles.focused().id() {
-        return shut(tiles);
+    Tiles {
+        root,
+        habits,
+        ..tiles
     }
-    let (end, share) = (end.clone(), share_at(&tiles.root.focus.tree, &path));
-    let redock = |t: Tiles<P>, end: Leaf<P>| Tiles {
-        root: t.root.on_focus(|w| (docked(w, end, share), ())).0,
-        ..t
-    };
-    let without = Tiles {
-        root: tiles.root.clone().on_focus(|w| (undocked(w), ())).0,
-        ..tiles.clone()
-    };
-    if redock(without.clone(), end.clone()).root == tiles.root {
-        redock(shut(without), end)
-    } else {
-        shut(tiles)
-    }
-}
-
-/// The share of the child at `path`, each child's place from the top of `tree`.
-fn share_at<L>(tree: &Tree<L>, path: &[usize]) -> Share {
-    let mut share = Share::ONE;
-    let mut at = tree;
-    for &i in path {
-        let Tree::Node(n) = at else { break };
-        let Some(part) = n.parts().nth(i) else { break };
-        share = part.share;
-        at = &part.tree;
-    }
-    share
-}
-
-/// The tree without its end leaf, which is not its focused one: a node whose end it is focuses
-/// the child before it, and a node left with one child is replaced by it.
-fn undocked<L>(tree: Tree<L>) -> Tree<L> {
-    let Tree::Node(mut n) = tree else {
-        return tree;
-    };
-    match n.after.pop() {
-        Some(Part {
-            tree: Tree::Leaf(_),
-            ..
-        }) => {}
-        Some(Part { share, tree }) => n.after.push(Part {
-            share,
-            tree: undocked(tree),
-        }),
-        None => match (*n.focus, n.before.pop()) {
-            (
-                Part {
-                    tree: Tree::Leaf(_),
-                    ..
-                },
-                Some(prev),
-            ) => n.focus = Box::new(prev),
-            (Part { share, tree }, prev) => {
-                n.before.extend(prev);
-                n.focus = Box::new(Part {
-                    share,
-                    tree: undocked(tree),
-                });
-            }
-        },
-    }
-    Tree::Node(n).normal()
-}
-
-/// The node without its focused leaf; at the root, or with no other child, unchanged.
-fn close<L>(h: Hole<L>) -> Node<L> {
-    let Hole {
-        axis,
-        fit,
-        mut before,
-        share,
-        leaf,
-        mut after,
-        at,
-    } = h;
-    let next = match (at, before.pop()) {
-        (Level::Below, Some(p)) => Some(p),
-        (Level::Below, None) if !after.is_empty() => Some(after.remove(0)),
-        (Level::Root, Some(p)) => {
-            before.push(p);
-            None
-        }
-        (Level::Below | Level::Root, None) => None,
-    };
-    let focus = Box::new(next.unwrap_or(Part {
-        share,
-        tree: Tree::Leaf(leaf),
-    }));
-    Node {
-        axis,
-        fit,
-        before,
-        focus,
-        after,
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Done {
-    Yes,
-    No,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Side {
-    Before,
-    After,
 }
 
 impl Dir {
-    pub(crate) fn along(self) -> (Axis, Side) {
+    pub(crate) fn along(self) -> (Axis, End) {
         match self {
-            Dir::Left => (Axis::Across, Side::Before),
-            Dir::Right => (Axis::Across, Side::After),
-            Dir::Up => (Axis::Down, Side::Before),
-            Dir::Down => (Axis::Down, Side::After),
+            Dir::Left => (Axis::Across, End::Before),
+            Dir::Right => (Axis::Across, End::After),
+            Dir::Up => (Axis::Down, End::Before),
+            Dir::Down => (Axis::Down, End::After),
         }
     }
 }
 
-fn shifted<P: Page>(tree: Tree<Leaf<P>>, dir: Dir) -> (Tree<Leaf<P>>, Done) {
-    let Tree::Node(n) = tree else {
-        return (tree, Done::No);
-    };
-    let (mut n, done) = n.on_focus(|t| shifted(t, dir));
+/// The tree with the focused pane and its neighbour in each other's places, in the nearest row that
+/// has one that way.
+fn shifted<P: Page>(tree: Tree<Leaf<P>>, dir: Dir) -> Tree<Leaf<P>> {
     let (axis, side) = dir.along();
-    let held = |p: &Part<Leaf<P>>| {
-        p.tree
-            .leaves()
-            .iter()
-            .any(|l| l.page().pin() == Pin::Pinned)
-    };
-    let done = match (done, n.axis == axis, side) {
-        (Done::Yes, _, _) | (Done::No, false, _) => done,
-        (Done::No, true, Side::After) => match n.after.first() {
-            None => Done::No,
-            Some(next) if held(next) || held(&n.focus) => Done::Yes,
-            Some(_) => {
-                let next = n.after.remove(0);
-                n.before.push(next);
-                Done::Yes
-            }
-        },
-        (Done::No, true, Side::Before) => match n.before.last() {
-            None => Done::No,
-            Some(prev) if held(prev) || held(&n.focus) => Done::Yes,
-            Some(_) => {
-                let prev = n.before.remove(n.before.len() - 1);
-                n.after.insert(0, prev);
-                Done::Yes
-            }
-        },
-    };
-    (Tree::Node(n), done)
-}
-
-fn resized<P>(n: Node<Leaf<P>>, before: Id, after: Id, shares: [Share; 2]) -> Node<Leaf<P>> {
-    let holding = |id: Id| {
-        n.parts()
-            .position(|p| p.tree.leaves().iter().any(|l| l.id() == id))
-    };
-    match (holding(before), holding(after), n.fit) {
-        (Some(i), Some(j), Fit::Fits) if j == i + 1 => n.map_parts(|k, part| Part {
-            share: match k {
-                k if k == i => shares[0],
-                k if k == j => shares[1],
-                _ => part.share,
-            },
-            ..part
-        }),
-        (Some(i), Some(j), Fit::Fits | Fit::Never) if i == j => {
-            n.map_parts(|k, part| match part.tree {
-                Tree::Node(c) if k == i => Part {
-                    tree: Tree::Node(resized(c, before, after, shares)),
-                    ..part
-                },
-                tree => Part { tree, ..part },
-            })
+    let mut path = tree.here();
+    while let Some(k) = path.last().copied() {
+        let row = tree.siblings(&path);
+        let first = match side {
+            End::Before => k.checked_sub(1),
+            End::After => (k + 1 < row.len()).then_some(k),
+        };
+        let two = first.filter(|_| tree.runs(&path) == axis);
+        path.pop();
+        if let Some(first) = two {
+            let pinned = row.iter().skip(first).take(2).any(|p| open::pinned(p));
+            return if pinned {
+                tree
+            } else {
+                tree.swap(&path, first)
+            };
         }
-        _ => n,
     }
+    tree
 }

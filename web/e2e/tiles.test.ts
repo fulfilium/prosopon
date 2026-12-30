@@ -82,18 +82,57 @@ app.scene("a page hidden keeps what was typed in it, and has it again when it is
   await app.page.viewport(...WIDE);
 });
 
-app.scene("a divider is dragged to the stop nearest the pointer, and stepped by its keys", async () => {
+app.scene("the first of three lines moves as far as the pointer, and the panes past the next line keep their width", async () => {
+  await app.page.viewport(2560, 800);
+  await open("/note/1~|!(|(%2F,*,%2Fnote%2F2,%2Fnote%2F3))");
+  assert.equal(await app.page.evaluate<number>(`${tiles}.length`), 4);
+  const widths = (): Promise<number[]> => app.page.evaluate<number[]>(`[...${tiles}].map((t) => Math.round(t.getBoundingClientRect().width))`);
+  const line = (): Promise<[number, number]> =>
+    app.page.evaluate<[number, number]>(`(() => { const r = document.querySelector(".prosopon-tileline").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 4] })()`);
+  // A finger's move reaches the page with the next frame.
+  const reads = async (expected: readonly number[], when: string): Promise<void> => {
+    await app.page.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`);
+    assert.deepEqual(await widths(), expected, when);
+  };
+  const address = await app.page.evaluate<string>(`location.hash`);
+  try {
+    for (const { by, off, move } of [
+      { by: "Mouse", off: 0, move: -90 },
+      { by: "Finger", off: 18, move: 60 },
+    ] as const) {
+      await app.page.touchscreen(by === "Finger");
+      const [x, y] = await line();
+      const before = await widths();
+      const [first = 0, second = 0, ...others] = before;
+      const moved = [first + move, second - move, ...others];
+      await app.page.pointer("Down", [x + off, y], by);
+      for (const part of [0.5, 1]) await app.page.pointer("Move", [x + off + move * part, y], by);
+      await reads(moved, `while the ${by} holds the line`);
+      await app.page.press("Escape");
+      await reads(before, "Escape puts the line back");
+      await app.page.pointer("Up", [x + off + move, y], by);
+      await reads(before, "and letting go then keeps nothing");
+      await app.page.drag([0, 0.5, 1].map((part) => [x + off + move * part, y] as const), by);
+      await reads(moved, `after the ${by} let the line go`);
+    }
+  } finally {
+    await app.page.touchscreen(false);
+  }
+  assert.equal(await app.page.evaluate<string>(`location.hash`), address, "no address holds a line");
+  await app.page.viewport(...WIDE);
+});
+
+app.scene("a divider's keys take its line to the ends of where it may stand, and to the notches between them", async () => {
   await open("/note/2");
-  const start = await width(0);
-  const box = await app.page.evaluate<[number, number]>(`(() => { const r = document.querySelector(".prosopon-tileline").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] })()`);
-  await app.page.drag([[box[0], box[1]], [box[0] + 150, box[1]], [box[0] + 300, box[1]]], "Mouse");
-  await app.page.waitFor(`document.querySelector(".prosopon-tileline").getAttribute("aria-valuenow") !== null`);
-  const dragged = await width(0);
-  assert.ok(dragged > start, `the list grew from ${start} to ${dragged}`);
+  const now = (name: string): Promise<number> => app.page.evaluate<number>(`Number(document.querySelector(".prosopon-tileline").getAttribute("aria-value${name}"))`);
   await app.page.evaluate(`document.querySelector(".prosopon-tileline").focus(); true`);
   await app.page.press("Home");
-  await app.page.waitFor(`document.querySelector(".prosopon-tileline").getAttribute("aria-valuenow") === "0"`);
-  assert.ok((await width(0)) < dragged, "Home takes the divider to its first stop");
+  assert.equal(await now("now"), await now("min"));
+  const least = await width(0);
+  await app.page.press("ArrowRight");
+  assert.ok((await width(0)) > least, "the arrow takes the line on");
+  await app.page.press("End");
+  assert.equal(await now("now"), await now("max"));
 });
 
 app.scene("the pinned page is docked beside the tiles and let go by its close button", async () => {

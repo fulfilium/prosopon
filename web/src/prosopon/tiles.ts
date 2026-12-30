@@ -1,7 +1,8 @@
 // The browser host of tiles (`crates/tiles`, drawn by `crates/tileshost`). `draw` makes the DOM equal to the application's
 // drawing, writing a style or a row's crumbs only where they differ. The host reads only the room the tiles stand in.
 // Every act on the tree goes through the application's circuit: a link followed in a tile and its page's request are
-// requests from that tile, a divider's drag, tap and keys resize it, and the tree moves only when the address does (`go`).
+// requests from that tile, which the circuit answers with an address to go to (`go`), and a divider's drag, tap and keys
+// pull its line. No address holds a line, so a pull moves no address and Back moves no line.
 //
 // A page keeps running while the tree holds its leaf, drawn or behind (`Drawing.behind`): hidden, its element is out of the
 // document (`placing`), keeping what was typed in it, and where its scroller stood is put back when it is drawn again. The
@@ -11,7 +12,7 @@
 // What the application supplies is `Spec`: how to start its circuit, how to load a page into a tile, how to write a row's
 // crumbs, and how a link in a tile is followed. The host names no page, route or store.
 
-import type { Area, Crumbs, Drawing, Drawn, Line, Notch, Opens, Pinned } from "../wire/generated/tileshost"
+import type { Area, Crumbs, Drawing, Drawn, Line, Opens, Pinned, Pull } from "../wire/generated/tileshost"
 import names from "./names"
 import placing from "./placing"
 import scroll from "./scroll"
@@ -29,8 +30,10 @@ export namespace tiles {
     // The address moved to `url`.
     readonly changed: (url: string) => void
     readonly room: (room: Room) => void
-    // The divider between the tiles keyed `before` and `after` takes these weights.
-    readonly resize: (before: number, after: number, shares: readonly [number, number]) => void
+    // The drawing while a person holds the divider between the tiles keyed `before` and `after` where `by` takes it: nothing
+    // is kept. Then it is let go there, and `pull` keeps it.
+    readonly pulling: (before: number, after: number, by: Pull) => Drawing<L>
+    readonly pull: (before: number, after: number, by: Pull) => void
     // A request to move the address, from the tile keyed `from`, or from outside every tile where there is none.
     readonly requested: (from: number | null, to: Navigate) => void
     readonly drawing: () => Drawing<L>
@@ -147,13 +150,8 @@ export namespace tiles {
   // A leaf's identity for the pages the host keeps: leaves are data, so the same data is the same page.
   const pageOf = <L>(leaf: L): string => JSON.stringify(leaf)
 
-  // The stop of `l` nearest `at`, a length along its axis in the room's frame, from the middle of its gap.
-  const nearest = (l: Line, at: number): number => {
-    const half = (l.axis === "Across" ? l.rect.w : l.rect.h) / 2
-    let best = l.now
-    l.stops.forEach((s, i) => (Math.abs(s.at + half - at) < Math.abs((l.stops[best]?.at ?? 0) + half - at) ? (best = i) : undefined))
-    return best
-  }
+  // The pages a drawing draws, which a drawing of the same pages need not mount.
+  const pagesOf = <L>(x: Drawing<L> | null): string => JSON.stringify(x?.tiles.map(t => [t.key, t.leaf]) ?? [])
 
   const restyle = (e: HTMLElement, was: string, style: string): string => {
     if (style !== was) {
@@ -163,8 +161,15 @@ export namespace tiles {
     return style
   }
 
-  // The stop `by` places from where the divider stands, round the ends: a tap and an arrow key take the same step.
-  const stepped = (l: Line, by: number): number => (l.now + by + l.stops.length) % l.stops.length
+  // What each key does with the divider that has the keyboard.
+  const KEYS: Readonly<Record<string, Pull>> = {
+    ArrowLeft: { type: "Back" },
+    ArrowUp: { type: "Back" },
+    ArrowRight: { type: "On" },
+    ArrowDown: { type: "On" },
+    Home: { type: "Start" },
+    End: { type: "End" },
+  }
 
   const rem = (): number => parseFloat(getComputedStyle(document.documentElement).fontSize)
 
@@ -172,6 +177,9 @@ export namespace tiles {
     const { moved, release, links, words } = spec
     let live: Tile<L>[] = []
     let drawing: Drawing<L> | null = null
+    // The pages of the last drawing kept. One drawn while a divider is held may have others; they are mounted when it is
+    // let go.
+    let pages = pagesOf(null)
     let room: Room = { w: 0, h: 0 }
     // The circuit, made at the first address, which every other act on it follows.
     let opening: (url: string) => void = () => {}
@@ -319,18 +327,17 @@ export namespace tiles {
           (l: Line): Want => ({
             key: `line ${l.node.join(".")} ${l.before}`,
             rect: l.rect,
-            // What its attributes say; the stops' places are read from `dividers` when it is dragged.
-            drew: `${l.axis} ${l.now} ${l.stops.length} ${l.told}`,
+            drew: `${l.axis} ${l.at} ${l.from} ${l.to} ${l.told}`,
             make: divider,
             fill: e => {
               dividers.set(e, l)
               e.setAttribute("data-axis", l.axis)
               e.setAttribute("aria-orientation", l.axis === "Across" ? "vertical" : "horizontal")
-              e.setAttribute("aria-valuemin", "0")
-              e.setAttribute("aria-valuemax", String(l.stops.length - 1))
-              e.setAttribute("aria-valuenow", String(l.now))
+              e.setAttribute("aria-valuemin", String(l.from))
+              e.setAttribute("aria-valuemax", String(l.to))
+              e.setAttribute("aria-valuenow", String(l.at))
               e.setAttribute("aria-valuetext", l.told)
-              e.toggleAttribute("data-fixed", l.stops.length < 2)
+              e.toggleAttribute("data-fixed", l.from === l.to)
             },
           }),
         ),
@@ -406,79 +413,85 @@ export namespace tiles {
       release: () => release(t.key),
     })
 
-    const snap = async (l: Line, i: number): Promise<void> => {
-      const stop: Notch | undefined = l.stops[i]
-      if (stop === undefined || i === l.now) return
-      const m = await opened
-      m.resize(l.before, l.after, stop.shares)
-      draw(commit(arrange(m, room)))
-    }
+    const pull = (l: Line, by: Pull): void =>
+      void settle(() => {
+        if (state.type === "Tiles") state.circuit.pull(l.before, l.after, by)
+      })
 
-    // A length along `l`'s axis in the room's frame, from where a pointer stands in the window.
-    const along = (l: Line, e: PointerEvent): number => {
-      const where = view.getBoundingClientRect()
-      return ((l.axis === "Across" ? e.clientX - where.left : e.clientY - where.top) * 16) / rem()
-    }
-
-    // A divider: dragged by a mouse or a finger, it stands at the stop nearest the pointer, and a tap steps it to the next
-    // stop; as a separator, the arrow keys step it the same way and Home and End take it to the first and last.
+    // A divider. Dragged, its line moves as far as the pointer does, from where it was drawn as the press began; it is
+    // kept where it is let go, and Escape or a press the browser takes away puts it back. A tap on the handle and the keys
+    // step it. Where a line may stop is `tiles::Divider::pulled`'s to say.
     function divider(): HTMLElement {
       const e = element("div", { class: names.of("tileline"), role: "separator", tabindex: "0", "aria-label": words.divider })
-      // No press; a press not yet moved past a tap's slop, by its pointer, from where it went down and whether it went down
-      // on the handle; or a drag by its pointer. A second finger is not the press.
+      // No press; a press not yet moved past a tap's slop, by its pointer, from where it went down, on which line, and
+      // whether it went down on the handle; or a drag of the line by its pointer, now `at`. A second finger is not the press.
       type Press =
         | { readonly type: "Up" }
-        | { readonly type: "Down"; readonly id: number; readonly x: number; readonly y: number; readonly handle: boolean }
-        | { readonly type: "Dragging"; readonly id: number }
+        | { readonly type: "Down"; readonly id: number; readonly x: number; readonly y: number; readonly line: Line; readonly handle: boolean }
+        | { readonly type: "Dragging"; readonly id: number; readonly x: number; readonly y: number; readonly line: Line; readonly at: number }
       let press: Press = { type: "Up" }
       const letGo = (): void => {
         press = { type: "Up" }
         e.classList.remove(names.of("dragged"))
+        window.removeEventListener("keydown", escape, true)
       }
-      // Within the handle, the tap target at the divider's middle; the rest of the gap is a mouse's to drag.
+      const putBack = (): void => {
+        const dragging = press.type === "Dragging"
+        letGo()
+        if (dragging) void settle(() => {})
+      }
+      const escape = (k: KeyboardEvent): void => {
+        if (k.key !== "Escape") return
+        k.preventDefault()
+        k.stopPropagation()
+        putBack()
+      }
+      // Within the handle, the tap target at the divider's middle.
       const onHandle = (p: PointerEvent): boolean => {
         const r = e.getBoundingClientRect()
         const reach = (rem() * (spec.tap / 16)) / 2
         return Math.abs(p.clientX - (r.left + r.width / 2)) <= reach && Math.abs(p.clientY - (r.top + r.height / 2)) <= reach
       }
       e.addEventListener("pointerdown", p => {
-        const l = dividers.get(e)
-        if (p.button !== 0 || press.type !== "Up" || l === undefined || l.stops.length < 2) return
+        const line = dividers.get(e)
+        if (p.button !== 0 || press.type !== "Up" || line === undefined || line.from === line.to) return
         // No text is selected while the divider is dragged.
         p.preventDefault()
         e.setPointerCapture(p.pointerId)
-        press = { type: "Down", id: p.pointerId, x: p.clientX, y: p.clientY, handle: onHandle(p) }
+        press = { type: "Down", id: p.pointerId, x: p.clientX, y: p.clientY, line, handle: onHandle(p) }
         e.classList.add(names.of("dragged"))
+        window.addEventListener("keydown", escape, true)
       })
       e.addEventListener("pointermove", p => {
-        const l = dividers.get(e)
-        if (press.type === "Up" || p.pointerId !== press.id || l === undefined) return
+        if (press.type === "Up" || p.pointerId !== press.id) return
         if (press.type === "Down" && Math.hypot(p.clientX - press.x, p.clientY - press.y) <= 4) return
-        press = { type: "Dragging", id: press.id }
-        const to = nearest(l, along(l, p))
-        if (to !== l.now) void snap(l, to)
+        const { id, x, y, line } = press
+        const moved = line.axis === "Across" ? p.clientX - x : p.clientY - y
+        const at = Math.round(line.at + (moved * 16) / rem())
+        if (press.type === "Dragging" && press.at === at) return
+        press = { type: "Dragging", id, x, y, line, at }
+        // While pages load for a new address, the drawing on screen is of the tree before it.
+        if (going || state.type !== "Tiles") return
+        const held = state.circuit.pulling(line.before, line.after, { type: "To", at })
+        const was = drawing?.scroll ?? "Document"
+        drawing = held
+        draw([was, held])
       })
       e.addEventListener("pointerup", p => {
-        const l = dividers.get(e)
         if (press.type === "Up" || p.pointerId !== press.id) return
-        const tapped = press.type === "Down" && press.handle
+        const was = press
         letGo()
-        if (tapped && l !== undefined) void snap(l, stepped(l, 1))
+        if (was.type === "Dragging") pull(was.line, { type: "To", at: was.at })
+        else if (was.handle) pull(was.line, { type: "Round" })
       })
-      e.addEventListener("pointercancel", p => (press.type !== "Up" && p.pointerId === press.id ? letGo() : undefined))
-      e.addEventListener("lostpointercapture", p => (press.type !== "Up" && p.pointerId === press.id ? letGo() : undefined))
+      for (const lost of ["pointercancel", "lostpointercapture"] as const)
+        e.addEventListener(lost, p => (press.type !== "Up" && p.pointerId === press.id ? putBack() : undefined))
       e.addEventListener("keydown", k => {
         const l = dividers.get(e)
-        if (l === undefined) return
-        const to =
-          k.key === "ArrowLeft" || k.key === "ArrowUp" ? stepped(l, -1)
-          : k.key === "ArrowRight" || k.key === "ArrowDown" ? stepped(l, 1)
-          : k.key === "Home" ? 0
-          : k.key === "End" ? l.stops.length - 1
-          : null
-        if (to === null) return
+        const by = KEYS[k.key]
+        if (l === undefined || by === undefined) return
         k.preventDefault()
-        void snap(l, to)
+        pull(l, by)
       })
       return e
     }
@@ -493,6 +506,7 @@ export namespace tiles {
       const was = drawing?.scroll ?? "Document"
       room = a.room
       drawing = a.drawing
+      pages = pagesOf(a.drawing)
       return [was, a.drawing]
     }
 
@@ -504,9 +518,6 @@ export namespace tiles {
       dividers.clear()
       lines.replaceChildren()
     }
-
-    // The pages a drawing draws, which a drawing of the same pages need not mount.
-    const pagesOf = (x: Drawing<L> | null): string => JSON.stringify(x?.tiles.map(t => [t.key, t.leaf]) ?? [])
 
     // Which of the pages running `at` keeps (`tiles::running_kept`): each it draws and the `keep` drawn last of those behind,
     // under the leaf each takes; the rest are let go.
@@ -558,7 +569,7 @@ export namespace tiles {
       if (going) return settle(told)
       told()
       const next = arrange(m, roomOf())
-      if (pagesOf(next.drawing) !== pagesOf(drawing)) void go(state.address, false, true)
+      if (pagesOf(next.drawing) !== pages) void go(state.address, false, true)
       else if (JSON.stringify(next.drawing) !== JSON.stringify(drawing)) {
         draw(commit(next))
         moved()
@@ -595,8 +606,8 @@ export namespace tiles {
       }
       gone.forEach(leave)
       live = [...live.filter(t => !gone.includes(t)), ...made]
-      // Arranged again as it is drawn, for the room its tiles were chosen for: a divider moved while the pages loaded moved
-      // the shares, never the tiles; a room that moved meanwhile is the observer's to draw.
+      // Arranged again as it is drawn, for the room its tiles were chosen for: a room that moved meanwhile is the observer's
+      // to draw.
       draw(commit(arrange(m, next.room)))
       // Freeing the pages left is a long task of its own; each page drawn takes a task of its own after it.
       for (const [i, t] of made.entries()) {
@@ -618,7 +629,7 @@ export namespace tiles {
       const now = roomOf()
       if (now.w === room.w && now.h === room.h) return
       const next = arrange(await opened, now)
-      if (pagesOf(next.drawing) === pagesOf(drawing)) draw(commit(next))
+      if (pagesOf(next.drawing) === pages) draw(commit(next))
       else await go(state.address, false, true)
       moved()
     }

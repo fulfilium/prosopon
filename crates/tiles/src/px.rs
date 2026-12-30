@@ -2,7 +2,7 @@
 
 use std::ops::{Add, Sub};
 
-use super::node::Axis;
+use super::panes::Axis;
 
 /// A length in CSS pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -94,7 +94,7 @@ impl Rect {
     }
 }
 
-/// Where a node's crumb row stands in its rectangle.
+/// Where a crumb row stands in its rectangle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Edge {
     Top,

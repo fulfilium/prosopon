@@ -373,6 +373,11 @@ export class Page {
     });
   }
 
+  /** Whether the page is on a screen a finger presses, which it reads in `@media (pointer: coarse)`. */
+  async touchscreen(on: boolean): Promise<void> {
+    await this.command("Emulation.setTouchEmulationEnabled", { enabled: on });
+  }
+
   /**
    * Go somewhere and wait until the location is the one asked for (or `settled`, an expression that is true once the page is
    * where it ends up) and the document is complete: a hash route fires no

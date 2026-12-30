@@ -136,7 +136,8 @@ let host: tiles.Host<string>
 const circuit = (desk: Desk): tiles.Circuit<string> => ({
   changed: url => desk.changed(url),
   room: ({ w, h }) => desk.room(w, h),
-  resize: (before, after, [first, second]) => desk.resize(before, after, first, second),
+  pull: (before, after, by) => desk.pull(before, after, JSON.stringify(by)),
+  pulling: (before, after, by) => JSON.parse(desk.pulling(before, after, JSON.stringify(by))) as Drawing<string>,
   requested: (from, to) => {
     const address = treeOf(to.url) ?? desk.requested(from ?? undefined, to.url)
     if (to.type === "Push") history.pushState(null, "", fragment(address))
