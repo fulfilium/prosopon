@@ -1,10 +1,9 @@
 //! A term of the Prodrome as signals of a circuit whose input is the time (`docs/circuit-language.md` §11).
 
-use chrono::Utc;
 use circuits::numbers::{Circuit, Numbers, Sheet, Signal};
 use circuits::{On, Values, choose, define};
 use prodrome::fpl::{Delta, Instant, div_delta, us_of};
-use prodrome::term::{Bodies, Closed, ExpandedF, KernelF, LIMIT, Term, expand};
+use prodrome::term::{Bodies, Closed, CurvePoint, ExpandedF, KernelF, LIMIT, Term, expand};
 use prosopon_balancingpole::world::Truth;
 
 pub type Wide<'p> = Signal<'p, Truth, f64>;
@@ -104,31 +103,16 @@ impl Judgment {
                     None => begun,
                 })
             }
-            KernelF::Curve { points } => {
-                let last = p.always(points[points.len() - 1].value);
-                let lines = points.windows(2).rev().fold(last, |later, pair| {
-                    let (from, to) = (micros(pair[0].at), micros(pair[1].at));
-                    let part = (t - from) / (to - from);
-                    let line = pair[0].value + (pair[1].value - pair[0].value) * part;
-                    choose(t.above(to), later, line)
-                });
-                some(choose(
-                    t.above(micros(points[0].at)),
-                    lines,
-                    points[0].value,
-                ))
-            }
+            KernelF::Curve { points } => some(curve(p, t, points)),
             KernelF::Conj { terms, .. } if terms.is_empty() => some(p.always(0.5)),
             KernelF::Conj { terms, p: power } => {
                 mean(p, terms.iter().map(|child| (1.0, here(child))), *power)
             }
             KernelF::Mean { members, p: power } => {
-                let members = members.iter();
-                mean(
-                    p,
-                    members.map(|child| (child.weight, here(&child.term))),
-                    *power,
-                )
+                let members = members
+                    .iter()
+                    .map(|child| (child.weight, here(&child.term)));
+                mean(p, members, *power)
             }
             KernelF::Least { terms } => least(p, terms.iter().map(here)),
             KernelF::Offset { delta, term } => {
@@ -153,17 +137,7 @@ impl Judgment {
                 period,
                 anchor,
                 term,
-            } => {
-                let (period, anchor) = (span(*period), micros(*anchor));
-                let since = t - anchor;
-                let left = since - (since / period).floor() * period;
-                // The quotient may have been rounded up to a whole number.
-                term.at(
-                    p,
-                    anchor + choose(left.below(0.0), left + period, left),
-                    told,
-                )
-            }
+            } => term.at(p, folded(t, span(*period), micros(*anchor)), told),
             KernelF::Piecewise(schedule) => {
                 let knots = schedule.knots().iter();
                 knots.fold(here(schedule.head()), |before, (from, piece)| {
@@ -175,15 +149,8 @@ impl Judgment {
                 p: power,
                 term,
             } => {
-                let names = (("t", TOLD), ("out", "has"));
-                let part = Circuit::<On<Truth, (f64, Told), (f64, bool)>>::new(
-                    "part",
-                    names,
-                    |p, (t, told)| term.at(p, t, told),
-                );
                 let step = span(div_delta(*window, i64::from(SAMPLES)));
-                let samples = (0..=SAMPLES).map(|n| t + f64::from(n) * step);
-                mean(p, samples.map(|t| (1.0, p.call(&part, (t, told)))), *power)
+                mean(p, term.sampled(p, t, step, told).map(|x| (1.0, x)), *power)
             }
             KernelF::After {
                 anchor,
@@ -191,18 +158,9 @@ impl Judgment {
                 pending,
                 ..
             } => {
-                let pending = here(pending);
-                let read = |(at, is): Maybe<'p>, then| {
-                    let (x, has) = pick(at.above(t), pending, then);
-                    (x, choose(is, has, false))
-                };
-                let neither = choose(done.1, false, choose(cancelled.1, false, pending.1));
-                let candidates = [
-                    read(done, slid(term, anchor, done.0)),
-                    read(cancelled, some(p.always(1.0))),
-                    (pending.0, neither),
-                ];
-                least(p, candidates.into_iter())
+                let moved = slid(term, anchor, done.0);
+                let said = candidates(p, t, (done, cancelled), moved, here(pending));
+                least(p, said.into_iter())
             }
             KernelF::Recur {
                 anchor,
@@ -216,6 +174,22 @@ impl Judgment {
             }
         }
     }
+
+    /// It at [`SAMPLES`] times after `t` and at `t`, so far apart.
+    fn sampled<'p>(
+        &self,
+        p: Sheet<'p>,
+        t: Wide<'p>,
+        step: f64,
+        told: Hears<'p>,
+    ) -> impl Iterator<Item = Maybe<'p>> {
+        let names = (("t", TOLD), ("out", "has"));
+        let part =
+            Circuit::<On<Truth, (f64, Told), (f64, bool)>>::new("part", names, |p, inputs| {
+                self.at(p, inputs.0, inputs.1)
+            });
+        (0..=SAMPLES).map(move |n| p.call(&part, (t + f64::from(n) * step, told)))
+    }
 }
 
 const SAMPLES: u8 = 64;
@@ -223,7 +197,7 @@ const SAMPLES: u8 = 64;
 /// Whole microseconds from 1970.
 #[expect(clippy::cast_precision_loss, reason = "exact up to the year 2255")]
 pub fn micros(at: Instant) -> f64 {
-    at.and_local_timezone(Utc).unwrap().timestamp_micros() as f64
+    at.and_utc().timestamp_micros() as f64
 }
 
 #[expect(clippy::cast_precision_loss, reason = "exact up to 285 years")]
@@ -234,6 +208,47 @@ fn span(delta: Delta) -> f64 {
 fn pick<'p>(when: Signal<'p, Truth, bool>, then: Maybe<'p>, otherwise: Maybe<'p>) -> Maybe<'p> {
     let ((x, has), (y, had)) = (then, otherwise);
     (choose(when, x, y), choose(when, has, had))
+}
+
+/// What an event says that was completed, and then says `moved`, that was cancelled, or that was neither. Until the time at
+/// which it was, it says `pending`.
+fn candidates<'p>(
+    p: Sheet<'p>,
+    t: Wide<'p>,
+    (done, cancelled): (Maybe<'p>, Maybe<'p>),
+    moved: Maybe<'p>,
+    pending: Maybe<'p>,
+) -> [Maybe<'p>; 3] {
+    let read = |(at, is): Maybe<'p>, then| {
+        let (x, has) = pick(at.above(t), pending, then);
+        (x, choose(is, has, false))
+    };
+    let neither = choose(done.1, false, choose(cancelled.1, false, pending.1));
+    [
+        read(done, moved),
+        read(cancelled, (p.always(1.0), p.always(true))),
+        (pending.0, neither),
+    ]
+}
+
+/// The lines between the landmarks, level before the first and after the last.
+fn curve<'p>(p: Sheet<'p>, t: Wide<'p>, points: &[CurvePoint]) -> Wide<'p> {
+    let last = p.always(points[points.len() - 1].value);
+    let lines = points.windows(2).rev().fold(last, |later, pair| {
+        let (from, to) = (micros(pair[0].at), micros(pair[1].at));
+        let part = (t - from) / (to - from);
+        let line = pair[0].value + (pair[1].value - pair[0].value) * part;
+        choose(t.above(to), later, line)
+    });
+    choose(t.above(micros(points[0].at)), lines, points[0].value)
+}
+
+/// The time in the period from `anchor` on that says what `t` says.
+fn folded(t: Wide<'_>, period: f64, anchor: f64) -> Wide<'_> {
+    let since = t - anchor;
+    let left = since - (since / period).floor() * period;
+    // The quotient may have been rounded up to a whole number.
+    anchor + choose(left.below(0.0), left + period, left)
 }
 
 fn offset<'p>(x: Wide<'p>, by: Wide<'p>) -> Wide<'p> {

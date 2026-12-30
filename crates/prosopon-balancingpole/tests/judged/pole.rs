@@ -24,7 +24,7 @@ fn turned(x: Wide<'_>) -> (Wide<'_>, Wide<'_>) {
 }
 
 /// `x`, or the end of `-end..=end` that it is past.
-fn held<'p>(x: Wide<'p>, end: f64) -> Wide<'p> {
+fn held(x: Wide<'_>, end: f64) -> Wide<'_> {
     choose(x.above(end), end, choose(x.below(-end), -end, x))
 }
 
@@ -40,15 +40,15 @@ pub fn pole<'p>(p: Sheet<'p>, from: Body, newtons: Wide<'p>, dt: f64) -> (Wide<'
     p.feedback(first, |(place, speed, lean, spin)| {
         let (speed, spin) = (speed.named("speed"), spin.named("spin"));
         let rod = POLE * HALF;
-        let (sin, cos) = turned(lean);
+        let (sine, cosine) = turned(lean);
         named! {
-            let free = TURN * (GRAVITY * sin);
-            let push = newtons + rod * spin * spin * sin;
-            let driven = speed + dt * (push - rod * free * cos) / (CART + POLE - rod * TURN * cos * cos);
+            let free = TURN * (GRAVITY * sine);
+            let push = newtons + rod * spin * spin * sine;
+            let driven = speed + dt * (push - rod * free * cosine) / (CART + POLE - rod * TURN * cosine * cosine);
             let ahead = place + driven * dt;
             let stops = choose(ahead.above(RAIL), true, ahead.below(-RAIL));
             let moves = choose(stops, 0.0, driven);
-            let turns = spin + free * dt - TURN * cos * (moves - speed);
+            let turns = spin + free * dt - TURN * cosine * (moves - speed);
             let leans = lean + turns * dt;
             let lies = choose(leans.above(FRAC_PI_2), true, leans.below(-FRAC_PI_2));
         }
