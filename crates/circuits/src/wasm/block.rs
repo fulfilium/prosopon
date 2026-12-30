@@ -120,7 +120,7 @@ pub(super) fn block<S: Compiles>(
         rows: BTreeMap::new(),
     };
     let (cuts, mut leaves) = tick.keep(&mut function, kept);
-    let outputs = blocks.outputs.rows.iter().map(|(of, offset)| {
+    let outputs = blocks.outputs.rows.iter().map(|(of, offset, _)| {
         let (base, offset) = (output, *offset);
         Leaves {
             of: *of,
@@ -250,7 +250,7 @@ impl<S: Compiles> Tick<'_, S> {
                 (_, Before::Constant(value)) => Holds::Constant(value),
                 (Shape::Input, Before::Nothing) if self.in_memory(id) => {
                     let mut inputs = self.blocks.inputs.rows.iter();
-                    let Some((_, offset)) = inputs.find(|(input, _)| *input == id) else {
+                    let Some((_, offset, _)) = inputs.find(|(input, ..)| *input == id) else {
                         continue;
                     };
                     let (base, offset) = (self.input, *offset);
@@ -461,7 +461,7 @@ impl<S: Compiles> Tick<'_, S> {
             (Holds::Locals(locals) | Holds::Memory(_, locals), _) => locals,
         };
         let mut inputs = self.blocks.inputs.rows.iter();
-        if let Some((_, offset)) = inputs.find(|(input, _)| *input == id) {
+        if let Some((_, offset, _)) = inputs.find(|(input, ..)| *input == id) {
             let (base, offset) = (self.input, *offset);
             row.load(function, locals, Address { base, offset });
             return;

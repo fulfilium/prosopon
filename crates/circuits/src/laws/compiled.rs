@@ -67,7 +67,7 @@ fn inputs(compiled: &Compiled, clock: usize, heard: &[Heard<Numbers>]) -> Vec<u8
     let record = &compiled.clocks[clock].inputs;
     let tick = |heard: &Heard<Numbers>| {
         let mut bytes = vec![0; record.size];
-        for (id, at) in &record.rows {
+        for (id, at, _) in &record.rows {
             let values = heard.given(*id).iter();
             let values = values.flat_map(|value| match Numbers::answer(value, Begins).1 {
                 Before::Constant(value) => value,
@@ -110,7 +110,7 @@ fn a_compiled_circuit_gives_the_bits_of_the_run(
             let gave = plays.block(clock, &inputs, block.len());
             let record = &compiled.clocks[clock].outputs;
             for (tick, gave) in block.clone().zip(gave.chunks(record.size)) {
-                for (id, at) in &record.rows {
+                for (id, at, _) in &record.rows {
                     prop_assert_eq!(
                         row(*id, &gave[*at..]),
                         &heard[tick].rows[id.0][..],

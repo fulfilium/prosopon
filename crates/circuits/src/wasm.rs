@@ -95,9 +95,9 @@ pub struct Blocks {
 /// whole groups of eight places, so it may end with places that say nothing.
 #[derive(Default)]
 pub struct Record {
-    /// Each layer of the circuit [written out](Circuit::written_out) with the byte at which its row begins, in the order of
-    /// the inputs or the outputs.
-    pub rows: Vec<(Id, usize)>,
+    /// Each layer of the circuit [written out](Circuit::written_out) with the byte at which its row begins and the lane of
+    /// its places, in the order of the inputs or the outputs.
+    pub rows: Vec<(Id, usize, Lane)>,
     /// From one record to the next.
     pub size: usize,
 }
@@ -108,7 +108,7 @@ impl Record {
         let mut largest = 1;
         for (id, lane, places) in rows {
             let Range { start, end } = row(lane, places, record.size);
-            record.rows.push((id, start));
+            record.rows.push((id, start, lane));
             record.size = end;
             largest = largest.max(alignment(lane, places));
         }

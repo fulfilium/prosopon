@@ -48,7 +48,7 @@ fn module_gives(compiled: &Compiled, ticks: &[(Vec<Cell>, Vec<Cell>)]) {
     let mut inputs = vec![0; clock.inputs.size * ticks.len()];
     for (record, (given, _)) in inputs.chunks_mut(clock.inputs.size).zip(ticks) {
         assert_eq!(clock.inputs.rows.len(), given.len());
-        for ((_, at), cell) in clock.inputs.rows.iter().zip(given) {
+        for ((_, at, _), cell) in clock.inputs.rows.iter().zip(given) {
             let bytes = cell.bytes();
             record[*at..][..bytes.len()].copy_from_slice(&bytes);
         }
@@ -60,7 +60,7 @@ fn module_gives(compiled: &Compiled, ticks: &[(Vec<Cell>, Vec<Cell>)]) {
     outputs.extend(plays.moved().block(0, rest, ticks.len() - before));
     for (record, (given, gave)) in outputs.chunks(clock.outputs.size).zip(ticks) {
         assert_eq!(clock.outputs.rows.len(), gave.len());
-        for ((_, at), cell) in clock.outputs.rows.iter().zip(gave) {
+        for ((_, at, _), cell) in clock.outputs.rows.iter().zip(gave) {
             let bytes = cell.bytes();
             assert_eq!(record[*at..][..bytes.len()], bytes, "{cell:?} of {given:?}");
         }
