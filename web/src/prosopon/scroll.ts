@@ -121,8 +121,11 @@ export namespace scroll {
 
   // A write that changes nothing is no write, since `floor.ts` reads the page again after each one it hears. A `height`
   // reads back as written while it is whole: a long fraction comes back shorter. `toggleAttribute` keeps the rule itself.
-  export const set = (e: HTMLElement, name: string, px: number): void => {
-    if (e.style.getPropertyValue(name) !== `${px}px`) e.style.setProperty(name, `${px}px`)
+  // Answers whether it wrote.
+  export const set = (e: HTMLElement, name: string, px: number): boolean => {
+    const changed = e.style.getPropertyValue(name) !== `${px}px`
+    if (changed) e.style.setProperty(name, `${px}px`)
+    return changed
   }
   const sized = (room: HTMLElement, px: number): void => (set(room, "height", px), void room.toggleAttribute("hidden", px === 0))
 
