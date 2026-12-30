@@ -443,9 +443,11 @@ A circuit in which nothing rests is faster too, because its loops read what belo
 for each eight. The circuits of the two tables before the hammers have no long runs, and their modules have the same bytes
 as before.
 
-The least that is worked out for a key at rest is its hammer and the constants of its rows in the first tick of a block. With
-all dampers up nothing rests, and the rule makes the circuit dearer by 2 µs than it is now without the rule. That is the energy of each partial, and the hammer's push in a second pass. The equations can give each partial its push when the next tick begins, in the pass that
-turns it. Then the energy is known one tick later, so whether a key sleeps is decided one tick later too.
+The least that is worked out for a key at rest is its hammer and the constants of its rows in the first tick of a block.
+With all dampers up nothing rests, and the rule makes the circuit dearer by 2 µs than it is now without the rule. That is
+the energy of each partial, and the hammer's push in a second pass. The equations can give each partial its push when the
+next tick begins, in the pass that turns it. Then the energy is known one tick later, so whether a key sleeps is decided one
+tick later too.
 
 **From which length a stop at a run pays** was measured on loops over 1,536 places with an `if` on the owner of each run,
 against the same module without a stop, in Node on the same machine. The numbers are the time with the stop over the time
