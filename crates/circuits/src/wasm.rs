@@ -271,9 +271,10 @@ impl Address {
 type Tables = BTreeMap<Vec<usize>, usize>;
 
 /// Where the run of each of `places` places begins, and last where the last one ends. A loop may go some places past the
-/// last run, to a multiple of eight. These hear the last run again when all are of one length, and else nothing.
+/// last run, to a multiple of eight. These hear the last run again when all are of one length, and else nothing. With no
+/// places no round of a loop looks here.
 fn begins(runs: &Lengths, places: usize) -> Vec<usize> {
-    let last = runs.run(places - 1);
+    let last = runs.run(places.saturating_sub(1));
     let past = runs.length().map_or(last.end, |_| last.start);
     let past = iter::repeat_n(past, places.next_multiple_of(EIGHT) + 1 - places);
     (0..places)

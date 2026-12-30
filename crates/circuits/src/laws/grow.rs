@@ -654,9 +654,14 @@ impl<'t, 'c> Growth<'t, 'c> {
                 }
             }
             13 | 14 => self.call(sheet, C::pool(pools)),
-            _ => match self.tape.below(4) {
+            // A definition may be called at many places itself, and its places are then as many times more.
+            _ if self.callable < DEFINITIONS.len() => {
+                self.of_size::<S, C, FEW>(sheet, &mut C::pool(pools).one);
+            }
+            _ => match self.tape.below(5) {
                 0 => self.of_size::<S, C, FEW>(sheet, &mut C::pool(pools).one),
                 1 => self.of_size::<S, C, WHOLE>(sheet, &mut C::pool(pools).one),
+                2 => self.of_size::<S, C, 0>(sheet, &mut C::pool(pools).one),
                 _ => self.call_each(sheet, &mut C::pool(pools).many),
             },
         }
