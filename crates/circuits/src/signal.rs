@@ -6,7 +6,7 @@ use std::marker::PhantomData;
 
 use clocked::Clock;
 
-use crate::circuit::{Call, Circuit, ClockName, Node, On, Table, Values};
+use crate::circuit::{Call, Circuit, ClockName, Node, On, Single, Table, Values};
 use crate::layer::{All, At, Id, Layer, listed};
 use crate::set::{Kind, Set};
 
@@ -78,10 +78,22 @@ impl<'p, S: Set> Sheet<'p, S> {
         self.write(layer)
     }
 
-    fn called(self, call: Call<S>) -> Source {
-        let calls = &mut self.0.borrow_mut().calls;
-        let first = call.first;
-        calls.push(call);
+    fn called<C: Clock, I: Values<S>, O: Values<S>>(
+        self,
+        circuit: &Circuit<S, On<C, I, O>>,
+        places: usize,
+        inputs: &I::Ports,
+    ) -> Source {
+        let Table { nodes, calls, .. } = &mut *self.0.borrow_mut();
+        let first = nodes.len();
+        calls.push(Call {
+            definition: circuit.definition.clone(),
+            places,
+            first,
+            inputs: listed(|to| {
+                I::moved(inputs, to);
+            }),
+        });
         Source::Call {
             call: calls.len() - 1,
             first,
@@ -123,16 +135,49 @@ impl<'p, S: Set> Sheet<'p, S> {
         circuit: &Circuit<S, On<C, I, O>>,
         inputs: I::Signals<'p, C>,
     ) -> O::Signals<'p, C> {
-        let inputs = I::ports::<C>(&inputs);
-        let inputs = listed(|to| {
-            I::moved(&inputs, to);
-        });
-        let call = Call {
-            definition: circuit.definition.clone(),
-            first: self.0.borrow().nodes.len(),
-            inputs,
-        };
-        O::signals::<C>(self, self.called(call))
+        O::signals::<C>(self, self.called(circuit, 1, &I::ports::<C>(&inputs)))
+    }
+
+    /// The outputs of a copy of `circuit` for each of `N` places. The copy in a place hears the inputs in that place, and
+    /// has a state of its own. Each input and each output of `circuit` has one place, and it may have more of them inside.
+    ///
+    /// ```
+    /// use circuits::{On, delay, numbers::Circuit};
+    /// struct Sound;
+    /// impl clocked::Clock for Sound {}
+    ///
+    /// let total = Circuit::<On<Sound, f32, f32>>::new("total", ("x", "all"), |p, x| {
+    ///     p.feedback(delay(0.0), |last| {
+    ///         let all = last + x;
+    ///         (all, all)
+    ///     })
+    /// });
+    /// let totals = Circuit::<On<Sound, [f32; 3], [f32; 3]>>::new("totals", ("x", "out"), |p, x| {
+    ///     p.call_each(&total, x)
+    /// });
+    /// let mut sound = clocked::Runner::new(Sound);
+    /// let mut run = totals.start();
+    /// run.step(sound.tick(), [1.0, 10.0, 100.0]);
+    /// assert_eq!(run.step(sound.tick(), [1.0, 1.0, 1.0]), [2.0, 11.0, 101.0]);
+    /// assert!(totals.to_string().starts_with("totals(x[3]) -> out[3]\n  out[n] = total(x[n])\n"));
+    /// ```
+    ///
+    /// Rust refuses a definition with a port of more places:
+    ///
+    /// ```compile_fail,E0277
+    /// use circuits::{On, numbers::Circuit};
+    /// struct Sound;
+    /// impl clocked::Clock for Sound {}
+    ///
+    /// let sum = Circuit::<On<Sound, [f32; 8], f32>>::new("sum", ("x", "out"), |_, x| x.sum());
+    /// Circuit::<On<Sound, f32, [f32; 3]>>::new("sums", ("x", "out"), |p, x| p.call_each(&sum, x));
+    /// ```
+    pub fn call_each<C: Clock, I: Single<S>, O: Single<S>, const N: usize>(
+        self,
+        circuit: &Circuit<S, On<C, I, O>>,
+        inputs: I::Each<'p, C, N>,
+    ) -> O::Each<'p, C, N> {
+        O::brought(self, self.called(circuit, N, &I::given(&inputs)))
     }
 
     /// The signal that is `value` at each tick.

@@ -2,7 +2,7 @@
 
 use clocked::{Clock, Lanes};
 
-use super::grow::{Another, Drawn, Grows, Pool, Shelves, Tape, Told};
+use super::grow::{Another, Drawn, Grows, Shelves, Tape, Told};
 use super::meaning::{Meant, There};
 use crate::numbers::operations::{Arithmetic, Compared, Comparison, Narrow, Over, Sign, Wide};
 use crate::numbers::{Numbers, Numeric, Sheet, Signal, exponent, scale};
@@ -119,8 +119,9 @@ impl Grows for Numbers {
         }
     }
 
-    fn across<'p, C: Clock>(
-        Pool { one, many }: &mut Pool<'p, Self, C>,
+    fn across<'p, C: Clock, const N: usize>(
+        one: &mut Shelves<'p, Self, C, 1>,
+        many: &mut Shelves<'p, Self, C, N>,
         sheet: Sheet<'p>,
         tape: &mut Tape<'_>,
     ) {

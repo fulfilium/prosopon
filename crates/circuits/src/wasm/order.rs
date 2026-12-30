@@ -13,6 +13,8 @@ pub enum Step {
     When(Id, bool),
     Close,
     Layer(Id),
+    /// These layers, each with so many places, for eight places and then for the next eight.
+    Loop(usize, Vec<Id>),
 }
 
 /// The truths that must be so for a layer to be heard.
@@ -23,19 +25,30 @@ type Heard = BTreeSet<(Id, bool)>;
 ///
 /// A layer that is heard only if a truth holds is a part of a layer that is heard only then, or a side of a choice on that
 /// truth. So the tests of the truth itself are among the tests of the layer, and the truth is worked out before them.
-pub fn steps<S: Set>(table: &Table<S>, roots: impl Iterator<Item = Id>) -> Vec<Step> {
-    let heard = heard(table, roots);
+///
+/// The rows with a number of places that is in `sizes` are worked out in loops. A loop has layers with one number of places,
+/// so each hears the others in its own place, and what it hears in another place comes from before the loop.
+pub fn steps<S: Set>(
+    table: &Table<S>,
+    sizes: &BTreeSet<usize>,
+    roots: impl Iterator<Item = Id>,
+) -> Vec<Step> {
+    let heard = heard(table, sizes, roots);
+    let over = |id: Id| {
+        let places = table.node(id).places;
+        (sizes.contains(&places) && !spread(table, id)).then_some(places)
+    };
     // How many layers each one waits for, and which wait for it.
     let mut waits = BTreeMap::new();
     let mut next = BTreeMap::<Id, Vec<Id>>::new();
-    // Those that wait for nothing more, by their tests.
-    let mut ready = BTreeMap::<&Heard, BTreeSet<Id>>::new();
+    // Those that wait for nothing more, by their tests and by the places of their loop.
+    let mut ready = BTreeMap::<(&Heard, Option<usize>), BTreeSet<Id>>::new();
     for (id, tests) in &heard {
         let parts = table.parts(*id).into_iter();
         let needs = parts.chain(tests.iter().map(|(truth, _)| *truth));
         let needs: BTreeSet<Id> = needs.filter(|part| heard.contains_key(part)).collect();
         if needs.is_empty() {
-            ready.entry(tests).or_default().insert(*id);
+            ready.entry((tests, over(*id))).or_default().insert(*id);
         }
         waits.insert(*id, needs.len());
         for need in needs {
@@ -45,13 +58,20 @@ pub fn steps<S: Set>(table: &Table<S>, roots: impl Iterator<Item = Id>) -> Vec<S
 
     let (mut steps, mut open) = (vec![], Vec::<(Id, bool)>::new());
     let mut done = BTreeMap::new();
-    // The first of those that need the fewest tests opened and closed.
-    while let Some((_, id, stay, tests)) = ready
+    // The first of those that need the fewest tests opened and closed: of the loop that is open, or else of no loop, so that
+    // the next loop has all it can.
+    while let Some((_, _, id, stay, (tests, places))) = ready
         .iter()
-        .filter_map(|(tests, ids)| {
+        .filter_map(|((tests, places), ids)| {
             let stay = open.iter().take_while(|test| tests.contains(test)).count();
             let first = ids.first()?;
-            Some((open.len() + tests.len() - 2 * stay, *first, stay, *tests))
+            let opens = match (places, steps.last()) {
+                (Some(places), Some(Step::Loop(open, _))) if places == open => 0,
+                (None, _) => 1,
+                (Some(_), _) => 2,
+            };
+            let tested = open.len() + tests.len() - 2 * stay;
+            Some((tested, opens, *first, stay, (*tests, *places)))
         })
         .min()
     {
@@ -63,9 +83,13 @@ pub fn steps<S: Set>(table: &Table<S>, roots: impl Iterator<Item = Id>) -> Vec<S
             open.push((*truth, *holds));
             steps.push(Step::When(*truth, *holds));
         }
-        steps.push(Step::Layer(id));
+        match (places, steps.last_mut()) {
+            (None, _) => steps.push(Step::Layer(id)),
+            (Some(places), Some(Step::Loop(open, layers))) if places == *open => layers.push(id),
+            (Some(places), _) => steps.push(Step::Loop(places, vec![id])),
+        }
         done.insert(id, done.len());
-        if let Entry::Occupied(mut group) = ready.entry(tests) {
+        if let Entry::Occupied(mut group) = ready.entry((tests, places)) {
             group.get_mut().remove(&id);
             if group.get().is_empty() {
                 group.remove();
@@ -75,7 +99,8 @@ pub fn steps<S: Set>(table: &Table<S>, roots: impl Iterator<Item = Id>) -> Vec<S
             let left = waits.get_mut(&after).expect("each layer waits");
             *left -= 1;
             if *left == 0 {
-                ready.entry(&heard[&after]).or_default().insert(after);
+                let group = (&heard[&after], over(after));
+                ready.entry(group).or_default().insert(after);
             }
         }
     }
@@ -83,11 +108,31 @@ pub fn steps<S: Set>(table: &Table<S>, roots: impl Iterator<Item = Id>) -> Vec<S
     steps
 }
 
+/// Whether a layer is one value in each place, so that no loop is needed for it.
+pub fn spread<S: Set>(table: &Table<S>, id: Id) -> bool {
+    let Shape::Each(one) = table.node(id).shape() else {
+        return false;
+    };
+    let node = table.node(one);
+    node.places == 1 || matches!(node.shape(), Shape::Is) || spread(table, one)
+}
+
 /// Each layer that `roots` hear in the same tick, but those that have their value before it.
-fn heard<S: Set>(table: &Table<S>, roots: impl Iterator<Item = Id>) -> BTreeMap<Id, Heard> {
+fn heard<S: Set>(
+    table: &Table<S>,
+    sizes: &BTreeSet<usize>,
+    roots: impl Iterator<Item = Id>,
+) -> BTreeMap<Id, Heard> {
     let mut heard = BTreeMap::new();
+    let hear = |heard: &mut _, id: Id, tests: &_| {
+        // A loop finds an input in the block.
+        let node = table.node(id);
+        if !(matches!(node.shape(), Shape::Input) && sizes.contains(&node.places)) {
+            hear(table, heard, id, tests);
+        }
+    };
     for id in roots {
-        hear(table, &mut heard, id, &Heard::new());
+        hear(&mut heard, id, &Heard::new());
     }
     // The parts of a layer are before it, so all that hear a layer have been here when it comes.
     for id in (0..table.nodes.len()).rev().map(Id) {
@@ -100,15 +145,15 @@ fn heard<S: Set>(table: &Table<S>, roots: impl Iterator<Item = Id>) -> BTreeMap<
             otherwise,
         } = table.node(id).shape()
         {
-            hear(table, &mut heard, when, &tests);
+            hear(&mut heard, when, &tests);
             for (side, holds) in [(then, true), (otherwise, false)] {
                 let mut tests = tests.clone();
                 tests.extend(single(table, when).map(|truth| (truth, holds)));
-                hear(table, &mut heard, side, &tests);
+                hear(&mut heard, side, &tests);
             }
         } else {
             for part in table.parts(id) {
-                hear(table, &mut heard, part, &tests);
+                hear(&mut heard, part, &tests);
             }
         }
     }

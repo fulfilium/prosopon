@@ -75,6 +75,9 @@ pub struct Table<S: Set> {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Call<S: Set> {
     pub definition: Arc<Definition<S>>,
+    /// How many copies of the definition it is. The rows of an input and of an output have as many times the places of that
+    /// port, first those of the first copy.
+    pub places: usize,
     /// How many layers stand before it. Its outputs come next, when it has some.
     pub(crate) first: usize,
     /// The layer that each input of the definition hears.
@@ -352,6 +355,19 @@ pub trait Values<S: Set>: Sized {
     fn get(ports: &Self::Ports, store: &Store<S>) -> Self;
 }
 
+/// [`Values`] that each have one place: a plain value, `[K; 1]` and a tuple of those. [`Sheet::call_each`] uses a definition of
+/// them at `N` places.
+pub trait Single<S: Set>: Values<S> {
+    /// The signals of these values in each of `N` places.
+    type Each<'p, C: Clock, const N: usize>: Copy;
+
+    #[doc(hidden)]
+    fn brought<C: Clock, const N: usize>(sheet: Sheet<'_, S>, from: Source)
+    -> Self::Each<'_, C, N>;
+    #[doc(hidden)]
+    fn given<C: Clock, const N: usize>(signals: &Self::Each<'_, C, N>) -> Self::Ports;
+}
+
 impl<S: Set, K: Kind<S>, const N: usize> Values<S> for [K; N] {
     type Names = &'static str;
     type Signals<'p, C: Clock> = Signal<'p, S, C, K, N>;
@@ -379,6 +395,21 @@ impl<S: Set, K: Kind<S>, const N: usize> Values<S> for [K; N] {
 
     fn get(at: &At<K>, store: &Store<S>) -> Self {
         std::array::from_fn(|place| store.row(*at)[place].clone())
+    }
+}
+
+impl<S: Set, K: Kind<S>> Single<S> for [K; 1] {
+    type Each<'p, C: Clock, const N: usize> = Signal<'p, S, C, K, N>;
+
+    fn brought<C: Clock, const N: usize>(
+        sheet: Sheet<'_, S>,
+        from: Source,
+    ) -> Signal<'_, S, C, K, N> {
+        sheet.brought(from)
+    }
+
+    fn given<C: Clock, const N: usize>(signal: &Signal<'_, S, C, K, N>) -> At<K> {
+        signal.at()
     }
 }
 
@@ -425,6 +456,24 @@ macro_rules! plain_value {
                 value
             }
         }
+
+        impl$(<$set: $crate::Set>)? $crate::Single<$of> for $kind {
+            type Each<'p, C: $crate::parts::Clock, const N: usize> =
+                $crate::Signal<'p, $of, C, $kind, N>;
+
+            fn brought<C: $crate::parts::Clock, const N: usize>(
+                sheet: $crate::Sheet<'_, $of>,
+                from: $crate::parts::Source,
+            ) -> Self::Each<'_, C, N> {
+                <[$kind; 1] as $crate::Single<$of>>::brought(sheet, from)
+            }
+
+            fn given<C: $crate::parts::Clock, const N: usize>(
+                signal: &Self::Each<'_, C, N>,
+            ) -> Self::Ports {
+                <[$kind; 1] as $crate::Single<$of>>::given(signal)
+            }
+        }
     };
 }
 plain_value!([S] S, bool);
@@ -459,6 +508,22 @@ macro_rules! values {
 
             fn get(_ports: &Self::Ports, _store: &Store<S>) -> Self {
                 ($($value::get(&_ports.$at, _store),)*)
+            }
+        }
+
+        #[allow(clippy::unused_unit, reason = "the empty tuple is one of these")]
+        impl<S: Set, $($value: Single<S>),*> Single<S> for ($($value,)*) {
+            type Each<'p, C: Clock, const N: usize> = ($($value::Each<'p, C, N>,)*);
+
+            fn brought<C: Clock, const N: usize>(
+                _sheet: Sheet<'_, S>,
+                _from: Source,
+            ) -> Self::Each<'_, C, N> {
+                ($($value::brought(_sheet, _from),)*)
+            }
+
+            fn given<C: Clock, const N: usize>(_signals: &Self::Each<'_, C, N>) -> Self::Ports {
+                ($($value::given::<C, N>(&_signals.$at),)*)
             }
         }
     };

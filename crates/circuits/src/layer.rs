@@ -214,6 +214,13 @@ impl<S: Set, K: Kind<S>> Hash for Layer<S, K> {
     }
 }
 
+/// The first place of a part of `of` places that the place `place` of `places` hears, when a layer and its part have
+/// different sizes. Both are rows of as many copies as a call has places, so they fall into runs of one ratio: a place of a
+/// sum hears a whole run, and the places of a run of `each` hear one place.
+pub fn first_heard(place: usize, places: usize, of: usize) -> usize {
+    place * of / places
+}
+
 /// The layers that `moved` gives to the function it is given, in that order.
 pub fn listed(moved: impl FnOnce(&dyn Fn(Id) -> Id)) -> Vec<Id> {
     let listed = RefCell::default();

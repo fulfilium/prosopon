@@ -95,53 +95,7 @@ fn arithmetic<K: Numeric + Held>(of: &Over<K>, is: &Instructions, code: &mut Cod
             code.at(x);
             code.both(is.root);
         }
-        Arithmetic::Sum(x) => match code.places(x) {
-            0 => code.constant(&K::NOTHING),
-            1 => code.nth(x, 0),
-            places => sum(x, places, is, code),
-        },
-    }
-}
-
-/// The place `n` goes to the lane `n % 8`, and then the lanes are added from the first on. A lane that begins with its first
-/// place has what it has after `-0 + x`.
-fn sum<K: Numeric + Held, Heard>(
-    x: At<K, Heard>,
-    places: usize,
-    is: &Instructions,
-    code: &mut Code<'_>,
-) {
-    const LANES: usize = 8;
-    let count = K::LANE.count();
-    let (vectors, whole) = (places.div_ceil(count), places / count);
-    let step = LANES / count;
-    let kept: Vec<_> = (0..step.min(vectors))
-        .map(|first| {
-            code.nth(x, first);
-            for vector in (first + step..vectors).step_by(step) {
-                code.nth(x, vector);
-                if vector == whole {
-                    // The lanes after the last place take nothing.
-                    let last = places % count * K::LANE.size();
-                    code.vector(std::array::from_fn(|at| {
-                        K::NOTHING.bytes()[at % K::LANE.size()]
-                    }));
-                    code.shuffle(std::array::from_fn(|at| {
-                        let at = if at < last { at } else { at + w::VECTOR };
-                        u8::try_from(at).expect("there are 32")
-                    }));
-                }
-                code.write(is.add.lanes);
-            }
-            code.keep(K::LANE, Width::Lanes)
-        })
-        .collect();
-    for lane in 0..places.min(LANES) {
-        code.get(kept[lane / count]);
-        code.extract(K::LANE, lane % count);
-        if lane > 0 {
-            code.write(is.add.one);
-        }
+        Arithmetic::Sum(x) => code.all(x, &K::NOTHING, is.add),
     }
 }
 

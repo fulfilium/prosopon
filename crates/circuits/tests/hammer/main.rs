@@ -156,7 +156,7 @@ fn the_compiled_hammer_gives_the_samples_of_the_rust() {
     let samples = samples.map(|sample| u32::from_le_bytes(sample.try_into().expect("four bytes")));
     is_what_the_rust_gave(&samples.collect::<Vec<_>>());
     // What the key costs: the bytes of its state, and those of its module.
-    assert_eq!((compiled.state.len(), compiled.bytes.len()), (96, 3_289));
+    assert_eq!((compiled.state.len(), compiled.bytes.len()), (96, 3_161));
 }
 
 #[test]

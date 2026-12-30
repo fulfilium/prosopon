@@ -95,6 +95,7 @@ fn a_compiled_circuit_gives_the_bits_of_the_run(
             Played::Blocks | Played::Moved => 1 + lengths.below(9),
         });
         let mut plays = Plays::new(&compiled);
+        prop_assert_eq!(plays.state(), &compiled.state[..]);
         for block in blocks {
             if let Played::Moved = played {
                 plays = plays.moved();

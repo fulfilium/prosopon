@@ -40,7 +40,7 @@ where
 
 /// What the work asks of an operation.
 pub trait Counted {
-    /// How many operations one place of it takes. `places` is how many places a part has.
+    /// How many operations one place of it takes. `places` is how many places of a part there are for each of its own.
     fn count(&self, places: &dyn Fn(Id) -> usize) -> usize;
 }
 
@@ -185,13 +185,19 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
         F: Face<S, C, P>,
     {
         let circuit = self.written_out();
-        let count = Count {
-            places: &|part| circuit.layer(part).places,
-        };
         let clock = ClockName::of::<C>();
         let nodes = circuit.layers().filter(|(_, node)| node.clock == clock);
         nodes
-            .map(|(_, node)| node.places * S::answer(&node.layer, count))
+            .map(|(_, node)| {
+                let places = |part| {
+                    circuit
+                        .layer(part)
+                        .places
+                        .checked_div(node.places)
+                        .unwrap_or(0)
+                };
+                node.places * S::answer(&node.layer, Count { places: &places })
+            })
             .sum()
     }
 
