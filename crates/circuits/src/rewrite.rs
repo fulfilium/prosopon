@@ -1,6 +1,7 @@
-//! Circuits that are made from another one: with each call written out, started again by a truth, and with one definition
-//! in the place of another.
+//! Circuits that are made from another one: with each call written out, opened so that what is inside them comes out,
+//! started again by a truth, and with one definition in the place of another.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
@@ -10,19 +11,22 @@ use crate::circuit::{Call, Circuit, ClockName, Definition, Faces, Node, On, Tabl
 use crate::layer::{At, Id, Layer, Shape, To};
 use crate::set::Set;
 use crate::spans::Lengths;
+use crate::text::Writes;
 
 impl<S: Set> Table<S> {
     /// Writes the layers of `definition` after those that are here, with the layers `given` in the places of its inputs, and
-    /// says where each of its layers went. Each has a row for `copies` of the definition, one after the other. This is what a
+    /// says where each of its layers went, also those of each definition that it calls. Each has a row for `copies` of the definition, one after the other. This is what a
     /// call means, and nothing else knows it.
-    fn write(&mut self, definition: &Definition<S>, given: &[Id], copies: usize) -> Vec<Id> {
+    fn write(&mut self, definition: &Definition<S>, given: &[Id], copies: usize) -> Went {
         let layers = &definition.table.nodes;
         let mut went = Vec::with_capacity(layers.len());
         let mut calls = definition.table.calls.iter().peekable();
-        let (mut own, mut last_call) = (vec![], vec![]);
+        let (mut own, mut last_call, mut inner) = (vec![], vec![], vec![]);
         for (at, node) in layers.iter().enumerate() {
             while let Some(call) = calls.next_if(|call| call.first == at) {
-                last_call = self.write_call(call, &went, copies);
+                let (outputs, went) = self.write_call(call, &went, copies);
+                last_call = outputs;
+                inner.push(went);
             }
             let to = match node.shape() {
                 Shape::Input => given[at],
@@ -43,32 +47,90 @@ impl<S: Set> Table<S> {
             went.push(to);
         }
         for call in calls {
-            self.write_call(call, &went, copies);
+            inner.push(self.write_call(call, &went, copies).1);
         }
         // What a delay hears may be later in the table, so the parts move once each layer has its place.
         for at in own {
             let node = &mut self.nodes[went[at].0];
             node.layer = S::moved(&node.layer, &To(&|part, _| went[part.0]));
         }
-        went
+        Went {
+            layers: went,
+            calls: inner,
+        }
     }
 
-    /// Writes a call out, and says where its outputs went. A name inside a definition stays with a layer that this call wrote.
-    fn write_call(&mut self, call: &Call<S>, went: &[Id], copies: usize) -> Vec<Id> {
+    /// Writes a call out, and says where its outputs and the layers of its definition went. A name inside a definition stays
+    /// with a layer that this call wrote.
+    fn write_call(&mut self, call: &Call<S>, went: &[Id], copies: usize) -> (Vec<Id>, Went) {
         let first = Id(self.nodes.len());
         let given: Vec<Id> = call.inputs.iter().map(|input| went[input.0]).collect();
         let definition = &call.definition;
         let went = self.write(definition, &given, copies * call.places);
         self.names.extend(
-            renamed(&definition.table.names, &|id| went[id.0])
+            renamed(&definition.table.names, &|id| went.layers[id.0])
                 .into_iter()
                 .filter(|(id, _)| *id >= first),
         );
-        definition
-            .outputs
-            .iter()
-            .map(|(id, _)| went[id.0])
-            .collect()
+        let outputs = definition.outputs.iter();
+        let outputs = outputs.map(|(id, _)| went.layers[id.0]).collect();
+        (outputs, went)
+    }
+}
+
+/// Where the layers of a definition went when it was written out, and those of each of its calls, in their order.
+pub(crate) struct Went {
+    pub(crate) layers: Vec<Id>,
+    pub(crate) calls: Vec<Went>,
+}
+
+/// Which layer of an [opened](Circuit::opened) circuit is each named value of a definition, and of each definition that it
+/// calls. It has the shape of [`calls`](Definition::calls): a value is at the numbers of the calls on the way to it and then
+/// at its layer, so two calls of one definition are two places.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Inside {
+    values: BTreeMap<Id, Id>,
+    calls: Vec<Inside>,
+}
+
+impl Inside {
+    /// For each layer of this definition that has a name in its [equations](Definition::equations), and each output of its
+    /// calls, the layer of the opened circuit that is its value. Each of these is an output of the opened circuit. A call at
+    /// many places has a place in the row for each copy, those of the first copy first.
+    #[must_use]
+    pub fn values(&self) -> &BTreeMap<Id, Id> {
+        &self.values
+    }
+
+    /// One for each of the [`calls`](Definition::calls) of this definition, in their order.
+    #[must_use]
+    pub fn calls(&self) -> &[Inside] {
+        &self.calls
+    }
+
+    /// The values of `definition`, which went where `went` says. Those that are not among `outputs` yet are added to them.
+    fn of<S: Writes>(
+        definition: &Definition<S>,
+        went: &Went,
+        outputs: &mut Vec<(Id, String)>,
+        given: &mut BTreeSet<Id>,
+    ) -> Self {
+        let calls = definition.calls().iter().zip(&went.calls);
+        let calls = calls.map(|(call, went)| Inside::of(&call.definition, went, outputs, given));
+        let calls = calls.collect();
+        let mut values = BTreeMap::new();
+        for (id, name) in definition.names() {
+            let there = went.layers[id.0];
+            if given.insert(there) {
+                outputs.push((there, name));
+            }
+            values.insert(id, there);
+        }
+        // An output of a call that has no name here is a named one of its definition.
+        for id in definition.calls().iter().flat_map(Call::outputs) {
+            values.insert(id, went.layers[id.0]);
+        }
+        Inside { values, calls }
     }
 }
 
@@ -84,11 +146,46 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
     /// circuit without calls is this already, with the same layers in the same places.
     #[must_use]
     pub fn written_out(&self) -> Self {
-        let (definition, went) = self.definition.written_out_from();
+        self.written(self.definition.written_out_from())
+    }
+
+    fn written(&self, (definition, went): (Definition<S>, Went)) -> Self {
         Circuit {
             definition: Arc::new(definition),
-            ports: F::moved(&self.ports.0, &self.ports.1, &|id| went[id.0]),
+            ports: F::moved(&self.ports.0, &self.ports.1, &|id| went.layers[id.0]),
         }
+    }
+}
+
+impl<S: Writes, F: Faces<S>> Circuit<S, F> {
+    /// The circuit [written out](Circuit::written_out), with more outputs: after those that it had, each layer that has a
+    /// name in its equations or in those of a definition that it calls. So a program sees what happens inside a call, and it
+    /// reads the outputs of the types of `F` as before. Which output is which value, the [`Inside`] says.
+    ///
+    /// ```
+    /// use circuits::{On, numbers::Circuit};
+    /// struct Sound;
+    /// impl clocked::Clock for Sound {}
+    ///
+    /// let louder = Circuit::<On<Sound, f32, f32>>::new("louder", ("x", "out"), |_, x| x * 2.0);
+    /// let both = Circuit::<On<Sound, f32, f32>>::new("both", ("a", "out"), |p, a| {
+    ///     p.call(&louder, a) + p.call(&louder, a + 1.0)
+    /// });
+    /// let (opened, inside) = both.opened();
+    /// let mut sound = clocked::Runner::new(Sound);
+    /// assert_eq!(opened.start().step(sound.tick(), 1.0), 6.0);
+    ///
+    /// let [_, second] = inside.calls() else { panic!() };
+    /// let x = louder.inputs().next().expect("louder hears x").0;
+    /// let heard = second.values()[&x];
+    /// assert!(opened.outputs().any(|(out, _)| out == heard));
+    /// ```
+    #[must_use]
+    pub fn opened(&self) -> (Self, Inside) {
+        let (mut definition, went) = self.definition.written_out_from();
+        let mut given = definition.outputs.iter().map(|(id, _)| *id).collect();
+        let inside = Inside::of(&self.definition, &went, &mut definition.outputs, &mut given);
+        (self.written((definition, went)), inside)
     }
 }
 
@@ -143,7 +240,7 @@ impl std::error::Error for TwoClocks {}
 
 impl<S: Set> Definition<S> {
     /// This one with each call written out, and where each of its layers went.
-    pub(crate) fn written_out_from(&self) -> (Self, Vec<Id>) {
+    pub(crate) fn written_out_from(&self) -> (Self, Went) {
         let table = &self.table;
         let mut written = Table::new();
         let inputs = table.nodes.iter();
@@ -151,7 +248,7 @@ impl<S: Set> Definition<S> {
         written.nodes.extend(inputs.cloned());
         let given: Vec<Id> = (0..written.nodes.len()).map(Id).collect();
         let went = written.write(self, &given, 1);
-        let to = |id: Id| went[id.0];
+        let to = |id: Id| went.layers[id.0];
         written.names.extend(renamed(&table.names, &to));
         let definition = Definition {
             name: self.name.clone(),
