@@ -5,10 +5,8 @@
 
 mod pane;
 
-use tiles::{
-    Act, Axis, Fit, Measures, Node, Part, Policy, Px, RootRow, Share, Tiles, Tree, Viewport,
-};
-use tileshost::{Drawing, Shares, Way, draw};
+use tiles::{Act, Measures, Policy, Px, RootRow, Tabs, Tiles, Tree, Viewport};
+use tileshost::{Drawing, Pull, Way, draw, pull};
 
 pub use pane::{Kind, Pane};
 
@@ -21,30 +19,25 @@ const MEASURES: Measures = Measures {
     root_row: RootRow::Top,
 };
 
-/// The tiles, the shares a person set at dividers, and the room they stand in.
+/// The tiles, and the room they stand in.
 pub struct Desk {
     tiles: Tiles<Pane>,
-    shares: Shares<Kind>,
     room: Viewport,
 }
 
 impl Default for Desk {
     fn default() -> Desk {
-        let home = Node::of(
-            Axis::Across,
-            Fit::Never,
-            Part::new(Share::ONE, Tree::Leaf(Pane::Notes)),
-        );
+        let home = Tabs::of(Tree::Leaf(Pane::Notes));
         Desk {
             tiles: Tiles::new(home, Policy::default()).expect("one list is a well-formed home"),
-            shares: Shares::default(),
             room: Viewport { w: Px(0), h: Px(0) },
         }
     }
 }
 
 impl Desk {
-    /// The address moved: the tiles are what it prints, as `tiles::parse` reads it.
+    /// The address moved: the tiles are what it prints, with the lines they have (`tiles::parse`). After an act of the
+    /// desk's own, which gave the address, that is no change.
     pub fn changed(&mut self, address: &str) {
         self.tiles = tiles::parse(address, &self.tiles);
     }
@@ -53,42 +46,56 @@ impl Desk {
         self.room = Viewport { w: Px(w), h: Px(h) };
     }
 
-    /// The divider between the tiles keyed `before` and `after` takes these weights.
-    pub fn resize(&mut self, before: u64, after: u64, weights: [u32; 2]) {
-        self.shares.set(&self.tiles, before, after, weights);
+    /// The person did `by` with the divider between the tiles keyed `line`, and let it go.
+    pub fn pull(&mut self, line: (u64, u64), by: Pull) {
+        self.tiles = self.after(line, by);
     }
 
-    /// The page at `address` opened from the tile keyed `from` (the focused one where none): the address of the
-    /// tiles that results, for the host to take as the address.
+    /// What the page draws while the divider is held there: nothing is kept.
     #[must_use]
-    pub fn requested(&self, from: Option<u64>, address: &str) -> String {
+    pub fn pulling(&self, line: (u64, u64), by: Pull) -> Drawing<String> {
+        self.drawn(&self.after(line, by))
+    }
+
+    fn after(&self, line: (u64, u64), by: Pull) -> Tiles<Pane> {
+        pull(&self.tiles, self.room, &MEASURES, line, by)
+    }
+
+    /// The page at `address` opens from the tile keyed `from` (the focused one where none). Answers the address of the
+    /// tiles that results, for the host to take as the address.
+    pub fn requested(&mut self, from: Option<u64>, address: &str) -> String {
         let focused = from.and_then(|key| self.tiles.by_key(key)).map_or_else(
             || self.tiles.clone(),
             |id| tiles::act(self.tiles.clone(), Act::Focus(id)),
         );
-        let opened = match tiles::Address::parse(address) {
+        self.tiles = match tiles::Address::parse(address) {
             Some(page @ Pane::Outline) => tiles::act(focused, Act::Hold(page)),
             Some(page) => tiles::follow(focused, page),
             None => focused,
         };
-        tiles::print(&opened)
+        tiles::print(&self.tiles)
     }
 
     /// What the page draws now.
     #[must_use]
     pub fn drawing(&self) -> Drawing<String> {
+        self.drawn(&self.tiles)
+    }
+
+    fn drawn(&self, tiles: &Tiles<Pane>) -> Drawing<String> {
         let way = Way {
             measures: MEASURES,
             print: &|t: &Tiles<Pane>| tiles::print(t),
             behind: None,
             kept: 0,
         };
-        draw(&self.tiles, &self.shares, self.room, &way).drawing
+        draw(tiles, self.room, &way).drawing
     }
 }
 
 #[cfg(target_arch = "wasm32")]
 mod door {
+    use tileshost::Pull;
     use wasm_bindgen::prelude::*;
 
     /// [`crate::Desk`] as the host's `Circuit` reads it.
@@ -111,16 +118,26 @@ mod door {
             self.0.room(w, h);
         }
 
-        /// The weights are the two shares of the divider's stop.
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        pub fn resize(&mut self, before: f64, after: f64, first: u32, second: u32) {
-            self.0.resize(before as u64, after as u64, [first, second]);
+        /// `by` is JSON of `tileshost.ts`'s `Pull`.
+        ///
+        /// # Errors
+        /// Where `by` is no `Pull`.
+        pub fn pull(&mut self, before: f64, after: f64, by: &str) -> Result<(), JsError> {
+            self.0.pull(line(before, after), read(by)?);
+            Ok(())
+        }
+
+        /// The drawing while the divider is held there, as `drawing` answers it.
+        ///
+        /// # Errors
+        /// Where `by` is no `Pull`.
+        pub fn pulling(&self, before: f64, after: f64, by: &str) -> Result<String, JsError> {
+            written(&self.0.pulling(line(before, after), read(by)?))
         }
 
         /// `from` is a tile's key, or `undefined` for a request from outside every tile.
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        #[must_use]
-        pub fn requested(&self, from: Option<f64>, address: &str) -> String {
+        pub fn requested(&mut self, from: Option<f64>, address: &str) -> String {
             self.0.requested(from.map(|k| k as u64), address)
         }
 
@@ -129,8 +146,22 @@ mod door {
         /// # Errors
         /// Never: the drawing is plain data.
         pub fn drawing(&self) -> Result<String, JsError> {
-            serde_json::to_string(&self.0.drawing()).map_err(|e| JsError::new(&e.to_string()))
+            written(&self.0.drawing())
         }
+    }
+
+    /// The keys of a line's tiles, which are whole numbers.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    fn line(before: f64, after: f64) -> (u64, u64) {
+        (before as u64, after as u64)
+    }
+
+    fn read(by: &str) -> Result<Pull, JsError> {
+        serde_json::from_str(by).map_err(|e| JsError::new(&e.to_string()))
+    }
+
+    fn written(drawing: &tileshost::Drawing<String>) -> Result<String, JsError> {
+        serde_json::to_string(drawing).map_err(|e| JsError::new(&e.to_string()))
     }
 
     impl Default for Desk {

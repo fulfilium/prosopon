@@ -1290,15 +1290,16 @@ body:has(#view.tiled) {
   pointer-events: auto;
 }
 
-/* A divider is a hairline down the middle of the gap, which is where a mouse takes it. A finger takes its handle, a
-   tap target at its middle; the drag is the divider's own, never the page's scroll. */
+/* A divider is a hairline down the middle of the gap. A mouse takes it anywhere in the gap; a finger, anywhere in a tap
+   target's width along it, which reaches over the edge of the page on each side. The drag is the divider's own, never the
+   page's scroll. */
 .tileline {
   touch-action: none;
   user-select: none;
   cursor: col-resize;
 }
 
-/* A divider with one stop has nowhere to go: a hairline, no handle. */
+/* A divider that has nowhere to go: a hairline, no handle. */
 .tileline[data-fixed][data-axis] {
   cursor: default;
 }
@@ -1311,23 +1312,26 @@ body:has(#view.tiled) {
   cursor: row-resize;
 }
 
-/* The rule between the tiles, and the handle on it: a pill a finger or a pointer takes. */
+/* The part a press takes, with the rule down its middle, and the handle on it. */
 .tileline::before {
   content: "";
   position: absolute;
-  background-color: var(--rule);
-}
-
-.tileline[data-axis="Across"]::before {
   inset: 0;
-  margin: 0 auto;
-  width: 1px;
+  background: linear-gradient(var(--rule), var(--rule)) center / 1px 100% no-repeat;
 }
 
 .tileline[data-axis="Down"]::before {
-  inset: 0;
-  margin: auto 0;
-  height: 1px;
+  background-size: 100% 1px;
+}
+
+@media (pointer: coarse) {
+  .tileline[data-axis="Across"]:not([data-fixed])::before {
+    inset-inline: calc(50% - var(--tap) / 2);
+  }
+
+  .tileline[data-axis="Down"]:not([data-fixed])::before {
+    inset-block: calc(50% - var(--tap) / 2);
+  }
 }
 
 .tileline::after {

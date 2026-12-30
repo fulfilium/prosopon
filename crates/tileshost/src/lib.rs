@@ -1,17 +1,15 @@
 //! What a browser host draws of [`tiles`]: the [`Drawing`] an application's view hands to `web/src/prosopon/tiles.ts`,
-//! and the [`Shares`] a person set at dividers. The application says, once, what it adds to each leaf
+//! and what a person's [`Pull`] at a divider makes of the tiles ([`pull`]). The application says, once, what it adds to each leaf
 //! ([`Dressed`]); it writes no arithmetic of its own.
 #![forbid(unsafe_code)]
 
 mod drawing;
-mod shares;
 mod told;
 
 pub use drawing::{
-    Along, Area, Crumb, Crumbs, Drawing, Drawn, Line, Notch, Opens, Painted, Pinned, Scroller,
-    Stands, Undrawn, Way, draw,
+    Along, Area, Crumb, Crumbs, Drawing, Drawn, Line, Opens, Painted, Pinned, Pull, Scroller,
+    Stands, Undrawn, Way, draw, pull,
 };
-pub use shares::Shares;
 
 use serde::Serialize;
 use tiles::Page;
@@ -38,7 +36,7 @@ pub mod contract {
     use viewtree::contract::module;
 
     use crate::{
-        Along, Area, Crumb, Crumbs, Drawing, Drawn, Line, Notch, Opens, Pinned, Scroller, Stands,
+        Along, Area, Crumb, Crumbs, Drawing, Drawn, Line, Opens, Pinned, Pull, Scroller, Stands,
         Undrawn,
     };
 
@@ -53,8 +51,8 @@ pub mod contract {
                 Scroller::decl(),
                 Stands::decl(),
                 Along::decl(),
-                Notch::decl(),
                 Line::decl(),
+                Pull::decl(),
                 Drawn::<()>::decl(),
                 Undrawn::<()>::decl(),
                 Crumb::<()>::decl(),

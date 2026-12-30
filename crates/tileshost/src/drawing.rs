@@ -1,12 +1,11 @@
 //! The drawing a host makes the page equal: [`draw`] arranges the tiles for a room and says, in
 //! pixels at the 16px root, where each tile, crumb row and divider stands.
 
-use serde::Serialize;
-use tiles::{Act, Arranged, At, Axis, Fit, Measures, Pin, Px, Rect, Tiles, Viewport};
+use serde::{Deserialize, Serialize};
+use tiles::{Act, Arranged, At, Axis, Measures, Page, Pin, Px, Rect, Tiles, Tree, Viewport};
 use ts_rs::TS;
 
 use crate::Dressed;
-use crate::shares::Shares;
 use crate::told::told;
 
 /// What the host draws, every rectangle in the room's frame: the box the tiles stand in, under
@@ -68,13 +67,13 @@ pub enum Scroller {
     Tiles,
 }
 
-/// A node's crumb row, named by each child's index from the root down.
+/// A row's crumbs; `node` names the row by the workspace's index and each pane's from there down.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct Crumbs<L> {
     #[ts(type = "number[]")]
     pub node: Vec<usize>,
     pub rect: Area,
-    /// Every child of the row's node, in its order.
+    /// Every pane of the row, in its order.
     pub crumbs: Vec<Crumb<L>>,
 }
 
@@ -97,7 +96,7 @@ pub enum Stands {
     After,
 }
 
-/// A divider between two drawn children of the node at `node`, named by the tiles either side.
+/// A divider between two drawn panes of the row at `node`, named by the tiles either side.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct Line {
     #[ts(type = "number[]")]
@@ -108,18 +107,25 @@ pub struct Line {
     pub after: u64,
     pub rect: Area,
     pub axis: Along,
-    /// Where it may stand, in order along its axis; `now` indexes the one it stands at.
-    pub stops: Vec<Notch>,
-    #[ts(type = "number")]
-    pub now: usize,
+    /// Where the line is drawn, along its axis: the middle of `rect`.
+    pub at: u32,
+    /// The first and the last place it may be drawn at; one place where it has nowhere to go.
+    pub from: u32,
+    pub to: u32,
     pub told: String,
 }
 
-/// A place a divider snaps to, and the weights either side of it there.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
-pub struct Notch {
-    pub at: u32,
-    pub shares: [u32; 2],
+/// What a person does with a divider, as `tiles::Pull` has it; `at` is where a drag takes the line,
+/// along its axis in the room's frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
+#[serde(tag = "type")]
+pub enum Pull {
+    To { at: i32 },
+    Back,
+    On,
+    Start,
+    End,
+    Round,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -150,7 +156,7 @@ pub enum Pinned<L> {
 }
 
 /// What the application says of this drawing beside its tiles.
-pub struct Way<'a, P> {
+pub struct Way<'a, P: Page> {
     pub measures: Measures,
     /// A tree's print, as the application writes it; the host's `Act::Release` first gives the
     /// address.
@@ -169,39 +175,72 @@ pub struct Painted<P: Dressed> {
     pub root: Option<tiles::Row<P>>,
 }
 
-/// `tiles` as the room draws them. A root of tabs with more than one child has a crumb row, the
-/// bar, whose band stands outside the room: the arrangement is given the room and that band, and a
-/// bar at its top is cut back off the rectangles. A root that fits has a bar only while a child is
-/// behind, so its bar is cut from the room itself.
-#[must_use]
-pub fn draw<P: Dressed>(
-    tiles: &Tiles<P>,
-    shares: &Shares<P::Kind>,
-    room: Viewport,
-    way: &Way<'_, P>,
-) -> Painted<P> {
-    let m = &way.measures;
-    let shown = shares.shown(tiles);
-    let band = match shown.root().fit {
-        Fit::Never if shown.root().len() > 1 => m.row,
-        Fit::Never | Fit::Fits => Px(0),
+/// The tiles arranged for the room, and what of them stands above it. A root of more than one
+/// workspace has a crumb row, the bar, whose band stands outside the room: the arrangement is given
+/// the room and that band, and a bar at its top is cut back off the rectangles.
+fn arranged<P: Dressed>(tiles: &Tiles<P>, room: Viewport, m: &Measures) -> (Arranged<P>, Px) {
+    let band = if tiles.root().len() > 1 { m.row } else { Px(0) };
+    let whole = Viewport {
+        w: room.w,
+        h: room.h + band,
     };
+    let arranged = tiles::arrange(tiles, whole, m);
+    let bar = arranged
+        .rows
+        .iter()
+        .find(|r| r.node.is_empty() && r.rect.y == Px(0));
+    let above = bar.map_or(Px(0), |r| r.rect.h);
+    (arranged, above)
+}
+
+/// `tiles` after a person did `pull` with the divider between the tiles keyed `line`, as `room`
+/// draws it; the same tiles where it draws none there or the line stays where it is. A host draws
+/// this at each move of a drag, from the tiles the drag began in, and keeps it when the line is let
+/// go.
+#[must_use]
+pub fn pull<P: Dressed>(
+    tiles: &Tiles<P>,
+    room: Viewport,
+    m: &Measures,
+    line: (u64, u64),
+    pull: Pull,
+) -> Tiles<P> {
+    let (arranged, above) = arranged(tiles, room, m);
+    let divider = arranged
+        .dividers
+        .iter()
+        .find(|d| (d.before.key(), d.after.key()) == line);
+    let act = divider.and_then(|d| {
+        d.pulled(match pull {
+            Pull::To { at } => tiles::Pull::To(Px(at.max(0).unsigned_abs()) + down(d.axis, above)),
+            Pull::Back => tiles::Pull::Back,
+            Pull::On => tiles::Pull::On,
+            Pull::Start => tiles::Pull::Start,
+            Pull::End => tiles::Pull::End,
+            Pull::Round => tiles::Pull::Round,
+        })
+    });
+    act.map_or_else(|| tiles.clone(), |act| tiles::act(tiles.clone(), act))
+}
+
+/// How much lower than in the room's frame a length along `axis` is in the arrangement's, with
+/// `above` over the room.
+fn down(axis: Axis, above: Px) -> Px {
+    match axis {
+        Axis::Across => Px(0),
+        Axis::Down => above,
+    }
+}
+
+/// `tiles` as the room draws them.
+#[must_use]
+pub fn draw<P: Dressed>(tiles: &Tiles<P>, room: Viewport, way: &Way<'_, P>) -> Painted<P> {
+    let (arranged, above) = arranged(tiles, room, &way.measures);
     let Arranged {
         tiles: placed,
         dividers,
         rows,
-    } = tiles::arrange(
-        &shown,
-        Viewport {
-            w: room.w,
-            h: room.h + band,
-        },
-        m,
-    );
-    let above = rows
-        .iter()
-        .find(|r| r.node.is_empty() && r.rect.y == Px(0))
-        .map_or(Px(0), |r| r.rect.h);
+    } = arranged;
     let area = |r: Rect| Area {
         x: r.x.0,
         y: (r.y - above).0,
@@ -223,17 +262,17 @@ pub fn draw<P: Dressed>(
         } else {
             Scroller::Tiles
         },
-        behind: shown
+        behind: tiles
             .root()
-            .parts()
-            .flat_map(|p| p.tree.leaves())
+            .iter()
+            .flat_map(Tree::leaves)
             .filter(|l| !drawn.contains(&l.id()))
             .map(|l| Undrawn {
                 key: l.id().key(),
                 leaf: l.page().leaf(),
             })
             .collect(),
-        keep: way.kept + usize::from(shown.policy().most().get()),
+        keep: way.kept + usize::from(tiles.policy().most().get()),
         pinned: pinned(tiles, &drawn, way, &address),
         tiles: placed
             .into_iter()
@@ -258,7 +297,7 @@ pub fn draw<P: Dressed>(
             .collect(),
         dividers: dividers
             .into_iter()
-            .map(|d| line(d, above, &area))
+            .map(|d| line(d, above, room, &area))
             .collect(),
     };
     Painted {
@@ -322,7 +361,7 @@ fn pinned<P: Dressed>(
     way: &Way<'_, P>,
     address: &dyn Fn(&Tiles<P>) -> String,
 ) -> Pinned<P::Leaf> {
-    let leaves = tiles.root().focus.tree.leaves();
+    let leaves = tiles.root().focus.leaves();
     let Some(pin) = leaves.last().filter(|l| l.page().pin() == Pin::Pinned) else {
         return Pinned::None;
     };
@@ -349,32 +388,22 @@ fn pinned<P: Dressed>(
     }
 }
 
-/// A divider as the host draws it, its stops in the room's frame: one across stands in the room's
-/// frame already, and one down is lower by what stands above the room.
-fn line(d: tiles::Divider, above: Px, area: &dyn Fn(Rect) -> Area) -> Line {
-    let above = match d.axis {
-        Axis::Across => Px(0),
-        Axis::Down => above,
+/// A divider as the host draws it, in the room's frame.
+fn line(d: tiles::Divider, above: Px, room: Viewport, area: &dyn Fn(Rect) -> Area) -> Line {
+    let above = down(d.axis, above);
+    let (axis, whole) = match d.axis {
+        Axis::Across => (Along::Across, room.w),
+        Axis::Down => (Along::Down, room.h),
     };
-    let weights = |shares: [tiles::Share; 2]| shares.map(|s| u32::from(s.weight()));
     Line {
-        told: told(d.axis, d.stops.get(d.now).map(|s| weights(s.shares))),
+        told: told(d.axis, d.at - above, whole),
         before: d.before.key(),
         after: d.after.key(),
         rect: area(d.rect),
-        axis: match d.axis {
-            Axis::Across => Along::Across,
-            Axis::Down => Along::Down,
-        },
-        now: d.now,
-        stops: d
-            .stops
-            .into_iter()
-            .map(|s| Notch {
-                at: (s.at - above).0,
-                shares: weights(s.shares),
-            })
-            .collect(),
+        axis,
+        at: (d.at - above).0,
+        from: (d.range.start - above).0,
+        to: (d.range.end - above).0,
         node: d.node,
     }
 }
