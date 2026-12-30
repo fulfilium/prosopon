@@ -539,7 +539,7 @@ function with another signal. No reading of a term needs a `delay`: a term has n
 | `Absent` | nothing | the truth `false`, beside any number |
 | `Decay` | 1 before the start, 0.98 before the window, then a line down to the deadline, then its end | three `if` on `t`, and a line |
 | `Curve` | a line between each two landmarks, level outside them | an `if` for each landmark |
-| `Conj`, `Mean` | the power mean of the children at `t` that have a value | a function, which calls `power`, or `exp` and `ln` when `p` is 0 |
+| `Conj`, `Mean` | the power mean of the children at `t` that have a value, each taken as at least 0.001. A `Conj` of no children is 0.5 | a function, which calls `power`, or `exp` and `ln` when `p` is 0 |
 | `Least` | the least child that has a value | an `if` for each child |
 | `Offset`, `OffsetBy` | `x` times (1 less the size of `d`), plus `d` where it is above 0 | the definition `offset`. In `OffsetBy` its `d` is a signal |
 | `Gate` | the larger of the body and 1 less the gate | an `if` |
@@ -547,8 +547,8 @@ function with another signal. No reading of a term needs a `delay`: a term has n
 | `Shift d` | the child at `t + d` | the child with another input, and no delay: nothing is heard early or late, because the only input is the time |
 | `Periodic` | the child at `t` folded into one period | the same, with the remainder written with `floor` |
 | `Piecewise` | the piece in force at `t` | an `if` for each knot |
-| `Within` | the mean of the child at 65 times from `t` on | 65 calls of one definition |
-| `After` | the child, moved by how late the event came; before that, another child | the same, and what happened is an input: whether the event is done or cancelled, and when |
+| `Within` | the power mean, as above, of the child at 65 times from `t` on | 65 calls of one definition |
+| `After` | the child, moved by how late the event came; before that, another child; 1 when it was cancelled; the least of these when devices disagree. What it needs says nothing about the value | the same, and what happened is an input: whether the event is done or cancelled, and when |
 | `Recur` | the child, moved to the last tending; before the first, another child | the same, and the last tending is an input. See the limit below |
 
 **A window is no look ahead.** `Within` asks about times that have not come, but it asks a function of the time, and that can
@@ -559,19 +559,26 @@ today's knowledge. `fulfillment` does the same with what its `Env` holds.
 and each of these would have to say what nothing does. The terms say it differently at each layer: a mean leaves the member
 out, an offset stays nothing, a gate that is nothing is no gate. So it is said there, with `if`.
 
-**"The same" is the same bits without a power, and a bound with one.** Times are `f64` that count whole microseconds from
-1970. They are exact up to 2^53, which is from 1684 to 2255, and so are their differences. Every operation on them and on the
-values is then one that Rust and WebAssembly round in the same way, in the order of `fulfillment`. A power is not:
-`fulfillment` takes `powf` of the platform, whose last bits the platforms do not agree on, and this language has its own
-`power`. So a term with a `Conj`, `Mean`, `Within` or `Importance` is held to a bound, 1e-14. The law tries a mean with a
-`p` of 0 or of at least 1/16 in size, and an `Importance` from 1/4 to 8. Nearer to 0 the last step of a mean takes a very
-high power, and `fulfillment` too loses digits there. Whether there is a value has no bound: it is the same.
+**"The same" is an equal number without a power, and a bound with one.** Times are `f64` that count whole microseconds from
+1970. They are exact up to 2^53, so each time that a term is read at has to be from 1684 to 2255, and no two times that it
+compares may be more than 285 years apart. Every operation on them and on the values is then one that Rust and WebAssembly
+round in the same way, in the order of `fulfillment`, and the bits are the same but for the sign of a 0: where `fulfillment`
+keeps a `-0`, the circuit may say `0`. A power is not such an operation: `fulfillment` takes `powf` of the platform, whose
+last bits the platforms do not agree on, and this language has its own `power`. So a term with a `Conj`, `Mean`, `Within` or
+`Importance` is held to a bound. The last step of a mean takes the power `1/p` and makes an error in its sum so many times
+larger, and `Importance w` makes an error below it up to `w` times larger. The bound therefore belongs to a range of terms,
+and grows with the layers. The law draws terms of up to three layers over a leaf, with a `p` of 0 or of 1/16 to 32 in size,
+weights from 0.1 to 5 and `w` from 1/4 to 8, and holds them to 1e-12. `Importance 8` twice over a `Conj` with a `p` of -1/16
+is 1e-13 away. Outside this range nothing is promised: with a weight of 1e300 and a `p` of -32 the sum is infinite, and the
+circuit gives no number where `fulfillment` gives 0. Whether there is a value has no bound: it is the same.
 
 **The judgment stands in the module of the thing.** `crates/prosopon-balancingpole/tests/judged` has the fold, its laws, and
-this circuit: the pole of the page `balancingpole` on its cart, and a term that says how well it stands. The term is a mean
+this circuit: the pole of `balancingpole` on its cart, pushed by a motor but without the finger and the brake, and a term that
+says how well it stands. The term is a mean
 of how upright the pole is, with the weight 3, and how far the cart is from the ends of the rail, with the weight 1, and it
 is lenient for the first second. The pole keeps its state in delays and the judgment keeps nothing. The run gives what
-`fulfillment` gives at each tick, within the bound, and the compiled module gives the bits of the run:
+`fulfillment` gives at each tick, within the bound, and the compiled module gives the bits of the run. The definitions
+that it calls stand after it in its text, and are left out here:
 
 ```text
 judged(newtons: f64, now: f64) -> place: f64, lean: f64, upright: f64, centred: f64, good: f64, judged: truth
@@ -610,13 +617,14 @@ judged(newtons: f64, now: f64) -> place: f64, lean: f64, upright: f64, centred: 
 - *A history without a bound.* `Recur` below something that moves back in time asks for the last tending before then, and
   that is an earlier one than the last. An input has a size, so a circuit is given one tending. It gives what `fulfillment`
   gives when nothing above the `Recur` moves the time, or when there was only one. An `After` is given one completion and
-  one cancellation, and two devices that completed an event at different times are the same limit. More of them are more
+  one cancellation. Two devices that completed an event at different times are the same limit, and so is one device that has
+  it open while another completed it, where `fulfillment` also reads the child for an open event. More of them are more
   inputs, up to a number that the author picks.
 - *A window over a large term, compiled.* The compiler writes out each call, so a window has 65 copies of its term. A
-  `Decay` has 30 layers and a window over it 6,525. A window over a mean of three of them has 48,580, and V8 refuses a
-  function with more than 50,000 local variables (§8); `wasmi`, the engine of the tests, refuses 30,000. The run has no such
-  limit. This is a limit of the compiler, and a function of the module for each definition would lift it. The language does
-  not change.
+  `Decay` without a start has 30 layers. A window over it has 6,525 with a `p` of 0 and 11,595 with another, and a window
+  over a mean of three of them, both with a `p` of -1, has 53,650. V8 refuses a function with more than 50,000 local
+  variables (§8), and `wasmi`, the engine of the tests, more than 30,000. The run has no such limit. This is a limit of the
+  compiler, and a function of the module for each definition would lift it. The language does not change.
 - *A list as an input of a definition.* The ports of a definition are in its type, and how many members a mean has is in the
   term. So a mean is a function of Rust that writes its equations where it stands, and calls definitions for its powers.
 - *The ends of the calendar.* `fulfillment` stops a time there. The circuit does not, and is exact in the years above only.

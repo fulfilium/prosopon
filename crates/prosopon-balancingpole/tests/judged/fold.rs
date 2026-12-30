@@ -243,12 +243,11 @@ fn curve<'p>(p: Sheet<'p>, t: Wide<'p>, points: &[CurvePoint]) -> Wide<'p> {
     choose(t.above(micros(points[0].at)), lines, points[0].value)
 }
 
-/// The time in the period from `anchor` on that says what `t` says.
+/// The time in the period from `anchor` on that says what `t` says. Below 2^53 a quotient that is less than a whole number
+/// is not rounded up to it, so what is left is never below 0.
 fn folded(t: Wide<'_>, period: f64, anchor: f64) -> Wide<'_> {
     let since = t - anchor;
-    let left = since - (since / period).floor() * period;
-    // The quotient may have been rounded up to a whole number.
-    anchor + choose(left.below(0.0), left + period, left)
+    anchor + (since - (since / period).floor() * period)
 }
 
 fn offset<'p>(x: Wide<'p>, by: Wide<'p>) -> Wide<'p> {

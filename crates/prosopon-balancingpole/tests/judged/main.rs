@@ -118,9 +118,9 @@ fn cells(told: Told) -> Vec<Cell> {
         .collect()
 }
 
-/// The furthest that a circuit is from `fulfillment` where a term takes a power, a logarithm or an exponential. There
-/// the language has its own and Rust has those of the machine. Everywhere else the bits are the same.
-const NEAR: f64 = 1e-14;
+/// The furthest that the circuits of these terms are from `fulfillment` where a term takes a power, a logarithm or an
+/// exponential. There the language has its own and Rust has those of the machine. Everywhere else the numbers are equal.
+const NEAR: f64 = 1e-12;
 
 /// The circuit of `term` gives, at each of `times`, what `fulfillment` gives.
 fn same(term: &Term, known: Known, tended: &BTreeSet<Instant>, times: &[Instant]) {
@@ -269,6 +269,29 @@ fn terms(layers: usize, has: Has) -> BoxedStrategy<Term> {
     })
 }
 
+/// A window over a term that takes no powers, because an engine refuses a module that is too large.
+fn window() -> impl Strategy<Value = Term> {
+    let inner = terms(
+        1,
+        Has {
+            powers: false,
+            recur: true,
+        },
+    );
+    (long(), power(), inner).prop_map(|(window, p, term)| mk_within(window, p, term).unwrap())
+}
+
+/// A layer with this term in it once.
+fn around(term: impl Strategy<Value = Term>) -> impl Strategy<Value = Term> {
+    (term, leaf(), hour(), -40..40_i64, 0..5).prop_map(|(term, leaf, at, by, layer)| match layer {
+        0 => mk_shift(Delta::hours(by), term).unwrap(),
+        1 => mk_gate(leaf, term).unwrap(),
+        2 => mk_conj(vec![leaf, term], -1.0).unwrap(),
+        3 => mk_after(EVENT.into(), at, term, leaf, None).unwrap(),
+        _ => mk_recur(TODO.into(), at, leaf, term).unwrap(),
+    })
+}
+
 fn known() -> impl Strategy<Value = Known> {
     let time = || prop::option::of(hour());
     let value = || prop::option::of(share());
@@ -280,15 +303,18 @@ fn known() -> impl Strategy<Value = Known> {
     })
 }
 
-/// A time before, at or after an hour, or a landmark of the term.
+/// A time before, at or after an hour, a landmark of the term, or a time at which something happened.
 fn times(
     term: &Term,
     chosen: Vec<(prop::sample::Index, bool, Instant, i64)>,
     known: Known,
+    tended: &BTreeSet<Instant>,
 ) -> Vec<Instant> {
     let judgment = Judgment::of(term).expect("it names what the circuit is told");
     let breaks = breakpoints(&judgment.closed(known.upright, known.centred));
-    let marks = [breaks.slopes, breaks.jumps].concat();
+    let happened = known.done.into_iter().chain(known.cancelled);
+    let happened = happened.chain(tended.iter().copied()).collect();
+    let marks = [breaks.slopes, breaks.jumps, happened].concat();
     let time = |(which, landmark, hour, by): (prop::sample::Index, bool, _, _)| {
         let at = if landmark && !marks.is_empty() {
             *which.get(&marks)
@@ -325,18 +351,19 @@ proptest! {
         tended in prop::option::of(hour()),
         chosen in chosen(),
     ) {
-        same(&term, known, &tended.into_iter().collect(), &times(&term, chosen, known));
+        let tended = tended.into_iter().collect();
+        same(&term, known, &tended, &times(&term, chosen, known, &tended));
     }
 
     #[test]
     fn a_circuit_gives_the_fulfillment_of_a_window(
-        (by, window, p, term) in (-40..40_i64, long(), power(), terms(1, Has { powers: false, recur: true })),
+        term in around(window()),
         known in known(),
         tended in prop::option::of(hour()),
         chosen in chosen(),
     ) {
-        let term = mk_shift(Delta::hours(by), mk_within(window, p, term).unwrap()).unwrap();
-        same(&term, known, &tended.into_iter().collect(), &times(&term, chosen, known));
+        let tended = tended.into_iter().collect();
+        same(&term, known, &tended, &times(&term, chosen, known, &tended));
     }
 
     #[test]
@@ -347,7 +374,7 @@ proptest! {
         chosen in chosen(),
     ) {
         let term = mk_recur(TODO.into(), anchor, term, pending).unwrap();
-        same(&term, known, &tended, &times(&term, chosen, known));
+        same(&term, known, &tended, &times(&term, chosen, known, &tended));
     }
 }
 
