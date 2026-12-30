@@ -6,12 +6,14 @@
 //!
 //! A row of more than eight places is worked out in a loop over its places, eight in a round, and so is a row that another
 //! one hears in runs of its places. Such layers with one number of places share a loop where they can, so the locals hold
-//! eight places of each. What another loop hears goes through memory.
+//! eight places of each. What another loop hears goes through memory. A layer that joins runs of whole eights is worked out
+//! in the loop over the places that it joins, which stops at the end of each run.
 //!
-//! Where the runs of a row begin, and which run a place belongs to, stand in tables that the module writes into its memory
-//! once.
+//! Where the runs of a row begin and end, and which run a place belongs to, stand in tables that the module writes into its
+//! memory once.
 //!
-//! A layer that is heard only through one side of a choice is worked out only when the choice hears that side.
+//! A layer that is heard only through one side of a choice is worked out only when the choice hears that side, and in a loop
+//! only when one of the eight places does, if that side is dear enough for a test.
 
 mod block;
 pub(crate) mod bytes;

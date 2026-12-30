@@ -355,7 +355,8 @@ operation is most likely to be wrong. (All NaN count as one.)
 One more test counts how many random circuits choose, cross and loop, how many call one definition with a state more than
 once, or at many places, in how many the change of one equation parts some delays and leaves others the same, and in how
 many a change of the inputs is heard at a delay exactly when its delay says, and how many have a run of one place beside
-longer ones, for each set, because a circuit that does none of these proves little.
+longer ones, for each set, because a circuit that does none of these proves little. Another counts, for the compiler, how
+many of them test a truth in a loop, and how many join all places of a loop, several runs of them, or the runs of two maps.
 
 The law of the text is one for these pairs and not for any two circuits: the text leaves out what §5 says it does, so the sum
 of one value in eight places reads as the sum of it in four.
@@ -379,42 +380,41 @@ bytes. With the compiler of that time it took 27 ns a tick for each key at rest,
 was timed with one key only. The compiler has changed since, and the key's module takes the same time as before: the ratio
 is 1.00 at rest and in contact.
 
-**The time of 1,293 groups of strings**, the circuit of §4, was measured in the same way, against the part of the looper (at
-c49c066) that turns the modes of all its strings and adds them, without hammers, body and dampers. The compiled circuit has
-a module of 1,284 bytes and a state of 248,272. Its largest function has 58 local variables. With 80,816 groups the module
-has 1,322 bytes, because only the digits of its numbers grow.
+**The time of 1,293 groups of strings**, the circuit of §4, was measured in the same way, against the `step` of all 88 keys
+of the looper (at 750ab83) while their hammers rest. That turns the modes of all strings and adds them, without body and
+dampers. The compiled circuit has a module of 1,250 bytes and a state of 248,272. Its largest function has 54 local
+variables.
 
 | | The Rust, µs a tick | The compiled circuit, µs a tick | Circuit / Rust |
 |---|---|---|---|
-| all strings are at rest | 6.16 (6.15 to 6.18) | 9.77 (9.71 to 9.79) | 1.58 (1.58 to 1.59) |
-| all strings sound | 6.19 (6.11 to 6.20) | 9.71 (9.69 to 9.72) | 1.57 (1.57 to 1.59) |
+| all strings are at rest | 5.59 (5.56 to 5.61) | 5.30 (5.29 to 5.33) | 0.95 (0.94 to 0.96) |
+| all strings sound | 5.55 (5.48 to 5.57) | 5.28 (5.21 to 5.32) | 0.95 (0.94 to 0.96) |
 
 The two do not give the same bits, because the looper adds up each string first and then the strings. They were at most
-1.9e-7 apart, where the greatest value was 0.107.
+2.2e-8 apart, where the greatest value was 0.079.
 
 **The time of 88 hammers on their strings** was measured in the same way, with the numbers of the looper (at 750ab83): 88
 keys, 236 strings and 10,344 partials, where a key has 48 to 336. The Rust is the `step` of all 88 keys, without the body,
-and no key sleeps. The circuit has a module of 39,556 bytes, of which 12,061 are its tables, and a state of 214,192. Its
-largest function has 992 local variables.
+and no key sleeps. The circuit has a module of 35,581 bytes, of which 12,037 are its tables, and a state of 214,192. Its
+largest function has 796 local variables. To compile it takes 1.1 ms.
 
 | | The Rust, µs a tick | The compiled circuit, µs a tick | Circuit / Rust |
 |---|---|---|---|
-| all strings are at rest | 6.46 (6.33 to 6.62) | 17.43 (17.31 to 17.61) | 2.70 (2.64 to 2.75) |
-| ten keys are held and struck | 6.38 (6.30 to 6.57) | 17.02 (16.93 to 17.21) | 2.67 (2.61 to 2.72) |
-| all keys are struck again and again, and 95% of the hammers are on their strings | 28.35 (28.02 to 28.77) | 16.37 (16.34 to 16.43) | 0.58 (0.57 to 0.59) |
+| all strings are at rest | 5.59 (5.55 to 5.65) | 8.92 (8.88 to 9.01) | 1.60 (1.58 to 1.62) |
+| ten keys are held and struck | 5.66 (5.60 to 6.40) | 9.58 (9.46 to 10.86) | 1.68 (1.57 to 1.71) |
+| all keys are struck again and again, and 95% of the hammers are on their strings | 28.23 (27.97 to 28.88) | 12.61 (12.50 to 13.07) | 0.45 (0.44 to 0.45) |
 
-The circuit takes the same time whatever is played, and at 48,000 samples a second a tick has 20.8 µs. It misses twice the
-Rust while hammers rest, for two reasons:
+At 48,000 samples a second a tick has 20.8 µs. Before a loop skipped a side of an `if`, and before a `sum` was added up in
+the loop over its places, the circuit took 16.8 µs at rest and 16.2 with all hammers on their strings. The first saved
+about 4.5 µs at rest and the second about 3.5 more. To finish one key before the next, with all partials in the fastest
+memory, saved nothing where that was tried by hand: what costs is the number of instructions and not where the rows stand.
 
-- About 6 µs are the hammers. A loop works out both sides of an `if`, so a hammer that rests costs as much as one that is on
-  its strings. The Rust asks each key first.
-- About 12 µs are the partials. They are gone over four times in a tick: to turn them, to add up the speed at each key, to
-  give the push back, and to add up each string. A row between two of these goes through memory, and together they are
-  larger than the fastest memory of the processor. The Rust does all four for one key before the next. A loop over the runs, with the
-  loops over partials inside it, would do the same. The compiler has none.
+Of what is left, the partials are the most: they are gone over once to turn them and add them up, and once more to give
+them the push. A pass that gives each its push when the next tick loads it took 5.5 µs without the hammers, where both
+passes took 7.8. The compiler does not do that, because then the circuit keeps something else from tick to tick.
 
 One key alone, whose partials are 96 on three strings, gives the bits of its Rust in 12,000 samples. All 88 were at most
-8.2e-8 apart from the Rust, where the greatest value was 0.041, because the looper adds the force of one key after another
+7.5e-8 apart from the Rust, where the greatest value was 0.057, because the looper adds the force of one key after another
 and `sum` adds down eight lanes.
 
 Not tried: the check of §4 by a circuit.
@@ -485,10 +485,18 @@ has a state. The text reads the circuit as it is.
 The compiler reads the circuit written out too. A row of more than eight places, or one that another hears in runs, is
 worked out in a loop over its places, eight in a round, so a call at many places is a loop, and the module does not grow
 with their number (§7). Layers with one number of places that stand one after another share a loop where none of them
-hears another in runs. Where each run begins, and which run a place belongs to, stand in tables in the memory of the
-module. A run is loaded eight places at a time, and what is left of it one place after another, and so are runs of one
-length of at most eight. Where all runs end at a multiple of eight, one value is loaded for eight places that hear their
-run. Calls that are written one beside the other are still copies. One function for each definition would make those
+hears another in runs. Where each run begins and ends, and which run a place belongs to, stand in tables in the memory of the
+module. Where all runs end at a multiple of eight, one value is loaded for eight places that hear their run.
+
+A `sum`, or another operation that hears nothing but runs of one map, is worked out in the loop over the places that it
+joins, when each of these runs is whole eights and none is empty. A place has the same lane in its run as in the row then,
+so the eight places of a round go to the eight lanes, and the bits are those of §5. The loop goes from one end of a run to
+the next, and at an end the lanes are joined across and begin again. It does so for each map whose runs it joins, however
+they lie, and a loop that joins nothing, or all its places, has no ends inside. What hears the sum comes after the loop.
+Other runs are joined after the loop that works out their places: a run is loaded eight places at a time, and what is left
+of it one place after another, and so are runs of one length of at most eight.
+
+Calls that are written one beside the other are still copies. One function for each definition would make those
 smaller, and the times of §7 say when to weigh it: with one key they do not ask for it, and with 88 the time of a key at
 rest doubles. The layers of a call stand together in the circuit written out, in the order of the definition, so what one
 call keeps is what the definition keeps, further on in the memory. Then the law is that both forms give the same bits.
@@ -505,10 +513,11 @@ them, in the order of the circuit written out, and `Compiled::kept` says where. 
 another module.
 
 A layer that is heard only through one side of a choice is worked out only when the choice hears that side. This changes no
-value, because an operation has no state. The truth must have one place, since eight places have no single answer. So a
-definition that rests behind an `if` saves its work in a call of its own, and does not in a call at many places, where both
-sides are worked out. Each output of the hammer is `if flies then … else …`, so a key at rest takes a fifteenth of its time
-in contact. `exp`, `ln` and `power` have no case of their own in the compiler.
+value, because an operation has no state. In a loop the side is worked out when one of the eight places of the round hears
+it, and the choice takes nothing of it for the others. A test that the processor guesses wrong costs about as much as eight
+vectors of arithmetic, so a loop tests only for a side that has as many of its own. So a definition that rests behind an
+`if` saves its work in a call at many places too, where eight that stand together rest. Each output of the hammer is
+`if flies then … else …`, so a key at rest takes a fifteenth of its time in contact. `exp`, `ln` and `power` have no case of their own in the compiler.
 
 `Compiled` has what a circuit costs in memory and in bytes: the length of its state, `free` with the rows of its loops, and
 the length of its module. `crates/circuits` writes the bytes of the module itself, because the compiler needs few
@@ -617,13 +626,13 @@ circuit.
    is typed in.
 4. Done: a fulfillment and what it judges, in one arithmetic (§11). It brought no set and no construct.
 5. Done: a definition called at each of many places, each with its own state, compiled as one loop (§4, §8). It brought one
-   function, `Sheet::call_each`, and no construct. The 1,293 groups of the looper's strings are a module of 1,284 bytes and
-   take 1.6 times the time of the Rust (§7).
+   function, `Sheet::call_each`, and no construct. The 1,293 groups of the looper's strings are a module of 1,250 bytes and
+   take as long as the Rust (§7).
 6. Done: a hammer for each key, which hears the partials of its key alone, where keys have different numbers of partials (§4).
    It brought one type, `Spans`, and no construct: one value in each place became the value of the run that a place belongs
-   to. With 88 hammers on the 10,344 partials of the looper the circuit takes 2.7 times the time of the Rust while the
-   hammers rest, and 0.6 times while they are on their strings (§7). It was to take at most twice. A loop over the runs, and
-   an `if` that skips a side which no place of the eight needs, are what the compiler lacks for that.
+   to. With 88 hammers on the 10,344 partials of the looper the circuit takes 1.6 times the time of the Rust while the
+   hammers rest, and half of it while they are on their strings (§7). It was to take at most twice. For that a loop skips a
+   side of an `if` that no place of the eight needs, and a `sum` is added up in the loop over its places (§8).
 
 ## 10. Not taken
 
