@@ -197,9 +197,9 @@ export namespace floor {
     // How far above the window's bottom a box ends.
     const under = (box: DOMRect): number => Math.max(0, root.clientHeight - box.bottom)
 
-    // Everything is read before anything is written, so the browser lays the page out once for all the tiles and not once
-    // for each. Two readings need a write first, and each is one round for all of them: the headroom moves the scroll, and
-    // the room is read off the page as the things and the head leave it.
+    // The window and every tile are read before any of them is written, so the browser lays the page out once for all of
+    // them and not once for each. Two readings need a write first, and each is one round for all: the headroom moves the
+    // scroll, and the room is read off the page as the things and the head leave it.
     const publish = (): void => {
       // A tile that no longer scrolls itself reads the window's foot again.
       for (const alone of document.querySelectorAll<HTMLElement>(names.at(":not(.tiled) > .tile")))
@@ -250,11 +250,11 @@ export namespace floor {
         place.room = room
         scroll.set(scroller, "--room", room)
       }
-      for (const { scroller } of rooms) scroll.refit(scroller)
       // Nothing else ran meanwhile, so what `changes` holds by now was read above or written here, and a size that a write
       // here changes is heard by `sizes`. A thing's margin can hang on where it stands (a notice's, `components.css`),
-      // which is no size, so after one moved the page is read again.
+      // which is no size, so after one moved the page is read again. What `refit` writes below is heard as any other write.
       if (!moved) changes.takeRecords()
+      for (const { scroller } of rooms) scroll.refit(scroller)
     }
 
     // A tile's scroll does not bubble, so it is heard on the way down.
