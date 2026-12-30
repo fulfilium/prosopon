@@ -49,6 +49,8 @@ pub trait Grows:
 pub const PLACES: usize = 11;
 /// Fewer than a vector has.
 const FEW: usize = 3;
+/// Groups of eight without a rest.
+const WHOLE: usize = 16;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Sound;
@@ -573,19 +575,8 @@ impl<'t, 'c> Growth<'t, 'c> {
             },
             12 | 13 => self.call(sheet, C::pool(pools)),
             _ => match self.tape.below(4) {
-                0 => {
-                    let one = &mut C::pool(pools).one;
-                    let mut few = Shelves::<S, C, FEW>::new();
-                    few.put(one.pick::<S::Value>(sheet, self.tape).each());
-                    few.put(one.pick::<S::Other>(sheet, self.tape).each());
-                    few.put(one.pick::<bool>(sheet, self.tape).each());
-                    few.put::<S::Value>(sheet.always(self.tape.value()));
-                    few.put::<bool>(sheet.always(self.tape.value::<S, _>()));
-                    few.choice::<S::Value>(sheet, self.tape);
-                    self.call_each(sheet, &mut few);
-                    few.choice::<S::Value>(sheet, self.tape);
-                    S::across(one, &mut few, sheet, self.tape);
-                }
+                0 => self.of_size::<S, C, FEW>(sheet, &mut C::pool(pools).one),
+                1 => self.of_size::<S, C, WHOLE>(sheet, &mut C::pool(pools).one),
                 _ => self.call_each(sheet, &mut C::pool(pools).many),
             },
         }
@@ -617,6 +608,24 @@ impl<'t, 'c> Growth<'t, 'c> {
                 }
             }
         }
+    }
+
+    /// A definition in each of `N` places, which nothing else in the circuit has.
+    fn of_size<'p, S: Grows, C: Side, const N: usize>(
+        &mut self,
+        sheet: Sheet<'p, S>,
+        one: &mut Shelves<'p, S, C, 1>,
+    ) {
+        let mut many = Shelves::<S, C, N>::new();
+        many.put(one.pick::<S::Value>(sheet, self.tape).each());
+        many.put(one.pick::<S::Other>(sheet, self.tape).each());
+        many.put(one.pick::<bool>(sheet, self.tape).each());
+        many.put::<S::Value>(sheet.always(self.tape.value()));
+        many.put::<bool>(sheet.always(self.tape.value::<S, _>()));
+        many.choice::<S::Value>(sheet, self.tape);
+        self.call_each(sheet, &mut many);
+        many.choice::<S::Value>(sheet, self.tape);
+        S::across(one, &mut many, sheet, self.tape);
     }
 
     /// A definition in each of the places, with places of its own inside: what a random definition gives of one place of
