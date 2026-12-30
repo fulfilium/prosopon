@@ -250,7 +250,8 @@ export namespace floor {
 
       for (const { scroller, from, by } of written) if (by !== 0) scroller.scrollTop = from + by
 
-      const rooms = written.map(({ scroller, place, wanted }) => ({ scroller, place, room: Math.max(wanted, scroll.kept(place.room, seen(scroller, place.room))) }))
+      // What is kept of a room is never more than the room, so one no larger than what is wanted is not read.
+      const rooms = written.map(({ scroller, place, wanted }) => ({ scroller, place, room: place.room <= wanted ? wanted : Math.max(wanted, scroll.kept(place.room, seen(scroller, place.room))) }))
       for (const { scroller, place, room } of rooms) {
         place.room = room
         scroll.set(scroller, "--room", room)
