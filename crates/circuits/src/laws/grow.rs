@@ -800,7 +800,8 @@ impl<'t, 'c> Growth<'t, 'c> {
         let level = [(); 2].map(|()| sheet.always(self.tape.value()));
         let level: Signal<'p, S, C, S::Value, FEW> =
             choose(S::Value::test(level[0], level[1]), level[0], level[1]);
-        let level = level.along(&self.tape.runs_of(8));
+        // Mostly a loop stops at these too, and else they have a row.
+        let level = level.along(&[self.tape.runs(), self.tape.runs_of(8)][self.tape.below(2)]);
         let cuts = (
             latest::<C, C, bool, FEW>(self.tape.value::<S, _>()),
             latest::<C, C, S::Value, MANY>(self.tape.value()),
