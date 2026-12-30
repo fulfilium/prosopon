@@ -254,10 +254,9 @@ impl Server {
         let Posted(Letter { report, prints }) = &answer.letter;
         let refused = named_words(&answer.refused)?;
         self.settled();
-        let came = objects.take(prints.iter().map(String::as_str), refused);
+        objects.take(prints.iter().map(String::as_str), refused);
         self.told.reports(names(report), objects.held());
         self.told.peer.hear(report.clone());
-        objects.printed(&came)?;
         Ok(Joined::Took)
     }
 }

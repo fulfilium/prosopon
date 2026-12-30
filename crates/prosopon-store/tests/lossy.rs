@@ -1,5 +1,5 @@
-//! A schema's reader can keep less than a print holds (prodrome law 209). Such an object has no print to send, so the
-//! answer or the device line that brings it does not read, and the page goes on to write its letter without it.
+//! A schema's reader can keep less than a print holds (prodrome law 209). Such an object has no print to send, so a
+//! page drops it alone and goes on to write its letter.
 
 use std::convert::Infallible;
 
@@ -87,7 +87,7 @@ impl Recorded for Notes {
 }
 
 #[test]
-fn what_brings_an_object_with_no_print_does_not_read_and_leaves_a_letter() {
+fn a_page_that_is_brought_an_object_with_no_print_still_writes_its_letter() {
     let opening = opening_named::<Notes>("example.test").expect("a genesis");
     let store = MemoryStore::<Event<Kept>>::default();
     let genesis = Dag::<Event<Kept>>::from_texts(
@@ -120,7 +120,7 @@ fn what_brings_an_object_with_no_print_does_not_read_and_leaves_a_letter() {
             &Device::Barred,
         )
         .expect("opens");
-        assert!(page.join(&from, &line).is_err());
+        page.join(&from, &line).expect("joins");
         page.letters().expect("the page writes its letters");
     }
 }

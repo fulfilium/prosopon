@@ -327,7 +327,6 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
     fn device(&mut self, line: &Line) -> Result<Joined, String> {
         match line {
             Line::Opened { things } | Line::Heard { things } => {
-                let mut came = BTreeSet::new();
                 self.others.change(&mut self.objects, |others, objects| {
                     let mut refused = BTreeMap::new();
                     for note in things.iter().filter_map(Note::read) {
@@ -361,9 +360,8 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
                             }
                         }
                     }
-                    came = objects.restore(things.iter().map(Thing::bytes), refused);
+                    objects.restore(things.iter().map(Thing::bytes), refused);
                 });
-                self.objects.printed(&came)?;
                 self.keep(things);
                 Ok(Joined::Brought)
             }
@@ -372,11 +370,9 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
                 Ok(Joined::Took)
             }
             Line::Signed { things } => {
-                let mut came = BTreeSet::new();
                 self.others.change(&mut self.objects, |_, objects| {
-                    came = objects.take(things.iter().map(Thing::bytes), BTreeMap::new());
+                    objects.take(things.iter().map(Thing::bytes), BTreeMap::new());
                 });
-                self.objects.printed(&came)?;
                 self.follow();
                 Ok(Joined::Brought)
             }
@@ -565,7 +561,7 @@ impl<R: Recorded, O: Believes<Signed>> Shelf<R, Signed, O> {
     /// Signs with `secret` what this shelf gives its device to sign, in a program that has the secret itself.
     ///
     /// # Errors
-    /// Those of [`signed`], and a signature has no print.
+    /// Those of [`signed`].
     pub fn sign(&mut self, secret: &Secret) -> Result<(), String> {
         let unsigned = self.objects.unsigned().into_iter();
         let things = unsigned.map(|unsigned| signed(&unsigned, secret));
