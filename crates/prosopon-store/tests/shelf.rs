@@ -16,7 +16,7 @@ use prodrome::schema::side::Side;
 
 use proptest::collection::vec;
 use proptest::prelude::*;
-use prosopon::{Device, Given, Thing};
+use prosopon::{Device, Given, Line, Thing};
 use prosopon_store::objects::History;
 use prosopon_store::office::{Asks, Office, Record};
 use prosopon_store::proof::{Session, Writer};
@@ -139,6 +139,105 @@ fn a_write_that_rests_on_a_missing_one_does_not_come_in() {
         panic!("a write came in without the one it rests on");
     };
     assert_eq!(left, second.into_iter().collect());
+}
+
+/// The server's letter is written where it is read, not at each change: what a page takes in many steps makes one
+/// letter. A change after which it says the same keeps its place.
+#[test]
+fn what_comes_in_many_steps_makes_one_letter() {
+    let mut elsewhere = opened_as("bo");
+    for title in ["bread", "milk", "tea", "salt"] {
+        let saw = elsewhere.heads().expect("heads");
+        let sealed = elsewhere.seal(&title.to_owned(), 5, Over::Screen(&saw));
+        sealed.expect("seals");
+    }
+    let mut page = opened();
+    let place = |page: &Page| letter(page).0.report.place().at;
+    let first = place(&page);
+    let hears = |page: &mut Page, things| {
+        let line = Says::Device(Line::Heard { things });
+        page.join(&Holder::Device, &line).expect("joins");
+    };
+    for thing in kept(&elsewhere) {
+        hears(&mut page, vec![thing]);
+    }
+    assert_eq!(place(&page), first + 1);
+    hears(&mut page, Vec::new());
+    assert_eq!(place(&page), first + 1);
+}
+
+/// A letter without its place: what it says.
+fn says(mut posted: Posted) -> Posted {
+    let (Report::Begin { place, .. } | Report::Answer { place, .. }) = &mut posted.0.report;
+    place.at = 0;
+    posted
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(32))]
+
+    /// When a letter is read is not seen in what it says. A page that reads its letter at some steps reads what a page
+    /// that reads it at every step reads there, and between two of its own reads the place is later exactly if the letter
+    /// says something else.
+    #[test]
+    fn a_letter_says_the_same_whenever_it_is_read(
+        steps in vec((0..5usize, prop_oneof!["bread", "eggs", "tea"], any::<bool>()), 1..12),
+    ) {
+        let mut elsewhere = opened_as("bo");
+        for title in ["milk", "salt", "rice"] {
+            let saw = elsewhere.heads().expect("heads");
+            elsewhere.seal(&title.to_owned(), 5, Over::Screen(&saw)).expect("seals");
+        }
+        let things = kept(&elsewhere);
+        let (mut often, mut seldom) = (opened(), opened());
+        let mut offices = [office(), office()];
+        let mut last = letter(&seldom);
+        for (at, (kind, title, read)) in steps.iter().enumerate() {
+            // Reading what the device is to keep reads the server's letter too, so only the often read page is asked.
+            let acknowledged = if *kind == 4 { kept(&often) } else { Vec::new() };
+            // A page that posts its letter reads it.
+            let read = *read || *kind == 3;
+            let posted = (*kind == 3).then(|| letter(&seldom));
+            for (page, office) in [&mut often, &mut seldom].into_iter().zip(&mut offices) {
+                match kind {
+                    0 => {
+                        let saw = page.heads().expect("heads");
+                        page.seal(title, 5, Over::Screen(&saw)).expect("seals");
+                    }
+                    1 | 2 => {
+                        let heard = things.get(at % things.len()).filter(|_| *kind == 1);
+                        let line = Says::Device(Line::Heard { things: heard.cloned().into_iter().collect() });
+                        page.join(&Holder::Device, &line).expect("joins");
+                    }
+                    3 => {
+                        let answer = heard(&office.send(&ada(), &sends(page, &[])).expect("answers"));
+                        page.join(&server::server(), &Says::Server(answer)).expect("joins");
+                    }
+                    _ => {
+                        let line = Says::Device(Line::Took { things: acknowledged.clone() });
+                        page.join(&Holder::Device, &line).expect("joins");
+                    }
+                }
+            }
+            if let Some(posted) = posted {
+                let (was, is) = (last.0.report.place().at, posted.0.report.place().at);
+                prop_assert!(says(posted.clone()) == says(last.clone()) && was == is || says(posted.clone()) != says(last) && was < is);
+                last = posted;
+            }
+            let every = letter(&often);
+            if read {
+                let now = letter(&seldom);
+                prop_assert_eq!(says(now.clone()), says(every));
+                let (was, is) = (last.0.report.place().at, now.0.report.place().at);
+                if says(now.clone()) == says(last) {
+                    prop_assert_eq!(was, is);
+                } else {
+                    prop_assert!(was < is);
+                }
+                last = now;
+            }
+        }
+    }
 }
 
 #[test]

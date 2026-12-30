@@ -17,7 +17,7 @@ use viewtree::state::Holder;
 use crate::objects::Objects;
 use crate::proof::{Keys, Signed, Writer, signed, told};
 use crate::run::Run;
-use crate::shelf::{Believes, Heard, Recorded, Shelf, Told, object};
+use crate::shelf::{Believes, Heard, Keeps, Recorded, Shelf, Told, object};
 
 /// Another person's program, as a holder of the store.
 #[must_use]
@@ -289,6 +289,10 @@ impl Believes<Signed> for People {
     fn holder(&mut self, name: &str) -> Option<&mut Told> {
         let exchange = self.others.get_mut(&PublicKey::new(name).ok()?)?;
         Some(&mut exchange.told)
+    }
+
+    fn keeps(&mut self, name: &str) -> Option<&mut Keeps> {
+        self.holder(name).map(|told| &mut told.keeps)
     }
 
     fn letters<E: Schema>(

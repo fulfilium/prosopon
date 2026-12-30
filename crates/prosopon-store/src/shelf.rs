@@ -51,12 +51,12 @@ pub struct Told {
     pub(crate) peer: Peer,
     /// The names of `peer` that the end reported only when it had more than it gave.
     part: BTreeSet<Hash>,
-    keeps: Keeps,
+    pub(crate) keeps: Keeps,
 }
 
 /// The names that the device has in its notes of each kind.
 #[derive(Clone, Default)]
-struct Keeps {
+pub struct Keeps {
     has: BTreeSet<Hash>,
     part: BTreeSet<Hash>,
 }
@@ -139,6 +139,9 @@ pub trait Believes<P: Proves>: Clone {
     fn holders(&self) -> impl Iterator<Item = (String, &Told)>;
 
     fn holder(&mut self, name: &str) -> Option<&mut Told>;
+
+    /// The device's notes on a holder, to add to them. No letter reads them.
+    fn keeps(&mut self, name: &str) -> Option<&mut Keeps>;
 
     /// What each holder is to be given. `device` gives what the device lacks.
     ///
@@ -394,13 +397,13 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
         for thing in things {
             match Note::read(thing) {
                 Some(Note::Has(by, names)) => {
-                    if let Some(told) = self.others.holder(&by) {
-                        told.keeps.has.extend(names);
+                    if let Some(keeps) = self.others.keeps(&by) {
+                        keeps.has.extend(names);
                     }
                 }
                 Some(Note::Part(by, names)) => {
-                    if let Some(told) = self.others.holder(&by) {
-                        told.keeps.part.extend(names);
+                    if let Some(keeps) = self.others.keeps(&by) {
+                        keeps.part.extend(names);
                     }
                 }
                 Some(Note::Waits(_, writes)) => {
