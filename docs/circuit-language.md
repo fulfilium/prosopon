@@ -570,7 +570,8 @@ larger, and `Importance w` makes an error below it up to `w` times larger. The b
 and grows with the layers. The law draws terms of up to three layers over a leaf, with a `p` of 0 or of 1/16 to 32 in size,
 weights from 0.1 to 5 and `w` from 1/4 to 8, and holds them to 1e-12. `Importance 8` twice over a `Conj` with a `p` of -1/16
 is 1e-13 away. Outside this range nothing is promised: with a weight of 1e300 and a `p` of -32 the sum is infinite, and the
-circuit gives no number where `fulfillment` gives 0. Whether there is a value has no bound: it is the same.
+circuit gives no number where `fulfillment` gives 0. Nor is it promised for an `Importance` below 1 of a number that is
+almost 0, because a root makes a small error there large. Whether there is a value has no bound: it is the same.
 
 **The judgment stands in the module of the thing.** `crates/prosopon-balancingpole/tests/judged` has the fold, its laws, and
 this circuit: the pole of `balancingpole` on its cart, pushed by a motor but without the finger and the brake, and a term that
