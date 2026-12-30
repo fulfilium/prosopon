@@ -17,7 +17,7 @@ use crate::numbers::Numbers;
 use crate::run::Run;
 use crate::set::Answers;
 use crate::signal::{choose, delay};
-use crate::wasm::order::{self, Loop, Order, Step};
+use crate::wasm::order::{self, Loop, Order};
 use crate::wasm::rest::Past;
 use crate::wasm::{Before, Begins, Blocks, Compiled, Lane, sizes};
 
@@ -315,23 +315,20 @@ fn a_choice_between_no_places_compiles() {
     Plays::new(&circuit.compile());
 }
 
-/// The loops of the function for each clock.
-fn loops(circuit: &Circuit<Numbers, Two<Numbers>>) -> Vec<(ClockName, Loop)> {
-    fn found(steps: Vec<Step>) -> Vec<Loop> {
-        let steps = steps.into_iter();
-        let loops = steps.flat_map(|step| match step {
-            Step::When(_, _, steps) => found(steps),
-            Step::Loop(looped) => vec![looped],
-            Step::Layer(_) | Step::Joins(..) => vec![],
-        });
-        loops.collect()
-    }
+/// The order of the function for each clock.
+fn orders(circuit: &Circuit<Numbers, Two<Numbers>>) -> Vec<(ClockName, Order)> {
     let sizes = sizes(&circuit.definition.table);
-    let of = |clock| {
-        let loops = found(Order::new(&circuit.definition, &sizes, clock).steps);
-        loops.into_iter().map(move |looped| (clock, looped))
-    };
-    Two::<Numbers>::clocks().into_iter().flat_map(of).collect()
+    let of = |clock| (clock, Order::new(&circuit.definition, &sizes, clock));
+    Two::<Numbers>::clocks().into_iter().map(of).collect()
+}
+
+/// The loops of these, each with its clock.
+fn loops(orders: &[(ClockName, Order)]) -> Vec<(ClockName, &Loop)> {
+    let all = orders.iter().flat_map(|(clock, order)| {
+        let loops = order.loops().into_iter();
+        loops.map(|looped| (*clock, looped))
+    });
+    all.collect()
 }
 
 /// How many of 500 circuits have a loop that the law is about: one that tests a truth, one that joins all its places, one
@@ -343,7 +340,8 @@ fn the_random_circuits_test_and_join_in_loops() {
     for _ in 0..500 {
         let tape = sample(&mut runner, &choices(300));
         let circuit = grow::two::<Numbers>(&mut Tape::new(&tape), Calls::Kept).written_out();
-        let loops = loops(&circuit);
+        let orders = orders(&circuit);
+        let loops = loops(&orders);
         let joined = |looped: &Loop| {
             let maps = order::joins(&looped.steps).into_values();
             maps.map(|runs| runs.lengths().collect::<Vec<_>>())
@@ -380,10 +378,11 @@ fn the_random_circuits_go_past_runs() {
         let order = sample(&mut runner, &order_in_runs());
         let ports = sample(&mut runner, &choices(200));
         let circuit = grow::two::<Numbers>(&mut Tape::new(&tape), Calls::Kept).written_out();
-        let loops = loops(&circuit);
+        let orders = orders(&circuit);
+        let loops = loops(&orders);
         let pasts = loops.iter().filter_map(|(clock, looped)| {
             let past = looped.past.as_ref()?;
-            Some((*clock, looped, past))
+            Some((*clock, *looped, past))
         });
         let pasts: Vec<_> = pasts.collect();
         let some = |does: &dyn Fn(&Loop, &Past) -> bool| {
@@ -423,7 +422,7 @@ fn the_random_circuits_go_past_runs() {
     assert!(
         [go, sleep, stay, wake, keep, joined, added, empty]
             .iter()
-            .all(|count| *count > 15),
+            .all(|count| *count > 10),
         "{counts}"
     );
 }

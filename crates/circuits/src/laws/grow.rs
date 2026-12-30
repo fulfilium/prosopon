@@ -789,15 +789,37 @@ impl<'t, 'c> Growth<'t, 'c> {
         let (runs, some) = (self.tape.runs_of(8), self.tape.runs::<FEW, PLACES>());
         let mut few: Shelves<'p, S, C, FEW> = pool.one.in_each(sheet, self.tape);
         // Each owner has a truth of its own, so one is at rest while another is awake.
-        let truth = pool.many.pick::<bool>(sheet, self.tape).along(&some);
-        let truth = truth.along(&runs);
+        let given = pool.many.pick::<bool>(sheet, self.tape).along(&some);
         let moves = pool.many.pick::<S::Value>(sheet, self.tape).along(&some);
-        let moves = moves.along(&runs);
         let mut inside = pool.one.in_each(sheet, self.tape);
-        let cut = latest::<C, C, S::Value, MANY>(self.tape.value());
-        let mut left = sheet.feedback(cut, |before| {
-            inside.put(moves);
+        inside.put(moves.along(&runs));
+        // This hears constants alone, and has other runs.
+        let level = [(); 2].map(|()| sheet.always(self.tape.value()));
+        let level: Signal<'p, S, C, S::Value, FEW> =
+            choose(S::Value::test(level[0], level[1]), level[0], level[1]);
+        let level = level.along(&self.tape.runs());
+        let cuts = (
+            latest::<C, C, bool, FEW>(self.tape.value::<S, _>()),
+            latest::<C, C, S::Value, MANY>(self.tape.value()),
+        );
+        let mut left = sheet.feedback(cuts, |(was, before)| {
+            // The truth may be of the tick before, and be worked out anew before a loop asks for it.
+            let truth = [given, was][self.tape.below(2)];
+            let truth = truth.along(&runs);
+            if self.tape.below(2) == 0 {
+                inside.put(latest::<C, C, bool, MANY>(self.tape.value::<S, _>()).of(truth));
+            }
             inside.put(before);
+            let mut sums = Shelves::new();
+            sums.put(few.pick::<S::Value>(sheet, self.tape));
+            for _ in 0..2 {
+                S::across(&mut sums, &mut inside, &runs, sheet, self.tape);
+            }
+            let sum = sums.pick::<S::Value>(sheet, self.tape);
+            let wakes = S::Value::test(sum, few.pick(sheet, self.tape));
+            // The operations hear the last ones the most.
+            inside.put(sum.along(&runs));
+            inside.put([sum.along(&runs), before, level][self.tape.below(3)]);
             for _ in 0..3 {
                 S::operation(&mut inside, sheet, self.tape);
             }
@@ -807,7 +829,7 @@ impl<'t, 'c> Growth<'t, 'c> {
             left.put(inside.or_constant::<S::Other>(truth, sheet, self.tape));
             left.put(inside.or_constant::<bool>(truth, sheet, self.tape));
             S::operation(&mut left, sheet, self.tape);
-            (next, left)
+            ((wakes, next), left)
         });
         let other = self.tape.runs();
         for runs in [&runs, &other] {

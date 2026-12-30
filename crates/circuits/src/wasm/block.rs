@@ -59,10 +59,15 @@ struct Times {
 
 impl Times {
     fn new<S: Compiles>(table: &Table<S>, order: &Order) -> Self {
-        fn number(steps: &[Step], worked: &mut BTreeMap<Id, usize>, at: &mut usize) {
+        fn number(
+            steps: &[Step],
+            worked: &mut BTreeMap<Id, usize>,
+            asked: &mut Vec<(Id, usize)>,
+            at: &mut usize,
+        ) {
             for step in steps {
                 match step {
-                    Step::When(_, _, steps) => number(steps, worked, at),
+                    Step::When(_, _, steps) => number(steps, worked, asked, at),
                     Step::Layer(id) | Step::Joins(id, _) => {
                         worked.insert(*id, *at);
                         *at += 1;
@@ -70,26 +75,32 @@ impl Times {
                     Step::Loop(looped) => {
                         let layers = order::layers(&looped.steps).into_iter();
                         worked.extend(layers.map(|id| (id, *at)));
+                        asked.extend(looped.past.iter().map(|past| (past.asks, *at)));
                         *at += 1;
                     }
                 }
             }
         }
-        let mut worked = BTreeMap::new();
-        number(&order.steps, &mut worked, &mut 0);
+        let (mut worked, mut asked) = (BTreeMap::new(), vec![]);
+        number(&order.steps, &mut worked, &mut asked, &mut 0);
         let joins = order::joins(&order.steps);
+        // Each part with the step that hears it, and the step before which it may not be gone. What a later round hears in runs
+        // may not be gone after this one, and so it is with the truth that a loop asks for.
+        let heard = worked.iter().flat_map(|(id, at)| {
+            let (joins, hears) = (&joins, order.hears(table, *id).into_iter());
+            hears.map(move |(part, runs)| {
+                let ends = runs.is_none() || joins.contains_key(id);
+                (part, *at, if ends { *at } else { at + 1 })
+            })
+        });
+        let asked = asked.into_iter().map(|(asks, at)| (asks, at, at + 1));
         let mut last_heard = BTreeMap::new();
         let mut across = BTreeSet::new();
-        for (id, at) in &worked {
-            for (part, runs) in order.hears(table, *id) {
-                // What a later round hears in runs may not be gone after this one.
-                let ends = runs.is_none() || joins.contains_key(id);
-                let until = if ends { *at } else { at + 1 };
-                let last = last_heard.entry(part).or_insert(until);
-                *last = until.max(*last);
-                if worked.get(&part) != Some(at) {
-                    across.insert(part);
-                }
+        for (part, at, until) in heard.chain(asked) {
+            let last = last_heard.entry(part).or_insert(until);
+            *last = until.max(*last);
+            if worked.get(&part) != Some(&at) {
+                across.insert(part);
             }
         }
         Times {
@@ -577,17 +588,25 @@ impl<S: Compiles> Tick<'_, S> {
             tick.leave_constants(function, &to(true), looped, past, at);
         });
         tick.leave_constants(function, &to(false), looped, past, at);
-        for (id, _) in order::joins(&looped.steps) {
-            let parts = self.table.parts(id);
-            // Nobody hears it now, when they are not all constant.
-            let adds = parts.iter().all(|part| past.at_rest.contains_key(part));
-            if adds && !past.joined.contains_key(&id) {
-                tick.join(function, id, at.place, Stage::Round, lanes);
-                function.write(bytes::DROP);
-            }
+        // The constant comes to a lane as often as it does in a round, whatever joining it once more would change.
+        let added = order::joins(&looped.steps).into_keys();
+        let added = added.filter(|id| !past.joined.contains_key(id));
+        // Nobody hears one now whose parts are not all constant.
+        let is_constant = |part: &Id| past.at_rest.contains_key(part);
+        let added = added.filter(|id| self.table.parts(*id).iter().all(is_constant));
+        let added: Vec<Id> = added.collect();
+        if added.is_empty() {
+            function.get(at.end);
+            function.set(at.place);
+        } else {
+            function.until(at.place, at.end, |function| {
+                for id in added {
+                    tick.join(function, id, at.place, Stage::Round, lanes);
+                    function.write(bytes::DROP);
+                }
+                function.further(at.place, EIGHT);
+            });
         }
-        function.get(at.end);
-        function.set(at.place);
     }
 
     /// Puts what is constant in a stretch at rest where the loop leaves it.
@@ -615,7 +634,12 @@ impl<S: Compiles> Tick<'_, S> {
                 function.further(place, EIGHT);
             });
         }
-        for (id, bytes) in &past.joined {
+        // A layer of one place has a local for it too.
+        let joined = past.joined.iter().filter(|(id, _)| {
+            let left = goes.get(id).is_some_and(|to| !to.is_empty());
+            left || width(self.rows[id].places) == Width::One
+        });
+        for (id, bytes) in joined {
             let run = self.run(function, &at.of.runs(&joins[id]), at.at, 0);
             function.constant(self.rows[id].lane, Width::One, bytes);
             self.leave_joined(function, goes, *id, run);

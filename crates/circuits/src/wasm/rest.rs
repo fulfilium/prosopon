@@ -24,7 +24,7 @@ pub struct Past {
     pub at_rest: Constants,
     /// What the layers have that join places of one such run alone.
     pub joined: Constants,
-    /// What is constant in a run that is awake.
+    /// What is constant in a run that is awake, of the layers that nobody hears at a place of another run.
     pub awake: Constants,
 }
 
@@ -33,6 +33,7 @@ impl Past {
     pub fn new<S: Compiles>(
         table: &Table<S>,
         heard: &BTreeMap<Id, Heard>,
+        owned: &BTreeMap<Id, (Id, Lengths)>,
         roots: &BTreeSet<Id>,
         looped: &Loop,
     ) -> Option<Self> {
@@ -79,13 +80,10 @@ impl Past {
                             joined.extend(value.map(|value| (*id, value)));
                             joined.contains_key(id)
                         } else {
-                            // A zero comes to each lane once, and it changes nothing to add it again.
-                            let zero = |part| {
-                                at_rest
-                                    .get(&part)
-                                    .is_some_and(|bytes| bytes.iter().all(|byte| *byte == 0))
-                            };
-                            table.parts(*id).into_iter().all(zero)
+                            table
+                                .parts(*id)
+                                .iter()
+                                .all(|part| at_rest.contains_key(part))
                         }
                     }
                 };
@@ -93,13 +91,15 @@ impl Past {
                     return None;
                 }
             }
+            let mut awake = constants(table, asks, runs, !rests);
+            awake.retain(|id, _| layers.contains(id) || owned.contains_key(id));
             (!leaves.is_empty()).then(|| Past {
                 asks,
                 runs: runs.clone(),
                 rests,
                 at_rest,
                 joined,
-                awake: constants(table, asks, runs, !rests),
+                awake,
             })
         })
     }
@@ -130,9 +130,7 @@ fn constants<S: Compiles>(table: &Table<S>, asks: Id, runs: &Lengths, truth: boo
                 (_, Before::First(_) | Before::Nothing) => None,
             },
             Shape::Each(one, along) => {
-                let is_everywhere = everywhere
-                    || along.are_single()
-                    || matches!(table.node(one).shape(), Shape::Is);
+                let is_everywhere = everywhere || along.are_single() || order::spread(table, id);
                 constant(one).filter(|_| is_everywhere)
             }
             Shape::Choose {

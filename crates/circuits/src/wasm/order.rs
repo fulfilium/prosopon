@@ -227,7 +227,7 @@ fn steps<S: Compiles>(
         let layers = layers(&looped.steps).into_iter();
         let inside = layers.map(|id| (id, heard[&id].clone())).collect();
         looped.steps = in_order(table, sizes, &inside, in_loop, |_| None);
-        looped.past = Past::new(table, &all, roots, looped);
+        looped.past = Past::new(table, &all, owned, roots, looped);
     });
     steps
 }
