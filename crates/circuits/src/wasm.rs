@@ -65,10 +65,11 @@ pub trait Coded {
     fn code(&self, code: &mut Code<'_>);
 }
 
-/// A set whose circuits compile: each kind is [`Held`], and each operation is [`Coded`].
+/// A set whose circuits compile: each kind is [`Held`] and has a default, and each operation is [`Coded`].
 pub trait Compiles:
     Answers<Begins>
     + for<'a, 'b> Answers<&'b mut Code<'a>>
+    + for<'a> Answers<Blank<'a, Self>>
     + for<'a> Answers<Taken<'a, Self>>
     + for<'a> Answers<Laid<'a, Self>>
 {
@@ -77,6 +78,7 @@ pub trait Compiles:
 impl<S> Compiles for S where
     S: Answers<Begins>
         + for<'a, 'b> Answers<&'b mut Code<'a>>
+        + for<'a> Answers<Blank<'a, S>>
         + for<'a> Answers<Taken<'a, S>>
         + for<'a> Answers<Laid<'a, S>>
 {
@@ -145,7 +147,7 @@ pub struct Blocks {
 
 impl<S: Compiles, F: Faces<S>> Compiled<S, F> {
     /// Puts `input` into the first bytes of `tick`, as the module takes it at a tick of the clock `C`. It leaves the bytes
-    /// between the rows, which say nothing. A block of many ticks has one every [`inputs.size`](Record::size) bytes.
+    /// between the rows and after the places of a row, which say nothing. A block of many ticks has one every [`inputs.size`](Record::size) bytes.
     ///
     /// # Panics
     /// When `tick` is too short.
@@ -154,7 +156,16 @@ impl<S: Compiles, F: Faces<S>> Compiled<S, F> {
         F: Face<S, C, P>,
     {
         let record = &self.blocks::<C>().inputs;
-        let mut store = self.store(record, &vec![0; record.size]);
+        let mut store = Store::bare(self.circuit.layers().count());
+        for &(id, ..) in &record.rows {
+            let node = self.circuit.layer(id);
+            let blank = Blank {
+                store: &mut store,
+                id,
+                places: node.places,
+            };
+            S::answer(&node.layer, blank);
+        }
         input.put(F::into(&self.circuit.ports.0), &mut store);
         for &(id, at, _) in &record.rows {
             let tick = &mut tick[at..];
@@ -201,6 +212,25 @@ impl<S: Compiles, F: Faces<S>> Compiled<S, F> {
             S::answer(&node.layer, taken);
         }
         store
+    }
+}
+
+/// A row for a value to be put into.
+#[doc(hidden)]
+pub struct Blank<'a, S: Set> {
+    store: &'a mut Store<S>,
+    id: Id,
+    places: usize,
+}
+
+impl<S: Set> Question<S> for Blank<'_, S> {
+    type Answer = ();
+}
+
+impl<S: Set, K: Kind<S> + Default> Ask<S, K> for Blank<'_, S> {
+    fn ask(self, _: &Layer<S, K>) {
+        self.store
+            .give(self.id, iter::repeat_n(K::default(), self.places));
     }
 }
 

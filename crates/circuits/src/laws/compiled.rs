@@ -222,8 +222,8 @@ proptest! {
     }
 }
 
-/// A truth, both kinds of number, rows of 1, 8, 9 and 16 places and tuples inside tuples, of which two rows are of one
-/// kind and size wherever that can be.
+/// A truth, both kinds of number, rows of 1, 8, 9 and 16 places and tuples inside tuples. The two `[f32; 8]` stand side
+/// by side, so rows that changed places would show.
 type Fast = On<
     grow::Sound,
     (

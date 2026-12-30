@@ -531,11 +531,13 @@ tuples that `step` takes. So, for each history of ticks of the clocks of a circu
 read(play(compile(c), write(x))) = step(start(c), x)
 ```
 
-at each tick, bit for bit, where `play` is the module, which keeps its state as the run keeps its own. `write` goes from
-an input to bytes and `read` from bytes to an output, so they are not inverses of each other. Of one row they are: a
-kind reads back the bytes that it wrote, and what lies between the rows of a record says nothing. A block of many ticks
+at each tick, bit for bit but for the bits of a NaN, where `play` is the module, which keeps its state as the run keeps its own. `write` goes from
+an input to bytes and `read` from bytes to an output, so they are not inverses of each other. Of one value the way there
+and back is the value: a kind reads what it wrote, and the bytes beside the places of a record's rows say nothing. A set
+of its own writes `Held::of` for each of its kinds, the inverse of `Held::bytes`. A block of many ticks
 is one tick after another, each `inputs.size` or `outputs.size` further. A program that goes over the rows as numbers
-finds the lane of each in its `Record`, and its name and places in the circuit.
+finds the lane of each in its `Record`, and its name and places at the same position among the circuit's inputs or
+outputs.
 
 `Compiled` has what a circuit costs in memory and in bytes: the length of its state, `free` with the rows of its loops,
 and the length of its module. `crates/circuits` writes the bytes of the module itself, because the compiler needs few
@@ -543,8 +545,8 @@ instructions and seven sections. The core has the instructions of the wiring, an
 module in `wasmi`, an engine in Rust, so `cargo test` needs no browser. Two things limit a large circuit. Each layer has
 local variables of its own, for eight places at most, and more where one hears another in runs of its places, and V8
 refuses a function with more than 50,000: 220 keys that are called one by one load there, and 300 do not. And the time
-to compile grows with the cube of the number of choices inside each other, at one place or at many: in a release build,
-1,000 took 0.7 seconds at one place and 1.4 at 48, and the 88 keys above less than a tenth of one.
+to compile grows with the cube of the number of choices inside each other, at one place or at many: 1,000 took 0.7
+seconds at one place and 1.4 at 48 in a release build. The 88 keys above take less than a tenth of a second.
 
 The delay and the work of a definition could be found once and used at each call. They are not, because that would be a
 second account of a call beside `written_out`. The price is that each question writes the circuit out, and a definition that
