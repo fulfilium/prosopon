@@ -5,8 +5,8 @@ out windows. A pane holds the pages you came through, in order, and panes stand 
 above the other. A host changes the desk only by acts, and no act reads the screen. `arrange` is a
 function of the desk and a viewport: it answers which pages are drawn, where, and which are a name in
 a row of crumbs. On a wide viewport a page stands beside the one it came from; on a narrow one the
-same desk draws it alone, with the names of the others above it. The crate depends on nothing but the
-standard library and draws nothing itself.
+same desk draws it alone, with the names of the others above it. The crate depends on `serde`
+alone and draws nothing itself.
 
 Run `cargo run -p tiles --example notes` to see three pages at a wide and a narrow viewport.
 
@@ -92,7 +92,7 @@ height of a flowing page in a stack; pages side by side ask no height, since lea
 give no page more.
 
 What a row leaves out is a name in its row of crumbs. A pane drawn alone gives that row to the path
-inside it, so on a phone one row names every page and every other pane, in order.
+inside it, so in a narrow window one row names every page and every other pane, in order.
 
 A line is drawn at its place, the gap half on each side of it. Where a pane would be under its least
 size there, the line is drawn as near its place as that pane lets it, and its place stays as it is:
@@ -118,7 +118,9 @@ chooses.
 `Address: Home` adds a printed form of a page; `print` and `parse` then keep the panes in a string:
 which pages are in which pane, and the focus of each. Two things are not in it: the lines, and the
 paths you left. `parse` takes them from the desk it is given, so an address opened on another device
-shows the same pages with that person's own lines. `parse(&print(&t), &t)` is `t`.
+shows the same pages with that person's own lines. A page
+keeps the id it has in the path of the same application, so a host leaves it running.
+`parse(&print(&t), &t)` is `t`.
 
 A bare page is an address too. `parse` reads it as the page's `home` chain in one pane, and `print`
 writes it where that is the desk. `go(address, desk)` is a press outside every page: a page that is an
@@ -140,7 +142,8 @@ reads it with `parse`.
 `save(&desk)` answers plain values of this crate's types (`Saved<P>`), with no id: the panes with
 their lines, the paths you left, and the habits that say where a new line opens. `load(&saved, &desk)`
 reads them under the policy of `desk`, with fresh ids, or answers why they are not a desk
-(`Unfit`). A host stores the one value however it stores values.
+(`Unfit`). `Saved` has serde's `Serialize` and `Deserialize` where
+the page and its kind have them, so a host writes the one value in any format of serde.
 
 ## The laws
 
