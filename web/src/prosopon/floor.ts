@@ -142,7 +142,12 @@ export namespace floor {
   // A page pinched larger shows less of itself too, so no height is read off it then.
   const keyboard = (): Thing => ({ layer: "keyboard", height: (window.visualViewport?.scale ?? 1) > 1 ? 0 : Math.max(0, sources.inset()) })
 
+  // A document has one foot, and each program that is mounted asks for it. A second watcher would hold the heights it saw
+  // for itself while a sheet is open, and the two would write over each other without an end.
+  let watching = false
   export const watch = (): void => {
+    if (watching) return
+    watching = true
     const root = document.documentElement
     // Observing an element twice does nothing, and a new observation reports its first size.
     const sizes = new ResizeObserver(() => publish())
