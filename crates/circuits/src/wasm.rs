@@ -28,7 +28,7 @@ use bytes::{Count, EIGHT, Function, VECTOR};
 use crate::circuit::{Circuit, ClockName, Faces, Table};
 use crate::layer::{All, At, Id, Layer, Shape};
 use crate::set::{Answers, Ask, Kind, Question, Set};
-use crate::spans::Runs;
+use crate::spans::Lengths;
 
 /// What the compiler asks of a kind: which value of WebAssembly it is. It is a truth, an `f32` or an `f64`, because these
 /// are the lanes that there are.
@@ -272,7 +272,7 @@ type Tables = BTreeMap<Vec<usize>, usize>;
 
 /// Where the run of each of `places` places begins, and last where the last one ends. A loop may go some places past the
 /// last run, to a multiple of eight. These hear the last run again when all are of one length, and else nothing.
-fn begins(runs: &Runs, places: usize) -> Vec<usize> {
+fn begins(runs: &Lengths, places: usize) -> Vec<usize> {
     let last = runs.run(places - 1);
     let past = runs.length().map_or(last.end, |_| last.start);
     let past = iter::repeat_n(past, places.next_multiple_of(EIGHT) + 1 - places);
@@ -284,7 +284,7 @@ fn begins(runs: &Runs, places: usize) -> Vec<usize> {
 
 /// How many places at a time, up to eight, belong to one run wherever a loop is, and the run of each so many. The places
 /// after the last belong to the last run.
-fn owners(runs: &Runs, places: usize) -> (usize, Vec<usize>) {
+fn owners(runs: &Lengths, places: usize) -> (usize, Vec<usize>) {
     let ends = |grain: &usize| runs.ends.iter().all(|end| end.is_multiple_of(*grain));
     let grain = [EIGHT, 4, 2].into_iter().find(ends).unwrap_or(1);
     let all = (0..places.next_multiple_of(EIGHT)).step_by(grain);
@@ -514,7 +514,7 @@ impl Code<'_> {
         &mut self,
         from: &Value,
         length: Local,
-        runs: &Runs,
+        runs: &Lengths,
         nothing: &K,
         join: Both,
     ) {
@@ -615,7 +615,7 @@ impl Code<'_> {
     }
 
     /// The value that a part has for the run of each of these places.
-    fn along<K: Held>(&mut self, part: At<K>, runs: &Runs) {
+    fn along<K: Held>(&mut self, part: At<K>, runs: &Lengths) {
         let row = self.value(&part);
         if self.places == 1 {
             return row.get(self.function, K::LANE, runs.owner(0));

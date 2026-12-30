@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::circuit::Table;
 use crate::layer::{Id, Shape};
 use crate::set::Set;
-use crate::spans::Runs;
+use crate::spans::Lengths;
 
 /// A step of a tick.
 pub enum Step {
@@ -67,7 +67,7 @@ pub fn steps<S: Set>(
         .filter_map(|((tests, places), ids)| {
             let stay = open.iter().take_while(|test| tests.contains(test)).count();
             let joins = |id: &&Id| {
-                let inside = |(part, runs): (Id, Option<Runs>)| {
+                let inside = |(part, runs): (Id, Option<Lengths>)| {
                     let (step, _) = done.get(&part)?;
                     runs.map(|_| step + 1 == steps.len())
                 };

@@ -28,11 +28,12 @@ use std::sync::Arc;
 /// assert_eq!(run.step(sound.tick(), [1.0, 2.0, 1.0, 5.0, 3.0, 1.0]), [0.25, 0.5, 0.25, 1.0, 0.75, 0.25]);
 /// ```
 #[derive(Clone, Debug)]
-pub struct Spans<const MANY: usize, const FEW: usize>(pub(crate) Runs);
+pub struct Spans<const MANY: usize, const FEW: usize>(pub(crate) Lengths);
 
 impl<const MANY: usize, const FEW: usize> Spans<MANY, FEW> {
     /// The first of the few has the first `lengths[0]` places, and so on. `None` when the lengths do not add up to `MANY`.
-    /// The text calls the map `name`.
+    /// The text calls the map `name`, or by the name that it has for another map with the same runs. If something else has the
+    /// name, a number follows it. A map to one place is not named: its sum is `sum n:`.
     #[must_use]
     pub fn new(name: &'static str, lengths: [usize; FEW]) -> Option<Self> {
         let ends = lengths.into_iter().scan(Some(0_usize), |end, length| {
@@ -40,7 +41,7 @@ impl<const MANY: usize, const FEW: usize> Spans<MANY, FEW> {
             Some(*end)
         });
         let ends: Arc<[usize]> = ends.collect::<Option<_>>()?;
-        (ends.last().copied().unwrap_or(0) == MANY).then_some(Spans(Runs { name, ends }))
+        (ends.last().copied().unwrap_or(0) == MANY).then_some(Spans(Lengths { name, ends }))
     }
 }
 
@@ -48,22 +49,22 @@ impl<const MANY: usize> Spans<MANY, 1> {
     /// All places belong to one.
     #[must_use]
     pub fn whole() -> Self {
-        Spans(Runs::whole(MANY))
+        Spans(Lengths::whole(MANY))
     }
 }
 
 /// [`Spans`] without the two sizes in its type. In a definition that is used at many places, both of its signals have a
 /// row for each copy, one after another, and the runs of a copy are these again. So no reading changes them for the copies.
 #[derive(Clone, Debug)]
-pub struct Runs {
+pub struct Lengths {
     pub name: &'static str,
     /// Where each run ends, and the next begins.
     pub ends: Arc<[usize]>,
 }
 
-impl Runs {
+impl Lengths {
     pub fn whole(places: usize) -> Self {
-        Runs {
+        Lengths {
             name: "all",
             ends: Arc::new([places]),
         }
@@ -112,16 +113,17 @@ impl Runs {
     }
 }
 
-/// Two are the same when their runs are. What they are called is no part of that, as with a signal.
-impl PartialEq for Runs {
+/// Two are the same when their runs are, whatever they are called. So the text of a circuit has one name for the two, and two
+/// definitions that differ in the name of a map alone are one.
+impl PartialEq for Lengths {
     fn eq(&self, other: &Self) -> bool {
         self.ends == other.ends
     }
 }
 
-impl Eq for Runs {}
+impl Eq for Lengths {}
 
-impl Hash for Runs {
+impl Hash for Lengths {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.ends.hash(state);
     }

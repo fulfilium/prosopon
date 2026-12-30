@@ -155,7 +155,7 @@ impl<S: Set> Definition<S> {
 
 impl<S: Set, F: Faces<S>> Circuit<S, F> {
     /// How many operations a tick of `C` takes, at one for each place of a layer: a choice is one, and the set says what
-    /// each of its own is. Of numbers, a sum of `n` places is `n - 1` and each other operation is one. What only brings a
+    /// each of its own is. Of numbers, a sum of `n` places is `n - 1`, for each run that it sums, and each other operation is one. What only brings a
     /// value has none. A layer counts once, however many layers it is a part of. One that no output hears
     /// counts too, because a run computes it, though the text of the circuit leaves it out.
     ///

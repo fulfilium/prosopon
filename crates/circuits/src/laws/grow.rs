@@ -13,7 +13,7 @@ use crate::readings::Counts;
 use crate::run;
 use crate::set::{Answers, Ask, Kind, Question, Set};
 use crate::signal::{Sheet, Signal, choose, latest};
-use crate::spans::{Runs, Spans};
+use crate::spans::{Lengths, Spans};
 use crate::text::{Constant, Writes};
 
 /// A set with random circuits.
@@ -246,7 +246,7 @@ pub trait Another {
     fn another(&self) -> Self;
 }
 
-impl Another for Runs {
+impl Another for Lengths {
     /// The first run that can has one place less, and the next one more.
     fn another(&self) -> Self {
         let mut ends = self.ends.to_vec();
@@ -255,7 +255,7 @@ impl Another for Runs {
             Some(end) => *end -= 1,
             None => before.iter_mut().for_each(|end| *end = self.places()),
         }
-        Runs {
+        Lengths {
             ends: ends.into(),
             ..self.clone()
         }

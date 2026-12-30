@@ -9,7 +9,7 @@ use clocked::Clock;
 use crate::circuit::{Call, Circuit, ClockName, Definition, Faces, Node, On, Table, Values};
 use crate::layer::{At, Id, Layer, Shape, To};
 use crate::set::Set;
-use crate::spans::Runs;
+use crate::spans::Lengths;
 
 impl<S: Set> Table<S> {
     /// Writes the layers of `definition` after those that are here, with the layers `given` in the places of its inputs, and
@@ -94,8 +94,8 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
 
 impl<S: Set, F: Faces<S>> Circuit<S, F> {
     /// The circuit with `new` in the place of `old` in each call, also in the definitions that it calls. `old` is each
-    /// definition that is equal to it: the name, the equations, the names in them, their clocks and the definitions that
-    /// they call. A circuit that does not call it stays as it is. So of two definitions replace the one that calls the other
+    /// definition that is equal to it: the name, the equations, the names of the signals in them, their clocks and the
+    /// definitions that they call. A circuit that does not call it stays as it is. So of two definitions replace the one that calls the other
     /// first, because it is another one after the other is replaced.
     ///
     /// [`restart`](Circuit::restart) gives a definition with a delay one more input, which makes it another one, so replace
@@ -226,7 +226,7 @@ impl<S: Set> Definition<S> {
                 table.nodes.push(Node {
                     clock,
                     places: call.places,
-                    layer: S::truth(Layer::Each(input, Runs::whole(call.places))),
+                    layer: S::truth(Layer::Each(input, Lengths::whole(call.places))),
                 });
             }
             table.calls.push(Call {

@@ -9,10 +9,10 @@ use std::sync::Arc;
 use clocked::Clock;
 use clocked::wiring::short;
 
-use crate::layer::{At, Id, Shape, To};
+use crate::layer::{At, Id, Shape, To, listed};
 use crate::set::{Kind, Set};
 use crate::signal::{Sheet, Signal, Source};
-use crate::spans::Runs;
+use crate::spans::Lengths;
 use crate::store::Store;
 
 /// Which clock a layer is on.
@@ -117,7 +117,7 @@ impl<S: Set> Table<S> {
 
     /// The [parts](Self::parts) of a layer, each with the runs in which it is heard, when a place of the layer hears others
     /// than its own.
-    pub fn hears(&self, id: Id) -> Vec<(Id, Option<Runs>)> {
+    pub fn hears(&self, id: Id) -> Vec<(Id, Option<Lengths>)> {
         let layer = &self.node(id).layer;
         match S::shape(layer) {
             Shape::Output { call, output: _ } => {
@@ -129,18 +129,15 @@ impl<S: Set> Table<S> {
             | Shape::Choose { .. }
             | Shape::Earlier(_)
             | Shape::Each(..)
-            | Shape::Operation => {
-                let hears = RefCell::new(vec![]);
+            | Shape::Operation => listed(|list| {
                 S::moved(
                     layer,
                     &To(&|part, runs| {
-                        let runs = runs.filter(|runs| !runs.are_single()).cloned();
-                        hears.borrow_mut().push((part, runs));
+                        list((part, runs.filter(|runs| !runs.are_single()).cloned()));
                         part
                     }),
                 );
-                hears.into_inner()
-            }
+            }),
         }
     }
 }

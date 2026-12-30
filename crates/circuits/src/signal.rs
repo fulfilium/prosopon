@@ -91,8 +91,11 @@ impl<'p, S: Set> Sheet<'p, S> {
             definition: circuit.definition.clone(),
             places,
             first,
-            inputs: listed(|to| {
-                I::moved(inputs, to);
+            inputs: listed(|list| {
+                I::moved(inputs, &|id| {
+                    list(id);
+                    id
+                });
             }),
         });
         Source::Call {

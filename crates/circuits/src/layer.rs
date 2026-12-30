@@ -6,7 +6,7 @@ use std::hash::{Hash, Hasher};
 use std::marker::PhantomData;
 
 use crate::set::{Kind, Member, Operation, Set};
-use crate::spans::Runs;
+use crate::spans::Lengths;
 
 /// A layer of a circuit's table, whatever its kind. It belongs to the circuit that gave it: a circuit with calls and the
 /// same one [written out](crate::Circuit::written_out) are two.
@@ -19,17 +19,17 @@ pub struct At<K, Heard = ()>(Id, Heard, PhantomData<fn() -> K>);
 
 /// Where the parts of a layer go. It hears of each part, with the runs in which the layer hears it when that is not its own
 /// place.
-pub struct To<'a>(pub(crate) &'a dyn Fn(Id, Option<&Runs>) -> Id);
+pub struct To<'a>(pub(crate) &'a dyn Fn(Id, Option<&Lengths>) -> Id);
 
 /// A layer that each place of an operation hears in all places of a run of its own.
-pub type All<K> = At<K, Runs>;
+pub type All<K> = At<K, Lengths>;
 
 impl<K> At<K> {
     pub(crate) fn new(id: Id) -> Self {
         At(id, (), PhantomData)
     }
 
-    pub(crate) fn all(self, runs: Runs) -> All<K> {
+    pub(crate) fn all(self, runs: Lengths) -> All<K> {
         At(self.0, runs, PhantomData)
     }
 
@@ -41,7 +41,7 @@ impl<K> At<K> {
 }
 
 impl<K> All<K> {
-    pub(crate) fn runs(&self) -> &Runs {
+    pub(crate) fn runs(&self) -> &Lengths {
         &self.1
     }
 
@@ -112,7 +112,7 @@ pub enum Layer<S: Set, K: Kind<S>> {
         of: At<K>,
     },
     /// Each place of a run has the one value that the part has for that run.
-    Each(At<K>, Runs),
+    Each(At<K>, Lengths),
     Operation(K::Operation),
     /// An output of a call, both by their places in the table.
     Output {
@@ -128,7 +128,7 @@ pub enum Shape<'a> {
     Input,
     Choose { when: Id, then: Id, otherwise: Id },
     Earlier(Id),
-    Each(Id, &'a Runs),
+    Each(Id, &'a Lengths),
     Operation,
     Output { call: usize, output: usize },
 }
@@ -195,7 +195,7 @@ impl<S: Set, K: Kind<S>> Layer<S, K> {
             Layer::Earlier { first, of } => vec![
                 K::held(Layer::Is(first.clone())),
                 K::held(Layer::Earlier { first, of }),
-                <bool as Member<S>>::held(Layer::Each(again, Runs::whole(places))),
+                <bool as Member<S>>::held(Layer::Each(again, Lengths::whole(places))),
                 K::held(Layer::Choose {
                     when: At::new(Id(row + 2)),
                     then: At::new(Id(row)),
@@ -238,12 +238,9 @@ impl<S: Set, K: Kind<S>> Hash for Layer<S, K> {
     }
 }
 
-/// The layers that `moved` gives to the function it is given, in that order.
-pub fn listed(moved: impl FnOnce(&dyn Fn(Id) -> Id)) -> Vec<Id> {
+/// All that `each` gives to the function it is given, in that order.
+pub fn listed<T>(each: impl FnOnce(&dyn Fn(T))) -> Vec<T> {
     let listed = RefCell::default();
-    moved(&|id| {
-        Vec::push(&mut listed.borrow_mut(), id);
-        id
-    });
+    each(&|one| Vec::push(&mut listed.borrow_mut(), one));
     listed.into_inner()
 }

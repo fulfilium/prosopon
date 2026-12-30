@@ -4,7 +4,7 @@
 //! that nothing hears is in no equation, so the text does not say it.
 //!
 //! There is an equation for each output, for each layer with a name, and for each layer but a constant that is used more
-//! than once, which gets a name here when it has none. All others stand where they are used. So a loop always goes
+//! than once or along a map, which gets a name here when it has none. All others stand where they are used. So a loop always goes
 //! through a name: the layer where one enters it is used from outside and from the loop. A call with several outputs is one
 //! equation for all of them, so each that is used has a name. A call hears and gives all places of a signal at once, so
 //! a signal with places has a name on both sides of a call, and stands there without its `[n]`.
@@ -20,7 +20,7 @@ use std::fmt;
 use crate::circuit::{Call, Circuit, ClockName, Definition, Faces, Table};
 use crate::layer::{All, At, Id, Layer, Shape};
 use crate::set::{Answers, Ask, Kind, Question, Set};
-use crate::spans::Runs;
+use crate::spans::Lengths;
 
 /// How closely a piece of text holds together. A piece stands in parentheses where a closer one is needed.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -47,7 +47,7 @@ pub trait Written {
 pub struct Parts<'a> {
     at: &'a dyn Fn(Id, Close) -> String,
     /// Which places a run has.
-    run: &'a dyn Fn(&Runs) -> String,
+    run: &'a dyn Fn(&Lengths) -> String,
 }
 
 impl Parts<'_> {
@@ -160,7 +160,7 @@ struct Text<'a, S: Set> {
     /// Each later name of a layer that has one.
     others: Vec<(Id, String)>,
     outputs: Vec<(Id, String)>,
-    maps: Said<Runs>,
+    maps: Said<Lengths>,
 }
 
 /// The definition of a layer.
@@ -169,7 +169,7 @@ pub struct Define<'a> {
     names: &'a BTreeMap<Id, String>,
     parts: Parts<'a>,
     /// The part of an `each`, in the place that has the run of this one.
-    along: &'a dyn Fn(Id, &Runs) -> Piece,
+    along: &'a dyn Fn(Id, &Lengths) -> Piece,
     /// `delay`, or `latest` with the clock of a part.
     since: &'a dyn Fn(Id) -> String,
     call: &'a dyn Fn(usize) -> Piece,
@@ -445,7 +445,7 @@ impl<'a, S: Writes> Text<'a, S> {
     }
 
     /// The name of a map.
-    fn map(&self, runs: &Runs) -> String {
+    fn map(&self, runs: &Lengths) -> String {
         self.maps.name(runs.clone(), &word(runs.name))
     }
 
