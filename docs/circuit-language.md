@@ -539,6 +539,29 @@ is one tick after another, each `inputs.size` or `outputs.size` further. A progr
 finds the lane of each in its `Record`, and its name and places at the same position among the circuit's inputs or
 outputs.
 
+**Looking inside a call.** A value that has a name inside a call is a local variable of the module, and nobody reads it
+after its tick. `Circuit::opened` is a function from circuits to circuits: it writes the calls out and adds, after the
+outputs that the circuit had, each layer that the equations of the circuit or of a definition call by a name. Every other
+reading takes the result as it takes any circuit, so there is no second run, compiler or `read`. The law is an equation
+between two circuits: the layers, the ports and the first outputs of `c.opened()` are those of `c.written_out()`. So both
+give the same bits for the outputs they share, keep the same state at the same places, and a caller of `read` does not see
+the added rows, because `read` finds its rows by the ports.
+
+The second result of `opened` says which added output is which value. It is a tree with the shape of `calls()`: at each
+call, the layer of the opened circuit for each layer of that definition that has a name, and one tree for each of its calls.
+So a path is the numbers of the calls, from the top, and then a layer of the definition at the end of them. Each layer of a
+definition at a call has one path, and two paths may lead to one output, as a value does that goes into a call. Two calls of
+one definition have two numbers, two layers with one name have two `Id`s, and a layer with two names is one value. A program that goes over `calls()` goes down the tree beside it and reads no text. A call at many
+places is one path, with a row that has a place for each of its copies, those of the first copy first, as §4 says. The
+added rows have the kind of their layer and no Rust type: a program finds the kind in the `Record`. A call of an opened circuit gives
+the outputs of its types, as a call of the circuit does.
+
+A value inside is what its equation gives at that tick, in the run and in the module, also when nothing hears it. The
+module skips a layer that only an untaken side of a choice hears, and an output is heard, so the opened module works it out
+and pays for that. Where a definition says that it has no value, as `ln` does of a number below zero, the added output is
+still what its equations give, which can be any number. A program that shows it has to leave that sample out: at a rest,
+this is often so inside `power`. A value on another clock than the one a program plays is in the records of its own clock.
+
 `Compiled` has what a circuit costs in memory and in bytes: the length of its state, `free` with the rows of its loops,
 and the length of its module. `crates/circuits` writes the bytes of the module itself, because the compiler needs few
 instructions and seven sections. The core has the instructions of the wiring, and a set has its own. The tests run a

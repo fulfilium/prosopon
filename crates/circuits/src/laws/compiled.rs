@@ -89,14 +89,13 @@ fn inputs(
     heard.iter().flat_map(tick).collect()
 }
 
-fn a_compiled_circuit_gives_the_bits_of_the_run(
-    tape: &[u32],
+pub(super) fn a_compiled_circuit_gives_the_bits_of_the_run(
+    circuit: &Circuit<Numbers, Two<Numbers>>,
     order: &[bool],
     ports: &[u32],
     lengths: &[u32],
 ) -> Result<(), TestCaseError> {
-    let circuit = grow::two::<Numbers>(&mut Tape::new(tape), Calls::Kept);
-    let (heard, clocks) = (history(&circuit, order, ports), clocks(order));
+    let (heard, clocks) = (history(circuit, order, ports), clocks(order));
     let (compiled, circuit) = (circuit.compile(), circuit.written_out());
     let row = |id: Id, memory: &[u8]| row(lane(&circuit, id), circuit.layer(id).places, memory);
     for played in [Played::Alone, Played::Blocks, Played::Moved] {
@@ -150,7 +149,7 @@ fn a_compiled_circuit_gives_the_bits_of_the_run(
 }
 
 /// As [`order`](super::order), but a clock often has several ticks one after another.
-fn order_in_runs() -> impl Strategy<Value = Vec<bool>> {
+pub(super) fn order_in_runs() -> impl Strategy<Value = Vec<bool>> {
     prop::collection::vec((any::<bool>(), 1..12_usize), TICKS).prop_map(|runs| {
         let ticks = runs.into_iter();
         let ticks = ticks.flat_map(|(frame, ticks)| std::iter::repeat_n(frame, ticks));
@@ -163,7 +162,8 @@ proptest! {
 
     #[test]
     fn of_random_circuits(tape in choices(300), order in order_in_runs(), ports in choices(200), lengths in choices(TICKS)) {
-        a_compiled_circuit_gives_the_bits_of_the_run(&tape, &order, &ports, &lengths)?;
+        let circuit = grow::two::<Numbers>(&mut Tape::new(&tape), Calls::Kept);
+        a_compiled_circuit_gives_the_bits_of_the_run(&circuit, &order, &ports, &lengths)?;
     }
 }
 

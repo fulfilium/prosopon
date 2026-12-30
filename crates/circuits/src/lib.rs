@@ -12,6 +12,7 @@
 //!   [`Sheet::call`] calls a circuit that is there already, and [`Sheet::call_each`] calls it at each of many places.
 //! - [`Circuit::written_out`] is the circuit with the equations of each definition in the place of its calls.
 //!   [`Circuit::replace`] puts another definition in the place of one.
+//! - [`Circuit::opened`] is the circuit that also gives out each named value inside its calls.
 //! - [`Circuit::start`] runs a circuit, one tick at a time.
 //! - [`Circuit::compile`] gives a WebAssembly module that plays it, a block of ticks at a time.
 //! - Its `Display` is its text, as equations.
@@ -38,7 +39,7 @@ pub mod wasm;
 pub use circuit::{Call, Circuit, ClockName, Definition, Face, Faces, Node, On, Single, Values};
 pub use layer::{All, At, Id, To};
 pub use readings::{Counted, Counts, Same};
-pub use rewrite::TwoClocks;
+pub use rewrite::{Inside, TwoClocks};
 pub use run::{Does, Here, Run, Runs};
 pub use set::{Kind, Operation, Set};
 pub use signal::{Cuts, Earlier, Given, Sheet, Signal, Signals, choose, define, delay, latest};

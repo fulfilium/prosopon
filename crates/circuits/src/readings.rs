@@ -137,7 +137,7 @@ impl<S: Set> Definition<S> {
     #[must_use]
     pub fn delay(&self, from: Id, to: Id) -> Delay {
         let (written, went) = self.written_out_from();
-        let (from, to) = (went[from.0], went[to.0]);
+        let (from, to) = (went.layers[from.0], went.layers[to.0]);
         let table = &written.table;
         let delays = closed(&table.nodes, Delay::Never, || {
             |id, node: &Node<S>, heard: &dyn Fn(Id) -> Delay| {

@@ -1,8 +1,9 @@
 //! The run of a circuit, one tick at a time.
 
 use std::iter;
+use std::sync::Arc;
 
-use crate::circuit::{Circuit, ClockName, Face, Faces, Table, Values};
+use crate::circuit::{Circuit, ClockName, Definition, Face, Faces, Table, Values};
 use crate::layer::{All, At, Id, Layer};
 use crate::set::{Answers, Ask, Kind, Question, Set};
 use crate::store::Store;
@@ -52,20 +53,24 @@ impl<S> Runs for S where
 
 /// A circuit that runs, with one kept value for each delay and each crossing, and for each of its places.
 pub struct Run<S: Set, F: Faces<S>> {
+    machine: Machine<S>,
+    ports: (F::Into, F::From),
+}
+
+/// A table that runs, whose inputs have been put into its values of a tick.
+pub(crate) struct Machine<S: Set> {
     /// It has no calls, so each call of a definition keeps its own.
-    circuit: Circuit<S, F>,
+    definition: Arc<Definition<S>>,
     /// The value of each layer at the last tick of its clock.
-    now: Store<S>,
+    pub(crate) now: Store<S>,
     /// What each delay and each crossing gives at its next tick.
     kept: Store<S>,
 }
 
-impl<S: Runs, F: Faces<S>> Circuit<S, F> {
-    /// The circuit before its first tick.
-    #[must_use]
-    pub fn start(&self) -> Run<S, F> {
-        let circuit = self.written_out();
-        let nodes = &circuit.definition.table.nodes;
+impl<S: Runs> Machine<S> {
+    /// `definition` has no calls.
+    pub(crate) fn new(definition: Arc<Definition<S>>) -> Self {
+        let nodes = &definition.table.nodes;
         let (mut now, mut kept) = (Store::new(nodes.len()), Store::new(nodes.len()));
         for node in nodes {
             let begin = Begin {
@@ -75,26 +80,22 @@ impl<S: Runs, F: Faces<S>> Circuit<S, F> {
             };
             S::answer(&node.layer, begin);
         }
-        Run { circuit, now, kept }
+        Machine {
+            definition,
+            now,
+            kept,
+        }
     }
-}
 
-impl<S: Runs, F: Faces<S>> Run<S, F> {
     #[cfg(test)]
-    pub(crate) fn now(&self) -> &Store<S> {
-        &self.now
+    pub(crate) fn definition(&self) -> &Arc<Definition<S>> {
+        &self.definition
     }
 
-    /// One tick of the clock `C`.
-    pub fn step<C, P>(&mut self, _: clocked::Tick<C>, input: F::Input) -> F::Output
-    where
-        C: clocked::Clock,
-        F: Face<S, C, P>,
-    {
-        let clock = ClockName::of::<C>();
-        input.put(F::into(&self.circuit.ports.0), &mut self.now);
+    /// One tick of the clock `clock`.
+    pub(crate) fn tick(&mut self, clock: ClockName) {
         for (id, node) in self
-            .circuit
+            .definition
             .layers()
             .filter(|(_, node)| node.clock == clock)
         {
@@ -107,17 +108,46 @@ impl<S: Runs, F: Faces<S>> Run<S, F> {
             S::answer(&node.layer, work);
         }
         // All of `now` is worked out, so what one of these takes never depends on another.
-        for (id, node) in self.circuit.layers() {
+        for (id, node) in self.definition.layers() {
             let keep = Keep {
                 id,
                 clock,
-                table: &self.circuit.definition.table,
+                table: &self.definition.table,
                 now: &self.now,
                 kept: &mut self.kept,
             };
             S::answer(&node.layer, keep);
         }
-        F::Output::get(F::from(&self.circuit.ports.1), &self.now)
+    }
+}
+
+impl<S: Runs, F: Faces<S>> Circuit<S, F> {
+    /// The circuit before its first tick.
+    #[must_use]
+    pub fn start(&self) -> Run<S, F> {
+        let Circuit { definition, ports } = self.written_out();
+        Run {
+            machine: Machine::new(definition),
+            ports,
+        }
+    }
+}
+
+impl<S: Runs, F: Faces<S>> Run<S, F> {
+    #[cfg(test)]
+    pub(crate) fn now(&self) -> &Store<S> {
+        &self.machine.now
+    }
+
+    /// One tick of the clock `C`.
+    pub fn step<C, P>(&mut self, _: clocked::Tick<C>, input: F::Input) -> F::Output
+    where
+        C: clocked::Clock,
+        F: Face<S, C, P>,
+    {
+        input.put(F::into(&self.ports.0), &mut self.machine.now);
+        self.machine.tick(ClockName::of::<C>());
+        F::Output::get(F::from(&self.ports.1), &self.machine.now)
     }
 }
 
