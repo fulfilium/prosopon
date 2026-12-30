@@ -262,11 +262,14 @@ impl<S: Compiles> Tick<'_, S> {
                     let heard = times.across.contains(&id) || last.iter().any(|last| last.of == id);
                     let locals = locals(function, lane, places);
                     if self.in_memory(id) && heard {
-                        let at = row(lane, places, end);
-                        let (base, offset) = (self.state, at.start);
-                        end = at.end;
-                        goes.entry(id).or_default().push(Address { base, offset });
-                        Holds::Memory(Address { base, offset }, locals)
+                        // Where it is left in any case, it is heard from there.
+                        let goes = goes.entry(id).or_insert_with(|| {
+                            let at = row(lane, places, end);
+                            let (base, offset) = (self.state, at.start);
+                            end = at.end;
+                            vec![Address { base, offset }]
+                        });
+                        Holds::Memory(goes[0], locals)
                     } else {
                         Holds::Locals(locals)
                     }
