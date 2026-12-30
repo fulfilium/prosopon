@@ -2,10 +2,11 @@
 
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
+use std::iter;
 
 use super::bytes::EIGHT;
 use super::{Begins, Compiles};
-use crate::circuit::Table;
+use crate::circuit::{ClockName, Definition, Table};
 use crate::layer::{Id, Shape};
 use crate::set::Set;
 use crate::spans::Lengths;
@@ -20,6 +21,41 @@ pub enum Step {
     Joins(Id, Lengths),
     /// These, for eight of so many places and then for the next eight. Each layer in them has so many places or joins them.
     Loop(usize, Vec<Step>),
+}
+
+/// How a tick of one clock is worked out.
+pub struct Order {
+    pub steps: Vec<Step>,
+    /// The layers that have no row, because each loop that hears one reads the value of the owner when it comes to a run: each
+    /// with the layer that has the owners, and the runs.
+    pub owned: BTreeMap<Id, (Id, Lengths)>,
+}
+
+/// How a loop over places is cut: between two cuts each map that the loop stops for stays in one run. It is the same at each
+/// tick.
+pub struct Stretches {
+    /// Where each stretch ends, and the next begins.
+    pub ends: Vec<usize>,
+}
+
+impl Stretches {
+    /// Those of a loop over so many places, or `None` when it stops for no map.
+    pub fn new<'a>(places: usize, maps: impl Iterator<Item = &'a Lengths>) -> Option<Self> {
+        let ends = maps.flat_map(|runs| {
+            let all = 0..places / runs.places() * runs.ends.len();
+            all.map(|run| runs.run(run).end)
+        });
+        let ends: BTreeSet<usize> = ends.filter(|end| *end > 0).collect();
+        (!ends.is_empty()).then(|| Stretches {
+            ends: ends.into_iter().collect(),
+        })
+    }
+
+    /// The run of a map that each stretch is in, and last one that no stretch is in.
+    pub fn runs(&self, runs: &Lengths) -> Vec<usize> {
+        let begins = iter::once(0).chain(self.ends.iter().copied());
+        begins.map(|begin| runs.owner(begin)).collect()
+    }
 }
 
 /// The layers that steps work out, in their order.
@@ -47,8 +83,8 @@ pub fn tested(steps: &[Step]) -> Vec<Id> {
     })
 }
 
-fn listed<T>(steps: &[Step], of: &impl Fn(&Step) -> Option<T>) -> Vec<T> {
-    let inside = |step: &Step| match step {
+fn listed<'a, T>(steps: &'a [Step], of: &impl Fn(&'a Step) -> Option<T>) -> Vec<T> {
+    let inside = |step: &'a Step| match step {
         Step::When(_, _, steps) | Step::Loop(_, steps) => listed(steps, of),
         Step::Layer(_) | Step::Joins(..) => vec![],
     };
@@ -64,6 +100,94 @@ type Heard = BTreeSet<(Id, bool)>;
 /// tested. The processor guesses a test, and a wrong guess costs it as much as these.
 const WORTH_A_TEST: usize = 8;
 
+/// How many places the runs of a map have, on average, so that a loop stops at each run to read what its owner has.
+const WORTH_A_STOP: usize = 16;
+
+/// The layers whose values a loop reads from the owner of a run when it comes to the run. A run is whole eights, so a round
+/// is in one, and whoever hears such a layer goes over its places in a loop.
+fn owned<S: Set>(
+    table: &Table<S>,
+    sizes: &BTreeSet<usize>,
+    clock: ClockName,
+    roots: &BTreeSet<Id>,
+) -> BTreeMap<Id, (Id, Lengths)> {
+    let all = (0..table.nodes.len()).map(Id);
+    let all = || all.clone().filter(|id| table.node(*id).clock == clock);
+    let alone = all().filter(|id| joined_runs(table, sizes, *id).is_none());
+    let in_runs = alone.flat_map(|id| table.hears(id));
+    let in_runs: BTreeSet<Id> = in_runs
+        .filter_map(|(part, runs)| runs.map(|_| part))
+        .collect();
+    let owned = all().filter_map(|id| {
+        let Shape::Each(owners, runs) = table.node(id).shape() else {
+            return None;
+        };
+        let has_row = roots.contains(&id) || in_runs.contains(&id);
+        let is_owned = over(table, sizes, id).is_some() && stops(runs) && !has_row;
+        is_owned.then(|| (id, (owners, runs.clone())))
+    });
+    owned.collect()
+}
+
+/// Whether a loop stops at the runs of a map: each is whole eights, and they are long enough.
+fn stops(runs: &Lengths) -> bool {
+    let some = runs.lengths().filter(|length| *length > 0).count();
+    let whole = runs.lengths().all(|length| length.is_multiple_of(EIGHT));
+    whole && some > 0 && runs.places() >= WORTH_A_STOP * some
+}
+
+impl Order {
+    pub fn new<S: Compiles>(
+        definition: &Definition<S>,
+        sizes: &BTreeSet<usize>,
+        clock: ClockName,
+    ) -> Self {
+        let table = &definition.table;
+        let outputs = definition.outputs().map(|(id, _)| id);
+        let cuts = definition.layers().filter(|(_, layer)| layer.is_cut());
+        let taken = cuts.flat_map(|(id, _)| definition.parts(id));
+        let roots = outputs.chain(taken);
+        let roots = roots.filter(|id| table.node(*id).clock == clock).collect();
+        let owned = owned(table, sizes, clock, &roots);
+        let steps = steps(table, sizes, &owned, roots.into_iter());
+        Order { steps, owned }
+    }
+
+    /// The loops, each with the number of its places.
+    pub fn loops(&self) -> Vec<(usize, &[Step])> {
+        listed(&self.steps, &|step| match step {
+            Step::Loop(places, steps) => Some((*places, &steps[..])),
+            Step::Layer(_) | Step::Joins(..) | Step::When(..) => None,
+        })
+    }
+
+    /// What a layer hears, and in runs when it is not in its own place. Who hears an owned layer hears the owners.
+    pub fn hears<S: Set>(&self, table: &Table<S>, id: Id) -> Vec<(Id, Option<Lengths>)> {
+        let hears = table.hears(id).into_iter();
+        let hears = hears.map(|(part, runs)| match self.owned.get(&part) {
+            Some((owners, runs)) => (*owners, Some(runs.clone())),
+            None => (part, runs),
+        });
+        hears.collect()
+    }
+
+    /// The owned layers that a loop with these steps hears or tests.
+    pub fn owned_in<S: Set>(&self, table: &Table<S>, steps: &[Step]) -> BTreeSet<Id> {
+        let heard = layers(steps).into_iter().flat_map(|id| table.parts(id));
+        let heard = heard.chain(tested(steps));
+        heard.filter(|id| self.owned.contains_key(id)).collect()
+    }
+
+    /// The maps at whose runs a loop with these steps stops, to read what an owner has or to end a sum.
+    pub fn maps<S: Set>(&self, table: &Table<S>, steps: &[Step]) -> Vec<Lengths> {
+        let owned = self.owned_in(table, steps).into_iter();
+        let owned = owned.map(|id| self.owned[&id].1.clone());
+        let joins = joins(steps).into_iter();
+        let joins = joins.filter(|(id, _)| table.node(*id).places != 1);
+        owned.chain(joins.map(|(_, runs)| runs)).collect()
+    }
+}
+
 /// The steps that give each of `roots` its value. Each layer that they hear comes after its parts, inside the tests of the
 /// truths without which nobody hears it. Layers with the same tests stand together where they can.
 ///
@@ -73,15 +197,17 @@ const WORTH_A_TEST: usize = 8;
 /// The rows with a number of places that is in `sizes` are worked out in loops. A loop has layers with one number of places,
 /// so each hears the others in its own place, and what it hears in runs of places comes from before the loop. A layer that
 /// joins runs of these places is in the loop too when it [can](joined), and what hears it comes after the loop.
-pub fn steps<S: Compiles>(
+fn steps<S: Compiles>(
     table: &Table<S>,
     sizes: &BTreeSet<usize>,
+    owned: &BTreeMap<Id, (Id, Lengths)>,
     roots: impl Iterator<Item = Id>,
 ) -> Vec<Step> {
     let over = |id: Id| over(table, sizes, id);
     let heard = heard(table, sizes, roots);
     let in_loop = |truth: Id| table.node(truth).places != 1 && over(truth).is_some();
-    let mut steps = in_order(table, sizes, &heard, |truth| !in_loop(truth), over);
+    let stands = |id: Id| over(id).filter(|_| !owned.contains_key(&id));
+    let mut steps = in_order(table, sizes, &heard, |truth| !in_loop(truth), stands);
     loops(&mut steps, &|steps| {
         let layers = layers(steps).into_iter();
         let inside = layers.map(|id| (id, heard[&id].clone())).collect();

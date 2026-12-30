@@ -17,7 +17,7 @@ use crate::numbers::Numbers;
 use crate::run::Run;
 use crate::set::Answers;
 use crate::signal::{choose, delay};
-use crate::wasm::order::{self, Step};
+use crate::wasm::order::{self, Order, Step};
 use crate::wasm::{Before, Begins, Blocks, Compiled, Lane, sizes};
 
 /// How the ticks reach the module. The first of these that fails says which part of the compiler is wrong.
@@ -325,16 +325,8 @@ fn loops(circuit: &Circuit<Numbers, Two<Numbers>>) -> Vec<Vec<Step>> {
         });
         loops.collect()
     }
-    let table = &circuit.definition.table;
-    let outputs = circuit.outputs().map(|(id, _)| id);
-    let cuts = circuit.layers().filter(|(_, layer)| layer.is_cut());
-    let taken = cuts.flat_map(|(id, _)| circuit.parts(id));
-    let roots: Vec<_> = outputs.chain(taken).collect();
-    let of = |clock| {
-        let on = |id: &Id| circuit.layer(*id).clock == clock;
-        let roots = roots.iter().copied().filter(on);
-        found(order::steps(table, &sizes(table), roots))
-    };
+    let sizes = sizes(&circuit.definition.table);
+    let of = |clock| found(Order::new(&circuit.definition, &sizes, clock).steps);
     Two::<Numbers>::clocks().into_iter().flat_map(of).collect()
 }
 

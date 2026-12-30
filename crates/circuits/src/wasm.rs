@@ -7,7 +7,8 @@
 //! A row of more than eight places is worked out in a loop over its places, eight in a round, and so is a row that another
 //! one hears in runs of its places. Such layers with one number of places share a loop where they can, so the locals hold
 //! eight places of each. What another loop hears goes through memory. A layer that joins runs of whole eights is worked out
-//! in the loop over the places that it joins, which stops at the end of each run.
+//! in the loop over the places that it joins, which stops at the end of each run. A loop that hears the owners of long runs
+//! stops at these too, and reads there once what the owner of the run has.
 //!
 //! Where the runs of a row begin and end, and which run a place belongs to, stand in tables that the module writes into its
 //! memory once.
@@ -28,6 +29,7 @@ use std::ops::Range;
 pub use bytes::{Both, Instruction, Lane, Local, Width};
 use bytes::{Count, EIGHT, Function, VECTOR};
 use clocked::Clock;
+use order::{Order, Stretches};
 
 use crate::circuit::{Circuit, ClockName, Face, Faces, Table, Values};
 use crate::layer::{All, At, Id, Layer, Shape};
@@ -380,7 +382,7 @@ struct Row {
 enum Holds {
     /// The same bytes in each place.
     Constant(Vec<u8>),
-    /// The same vector for each of its vectors.
+    /// The same vector for each of its vectors, or for those of the run that a loop is in.
     Each(Local),
     Locals(Vec<Local>),
     /// All its places stand in memory too.
@@ -416,6 +418,17 @@ impl Row {
             Holds::Constant(bytes) => function.constant(self.lane, width(self.places), bytes),
             Holds::Each(local) => function.get(*local),
             Holds::Locals(locals) | Holds::Memory(_, locals) => function.get(locals[vector]),
+        }
+    }
+
+    /// Its first place, and with it the others.
+    fn value(&self) -> Value {
+        match &self.held {
+            Holds::Constant(bytes) => Value::Constant(bytes.clone()),
+            Holds::Each(local) => Value::Each(*local),
+            Holds::Locals(locals) if self.places == 1 => Value::One(locals[0]),
+            Holds::Locals(locals) => Value::Lanes(locals.clone()),
+            Holds::Memory(row, _) => Value::Memory(*row),
         }
     }
 
@@ -491,9 +504,9 @@ fn begins(runs: &Lengths, places: usize) -> Vec<usize> {
         .collect()
 }
 
-/// Where the run of each of `places` places ends.
-fn ends(runs: &Lengths, places: usize) -> Vec<usize> {
-    (0..places).map(|run| runs.run(run).end).collect()
+/// Whether a table says its own places, so that nobody has to look there.
+fn counts(table: &[usize]) -> bool {
+    table.iter().copied().eq(0..table.len())
 }
 
 /// How many places at a time, up to eight, belong to one run wherever a loop is, and the run of each so many. The places
@@ -507,31 +520,51 @@ fn owners(runs: &Lengths, places: usize) -> (usize, Vec<usize>) {
 }
 
 /// The tables that the instructions look up, from `after` on, and where they end.
-fn tables<S: Set>(table: &Table<S>, sizes: &BTreeSet<usize>, after: usize) -> (Tables, usize) {
-    let (mut tables, mut end) = (Tables::new(), after);
+fn tables<S: Set>(
+    table: &Table<S>,
+    sizes: &BTreeSet<usize>,
+    orders: &[Order],
+    after: usize,
+) -> (Tables, usize) {
+    let mut all = vec![];
     for (at, node) in table.nodes.iter().enumerate() {
         let id = Id(at);
-        // One place alone hears the first run, and where that is needs no table.
-        if node.places == 1 || order::spread(table, id) {
+        let is_owned = |order: &Order| order.owned.contains_key(&id);
+        // One place alone hears the first run, and where that is needs no table. A loop has those of the runs that it stops for.
+        if node.places == 1
+            || order::spread(table, id)
+            || order::joined_runs(table, sizes, id).is_some()
+            || orders.iter().any(is_owned)
+        {
             continue;
         }
-        let joined = order::joined_runs(table, sizes, id).is_some();
-        for runs in table.hears(id).into_iter().filter_map(|(_, runs)| runs) {
-            let rows = match node.shape() {
-                Shape::Operation if joined => ends(&runs, node.places),
-                Shape::Each(..) => owners(&runs, node.places).1,
-                Shape::Is
-                | Shape::Input
-                | Shape::Choose { .. }
-                | Shape::Earlier(_)
-                | Shape::Operation
-                | Shape::Output { .. } => begins(&runs, node.places),
-            };
-            let size = rows.len() * Lane::Truth.size();
-            if let Entry::Vacant(place) = tables.entry(rows) {
-                place.insert(end);
-                end += size;
+        let runs = table.hears(id).into_iter().filter_map(|(_, runs)| runs);
+        all.extend(runs.map(|runs| match node.shape() {
+            Shape::Each(..) => owners(&runs, node.places).1,
+            Shape::Is
+            | Shape::Input
+            | Shape::Choose { .. }
+            | Shape::Earlier(_)
+            | Shape::Operation
+            | Shape::Output { .. } => begins(&runs, node.places),
+        }));
+    }
+    for order in orders {
+        for (places, steps) in order.loops() {
+            let maps = order.maps(table, steps);
+            if let Some(stretches) = Stretches::new(places, maps.iter()) {
+                let runs = maps.iter().map(|runs| stretches.runs(runs));
+                all.extend(runs.filter(|runs| !counts(runs)));
+                all.push(stretches.ends);
             }
+        }
+    }
+    let (mut tables, mut end) = (Tables::new(), after);
+    for rows in all {
+        let size = rows.len() * Lane::Truth.size();
+        if let Entry::Vacant(place) = tables.entry(rows) {
+            place.insert(end);
+            end += size;
         }
     }
     (tables, end)
@@ -877,14 +910,7 @@ impl Code<'_> {
 
     /// The first place of a part, and with it the others.
     fn value<K, Heard>(&self, part: &At<K, Heard>) -> Value {
-        let Row { places, held, .. } = &self.rows[&part.id()];
-        match held {
-            Holds::Constant(bytes) => Value::Constant(bytes.clone()),
-            Holds::Each(local) => Value::Each(*local),
-            Holds::Locals(locals) if *places == 1 => Value::One(locals[0]),
-            Holds::Locals(locals) => Value::Lanes(locals.clone()),
-            Holds::Memory(row, _) => Value::Memory(*row),
-        }
+        self.rows[&part.id()].value()
     }
 
     /// The value that a part has for the run of each of these places.
@@ -1100,12 +1126,16 @@ impl<S: Compiles, F: Faces<S>> Circuit<S, F> {
                 }
             })
             .collect();
-        let (tables, after) = tables(table, &sizes, state.len());
+        let orders: Vec<_> = clocks
+            .iter()
+            .map(|blocks| Order::new(&circuit.definition, &sizes, blocks.clock))
+            .collect();
+        let (tables, after) = tables(table, &sizes, &orders, state.len());
         // Each function begins its rows after the tables, because no function needs them after a tick.
         let mut free = after;
         let mut functions = vec![];
-        for (at, blocks) in clocks.iter().enumerate() {
-            let (function, end) = block::block(table, &sizes, &tables, &kept, after, blocks);
+        for (at, (blocks, order)) in clocks.iter().zip(&orders).enumerate() {
+            let (function, end) = block::block(table, &sizes, &tables, &kept, after, blocks, order);
             functions.push((at.to_string(), function));
             free = free.max(end);
         }

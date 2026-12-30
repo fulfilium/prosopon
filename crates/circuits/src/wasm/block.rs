@@ -1,13 +1,12 @@
 //! The function that takes a block of ticks of one clock.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::iter;
 use std::ops::Range;
 
 use super::bytes::{self, EIGHT, Function, Lane, Local, Width};
-use super::order::{self, Step};
+use super::order::{self, Order, Step, Stretches};
 use super::{
-    Address, Before, Begins, Blocks, Code, Compiles, Holds, Joining, Row, Stage, Tables, ends,
+    Address, Before, Begins, Blocks, Code, Compiles, Holds, Joining, Row, Stage, Tables, counts,
     locals, row, width,
 };
 use crate::circuit::Table;
@@ -43,7 +42,7 @@ struct Times {
 }
 
 impl Times {
-    fn new<S: Compiles>(table: &Table<S>, steps: &[Step]) -> Self {
+    fn new<S: Compiles>(table: &Table<S>, order: &Order) -> Self {
         fn number(steps: &[Step], worked: &mut BTreeMap<Id, usize>, at: &mut usize) {
             for step in steps {
                 match step {
@@ -60,12 +59,12 @@ impl Times {
             }
         }
         let mut worked = BTreeMap::new();
-        number(steps, &mut worked, &mut 0);
-        let joins = order::joins(steps);
+        number(&order.steps, &mut worked, &mut 0);
+        let joins = order::joins(&order.steps);
         let mut last_heard = BTreeMap::new();
         let mut across = BTreeSet::new();
         for (id, at) in &worked {
-            for (part, runs) in table.hears(*id) {
+            for (part, runs) in order.hears(table, *id) {
                 // What a later round hears in runs may not be gone after this one.
                 let ends = runs.is_none() || joins.contains_key(id);
                 let until = if ends { *at } else { at + 1 };
@@ -89,6 +88,7 @@ struct Tick<'a, S: Compiles> {
     table: &'a Table<S>,
     /// The numbers of places whose rows loops work out.
     sizes: &'a BTreeSet<usize>,
+    order: &'a Order,
     tables: &'a Tables,
     blocks: &'a Blocks,
     /// Where the state begins, and the records of this tick.
@@ -106,11 +106,13 @@ pub(super) fn block<S: Compiles>(
     kept: &[(Id, Range<usize>)],
     after: usize,
     blocks: &Blocks,
+    order: &Order,
 ) -> (Function, usize) {
     let (mut function, [input, output, ticks]) = Function::new();
     let mut tick = Tick {
         table,
         sizes,
+        order,
         tables,
         blocks,
         // It is never set, and a local begins with 0, which is where the state is.
@@ -131,15 +133,18 @@ pub(super) fn block<S: Compiles>(
     let (long, outputs): (Vec<_>, Vec<_>) = outputs.partition(|output| tick.in_memory(output.of));
     leaves.extend(long);
 
-    let given = cuts.iter().filter_map(|cut| cut.takes);
-    let left = leaves.iter().chain(&outputs).map(|leaves| leaves.of);
-    let steps = order::steps(table, sizes, left.chain(given));
-    let times = Times::new(table, &steps);
+    let times = Times::new(table, order);
     let (now, last) = tick.leave(&times, leaves);
     let (goes, end) = tick.hold(&mut function, &times, now, &last, after);
 
     function.repeat(ticks, |function| {
-        tick.steps(function, &goes, &steps, tick.state, &mut BTreeMap::new());
+        tick.steps(
+            function,
+            &goes,
+            &order.steps,
+            tick.state,
+            &mut BTreeMap::new(),
+        );
         for Leaves { of, to, .. } in &outputs {
             tick.rows[of].store(function, *to);
         }
@@ -257,6 +262,9 @@ impl<S: Compiles> Tick<'_, S> {
                     Holds::Memory(Address { base, offset }, locals(function, lane, places))
                 }
                 (_, Before::Nothing) if !times.worked.contains_key(&id) => continue,
+                _ if self.order.owned.contains_key(&id) => {
+                    Holds::Each(function.local(lane, Width::Lanes))
+                }
                 (Shape::Each(one, _), Before::Nothing) if self.rows[&one].is_each(places) => {
                     self.rows[&one].held.clone()
                 }
@@ -309,6 +317,7 @@ impl<S: Compiles> Tick<'_, S> {
                     self.rows[truth].some(function, *holds);
                     function.when(|function| self.steps(function, goes, steps, first, lanes));
                 }
+                Step::Layer(id) if self.order.owned.contains_key(id) => {}
                 Step::Layer(id) => {
                     self.layer(function, *id, first);
                     for to in goes.get(id).into_iter().flatten() {
@@ -344,20 +353,15 @@ impl<S: Compiles> Tick<'_, S> {
         let before: BTreeSet<_> = heard.filter(|part| !layers.contains(part)).collect();
 
         let mut lanes = Lanes::new();
-        // Those with the same runs, by the table of where these end, with the run that the loop is in. The loop is one run
-        // for a layer of one place.
-        let mut runs = BTreeMap::<Vec<usize>, (Local, Vec<Id>)>::new();
+        // The loop is one run for a layer of one place, and the others end in it, by the runs of the stretches.
         let mut whole = vec![];
-        for (id, of) in &joins {
+        let mut ends = vec![];
+        for (id, runs) in &joins {
             self.join(function, *id, self.state, Stage::Begin, &mut lanes);
             function.write(bytes::DROP);
             match self.table.node(*id).places {
                 1 => whole.push(*id),
-                places => {
-                    let run = runs.entry(ends(of, places));
-                    let (_, joins) = run.or_insert_with(|| (function.zero(), vec![]));
-                    joins.push(*id);
-                }
+                _ => ends.push((*id, runs)),
             }
         }
         let round = |function: &mut Function, place, lanes: &mut Lanes| {
@@ -366,37 +370,42 @@ impl<S: Compiles> Tick<'_, S> {
             }
             self.steps(function, goes, steps, place, lanes);
         };
-        let mut all = runs.iter();
-        if let Some(run) = all.next() {
-            // The place at which the run that the loop is in ends.
-            let end = |function: &mut Function, (table, (run, _)): (&Vec<usize>, &(Local, _))| {
-                let from = function.address(self.state, *run, Lane::Truth);
-                let end = function.local(Lane::Truth, Width::One);
-                function.load(Lane::Truth, Width::One, from, self.tables[table]);
-                function.set(end);
-                end
-            };
-            let place = function.zero();
+        let maps = self.order.maps(self.table, steps);
+        if let Some(stretches) = Stretches::new(places, maps.iter()) {
+            let (place, stretch) = (function.zero(), function.zero());
             function.until(place, places, |function| {
-                let first = end(function, run);
-                let others: Vec<_> = all.clone().map(|run| end(function, run)).collect();
-                let least = function.least(first, &others);
-                function.until(place, least, |function| {
+                let end = self.look_up(function, &stretches.ends, stretch, 0);
+                for id in self.order.owned_in(self.table, steps) {
+                    let (owners, runs) = &self.order.owned[&id];
+                    let run = self.run(function, &stretches.runs(runs), stretch, 0);
+                    self.own(function, id, *owners, run);
+                }
+                function.until(place, end, |function| {
                     round(function, place, &mut lanes);
                     function.further(place, EIGHT);
                 });
-                let ends = iter::once(first).chain(others);
-                for ((run, joins), end) in runs.values().zip(ends) {
-                    function.get(end);
-                    function.get(place);
-                    function.write(bytes::I32_EQUAL);
-                    function.when(|function| {
-                        for id in joins {
-                            self.end(function, goes, *id, *run, &mut lanes);
-                        }
-                        function.further(*run, 1);
-                    });
+                let mut by_runs = BTreeMap::<Vec<usize>, Vec<Id>>::new();
+                for (id, runs) in ends {
+                    by_runs.entry(stretches.runs(runs)).or_default().push(id);
                 }
+                for (runs, joins) in by_runs {
+                    let run = self.run(function, &runs, stretch, 0);
+                    let mut end = |function: &mut Function| {
+                        for id in &joins {
+                            self.end(function, goes, *id, run, &mut lanes);
+                        }
+                    };
+                    if counts(&runs) {
+                        end(function);
+                    } else {
+                        let next = self.run(function, &runs, stretch, 1);
+                        function.get(run);
+                        function.get(next);
+                        function.write(bytes::I32_DIFFERS);
+                        function.when(end);
+                    }
+                }
+                function.further(stretch, 1);
             });
         } else {
             function.over(places, |function, place| {
@@ -406,6 +415,50 @@ impl<S: Compiles> Tick<'_, S> {
         for id in whole {
             self.end(function, goes, id, self.state, &mut lanes);
         }
+    }
+
+    /// What a table says at `at` and so many further.
+    fn look_up(
+        &self,
+        function: &mut Function,
+        table: &Vec<usize>,
+        at: Local,
+        further: usize,
+    ) -> Local {
+        let lane = Lane::Truth;
+        let from = function.address(self.state, at, lane);
+        let entry = function.local(lane, Width::One);
+        let offset = self.tables[table] + further * lane.size();
+        function.load(lane, Width::One, from, offset);
+        function.set(entry);
+        entry
+    }
+
+    /// The run that a stretch is in, or the one so many after it. `runs` has that of each stretch.
+    fn run(
+        &self,
+        function: &mut Function,
+        runs: &Vec<usize>,
+        stretch: Local,
+        further: usize,
+    ) -> Local {
+        if counts(runs) && further == 0 {
+            stretch
+        } else {
+            self.look_up(function, runs, stretch, further)
+        }
+    }
+
+    /// Gives an owned layer the value of the owner of this run.
+    fn own(&self, function: &mut Function, id: Id, owners: Id, run: Local) {
+        let (owned, owners) = (&self.rows[&id], &self.rows[&owners]);
+        let Holds::Each(local) = owned.held else {
+            unreachable!("an owned layer has one value for a run")
+        };
+        let value = owners.value().at(function, run, owners.lane);
+        value.get(function, owners.lane, 0);
+        function.fill(owned.lane);
+        function.set(local);
     }
 
     /// The instructions of a layer that joins the places of a loop, for one stage of the loop.
