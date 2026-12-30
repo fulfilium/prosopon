@@ -99,8 +99,7 @@ pub fn draw_is_idempotent<M: Clone + 'static>(view: impl Fn() -> Node<M>) {
     assert!(again.is_empty(), "a second view painted {again:?}");
 }
 
-/// Of the places of [`destinations`](crate::destinations()), each is a link that is there wherever it stands, and what is
-/// drawn as filled or outlined is what a screen reader says.
+/// Each place is a link, and a screen reader says which are filled or outlined.
 #[doc(alias = "destinations")]
 pub fn destinations_say_where_they_stand<M>(node: &Node<M>, stand: &[Here]) {
     let mut all = Vec::new();

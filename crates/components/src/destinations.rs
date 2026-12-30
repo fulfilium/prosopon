@@ -6,7 +6,7 @@ use crate::go::Go;
 use crate::label::Label;
 use crate::senses::heard_only;
 
-/// Where a destination stands against what is on the screen.
+/// Where a destination is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Here {
     /// The person is in it.
@@ -24,9 +24,8 @@ const SHOWN: &str = ", also on the screen";
 ///
 /// ```
 /// use components::{Here, destinations};
-/// let bar = destinations::<()>("Applications", [
+/// destinations::<()>("Applications", [
 ///     (Here::Focused, "Notes".into(), "#/".to_owned()),
-///     (Here::Shown, "Letters".into(), "#/mail".to_owned()),
 ///     (Here::Away, "Talks".into(), "#/talks".to_owned()),
 /// ]);
 /// ```
