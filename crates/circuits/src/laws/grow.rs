@@ -817,10 +817,9 @@ impl<'t, 'c> Growth<'t, 'c> {
             }
             let sum = sums.pick::<S::Value>(sheet, self.tape);
             let wakes = S::Value::test(sum, few.pick(sheet, self.tape));
-            // The operations hear the last ones the most.
-            inside.put(sum.along(&runs));
-            inside.put([sum.along(&runs), before, level][self.tape.below(3)]);
             for _ in 0..3 {
+                // An operation hears the last ones the most.
+                inside.put([sum.along(&runs), before, level][self.tape.below(3)]);
                 S::operation(&mut inside, sheet, self.tape);
             }
             let mut left = Shelves::new();

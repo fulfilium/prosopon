@@ -8,7 +8,7 @@
 //! one hears in runs of its places. Such layers with one number of places share a loop where they can, so the locals hold
 //! eight places of each. What another loop hears goes through memory. A layer that joins runs of whole eights is worked out
 //! in the loop over the places that it joins, which stops at the end of each run. A loop that hears the owners of long runs
-//! stops at these too, and reads there once what the owner of the run has.
+//! stops at these too, and reads what an owner has once for the places up to the next stop.
 //!
 //! Where the truth of an owner makes everything constant that a loop leaves of its run, or makes that nobody hears it, the
 //! loop asks for that truth at the run and goes past it: it leaves the constants and reads no row.

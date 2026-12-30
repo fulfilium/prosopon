@@ -110,9 +110,9 @@ pub type Heard = BTreeSet<(Id, bool)>;
 /// tested. The processor guesses a test, and a wrong guess costs it as much as these.
 const WORTH_A_TEST: usize = 8;
 
-/// How many places the runs of a map have, on average, so that a loop stops at each run to read what its owner has, and to go
-/// past the run if it rests. The processor guesses whether it does, and with shorter runs wrong guesses cost more than is
-/// saved.
+/// How many places the runs of a map that are not empty have, on average, so that a loop stops at each run to read what its
+/// owner has, and to go past the run if it rests. The processor guesses whether it does, and with shorter runs wrong guesses
+/// cost more than is saved.
 const WORTH_A_STOP: usize = 24;
 
 /// The layers whose values a loop reads from the owner of a run when it comes to the run. A run is whole eights, so a round
