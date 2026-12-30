@@ -6,6 +6,7 @@ mod engine;
 mod grow;
 mod meaning;
 mod numbers;
+mod opened;
 mod texts;
 
 use std::cell::RefCell;
@@ -278,7 +279,7 @@ fn a_run_gives_the_meaning<S: Grows>(
         ports,
     );
     let circuit = grow::two::<S>(&mut Tape::new(tape), Calls::Copied);
-    let (_, went) = circuit.definition.written_out_from();
+    let went = circuit.definition.written_out_from().1.layers;
     let clocks = clocks(order);
     let meaning = meaning(&circuit, &clocks, |id, at| heard[at].given(id));
     for (id, node) in circuit.layers() {
@@ -348,7 +349,7 @@ impl<'a, S: Grows> Change<'a, S> {
         inputs: &'a [Id],
         from: usize,
     ) -> Self {
-        let (_, went) = circuit.definition.written_out_from();
+        let went = circuit.definition.written_out_from().1.layers;
         let meaning = meaning(circuit, clocks, move |id, at| {
             let changed = inputs.contains(&id) && at >= from;
             let heard = if changed { other } else { heard };
