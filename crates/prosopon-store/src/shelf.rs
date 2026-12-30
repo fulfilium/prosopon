@@ -51,12 +51,11 @@ pub struct Told {
     pub(crate) peer: Peer,
     /// The names of `peer` that the end reported only when it had more than it gave.
     part: BTreeSet<Hash>,
-    pub(crate) keeps: Keeps,
 }
 
 /// The names that the device has in its notes of each kind.
 #[derive(Clone, Default)]
-pub struct Keeps {
+struct Keeps {
     has: BTreeSet<Hash>,
     part: BTreeSet<Hash>,
 }
@@ -66,7 +65,6 @@ impl Told {
         Self {
             peer,
             part: BTreeSet::new(),
-            keeps: Keeps::default(),
         }
     }
 
@@ -139,9 +137,6 @@ pub trait Believes<P: Proves>: Clone {
     fn holders(&self) -> impl Iterator<Item = (String, &Told)>;
 
     fn holder(&mut self, name: &str) -> Option<&mut Told>;
-
-    /// The device's notes on a holder, to add to them. No letter reads them.
-    fn keeps(&mut self, name: &str) -> Option<&mut Keeps>;
 
     /// What each holder is to be given. `device` gives what the device lacks.
     ///
@@ -254,6 +249,8 @@ pub struct Shelf<R: Recorded, P: Proves, O> {
     objects: Objects<R::Kind, P>,
     /// The names of the texts that the device has.
     kept: BTreeSet<Hash>,
+    /// What the device's notes say of each holder, by its name.
+    keeps: BTreeMap<String, Keeps>,
     others: O,
     /// The objects held that each of `others` has reached.
     have: BTreeMap<String, Proven<R::Kind, P>>,
@@ -266,6 +263,7 @@ impl<R: Recorded, P: Proves, O: Clone> Clone for Shelf<R, P, O> {
         Self {
             objects: self.objects.clone(),
             kept: self.kept.clone(),
+            keeps: self.keeps.clone(),
             others: self.others.clone(),
             have: self.have.clone(),
             part: PhantomData,
@@ -277,6 +275,7 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
     pub(crate) fn of(objects: Objects<R::Kind, P>, others: O) -> Self {
         let mut shelf = Self {
             kept: BTreeSet::new(),
+            keeps: BTreeMap::new(),
             objects,
             others,
             have: BTreeMap::new(),
@@ -397,14 +396,10 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
         for thing in things {
             match Note::read(thing) {
                 Some(Note::Has(by, names)) => {
-                    if let Some(keeps) = self.others.keeps(&by) {
-                        keeps.has.extend(names);
-                    }
+                    self.keeps.entry(by).or_default().has.extend(names);
                 }
                 Some(Note::Part(by, names)) => {
-                    if let Some(keeps) = self.others.keeps(&by) {
-                        keeps.part.extend(names);
-                    }
+                    self.keeps.entry(by).or_default().part.extend(names);
                 }
                 Some(Note::Waits(_, writes)) => {
                     // Also a mark that is over: a letter from before its end can put it back, and then it is replaced again.
@@ -485,8 +480,11 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
             })
             .filter_map(|name| self.root(name));
         let reports = self.others.holders().flat_map(|(by, told)| {
-            let has = &told.whole() - &told.keeps.has;
-            let part = &told.part - &told.keeps.part;
+            let (mut has, mut part) = (told.whole(), told.part.clone());
+            if let Some(keeps) = self.keeps.get(&by) {
+                has.retain(|name| !keeps.has.contains(name));
+                part.retain(|name| !keeps.part.contains(name));
+            }
             let has = (!has.is_empty()).then(|| Note::Has(by.clone(), has));
             let part = (!part.is_empty()).then_some(Note::Part(by, part));
             has.into_iter().chain(part).map(|note| note.thing())

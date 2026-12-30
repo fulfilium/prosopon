@@ -22,7 +22,7 @@ use viewtree::state::{Holder, Part};
 
 use crate::objects::Objects;
 use crate::proof::{Proves, Writer};
-use crate::shelf::{Believes, Heard, Keeps, Recorded, Shelf, Told, named};
+use crate::shelf::{Believes, Heard, Recorded, Shelf, Told, named};
 use crate::tells::names;
 
 /// The holder that judges what the shelf writes.
@@ -300,10 +300,6 @@ impl<P: Proves> Believes<P> for Server {
 
     fn holder(&mut self, name: &str) -> Option<&mut Told> {
         self.named(name)
-    }
-
-    fn keeps(&mut self, name: &str) -> Option<&mut Keeps> {
-        (name == SERVER).then_some(&mut self.told.keeps)
     }
 
     fn letters<E: Schema>(
