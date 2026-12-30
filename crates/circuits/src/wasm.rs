@@ -230,6 +230,25 @@ impl Row {
         }
     }
 
+    /// Whether some place of a row of truths, or of the eight that a loop is at, has the truth `holds`. The lanes after the
+    /// last place count too, so this may say yes when no place has it.
+    fn some(&self, function: &mut Function, holds: bool) {
+        let (join, some) = match (width(self.places), holds) {
+            (Width::One, true) => (bytes::V128_OR, &[][..]),
+            (Width::One, false) => (bytes::V128_AND, &[bytes::I32_IS_ZERO][..]),
+            (Width::Lanes, true) => (bytes::V128_OR, &[bytes::V128_ANY][..]),
+            (Width::Lanes, false) => (bytes::V128_AND, &[bytes::I32X4_ALL, bytes::I32_IS_ZERO][..]),
+        };
+        self.get(function, 0);
+        for vector in 1..self.vectors() {
+            self.get(function, vector);
+            function.write(join);
+        }
+        for instruction in some {
+            function.write(*instruction);
+        }
+    }
+
     fn load(&self, function: &mut Function, locals: &[Local], from: Address) {
         let width = width(self.places);
         for (vector, local) in locals.iter().enumerate() {

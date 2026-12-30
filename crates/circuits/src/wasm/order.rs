@@ -3,23 +3,46 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::bytes::EIGHT;
+use super::{Begins, Compiles};
 use crate::circuit::Table;
 use crate::layer::{Id, Shape};
 use crate::set::Set;
-use crate::spans::Lengths;
 
-/// A step of a tick.
+/// A step of a tick, or of a round of a loop.
 pub enum Step {
-    /// The steps up to its [`Step::Close`] are taken when the truth, a layer of one place, is this.
-    When(Id, bool),
-    Close,
+    /// These are taken when some place of the row, or of the eight that the loop is at, has this truth.
+    When(Id, bool, Vec<Step>),
     Layer(Id),
-    /// These layers, each with so many places, for eight places and then for the next eight.
-    Loop(usize, Vec<Id>),
+    /// These, for eight of so many places and then for the next eight. Each layer in them has so many places.
+    Loop(usize, Vec<Step>),
 }
 
-/// The truths that must be so for a layer to be heard.
+/// The layers that steps work out, in their order.
+pub fn layers(steps: &[Step]) -> Vec<Id> {
+    let of = |step: &Step| match step {
+        Step::When(_, _, steps) | Step::Loop(_, steps) => layers(steps),
+        Step::Layer(id) => vec![*id],
+    };
+    steps.iter().flat_map(of).collect()
+}
+
+/// The truths that steps test.
+pub fn tested(steps: &[Step]) -> Vec<Id> {
+    let of = |step: &Step| match step {
+        Step::When(truth, _, steps) => [vec![*truth], tested(steps)].concat(),
+        Step::Loop(_, steps) => tested(steps),
+        Step::Layer(_) => vec![],
+    };
+    steps.iter().flat_map(of).collect()
+}
+
+/// The truths that must be so for a layer to be heard, each at the place of the layer or at the one place that it has.
 type Heard = BTreeSet<(Id, bool)>;
+
+/// How many vectors must be worked out for one side of a choice alone, so that a loop tests whether a place hears it. The
+/// processor guesses a test, and a wrong guess costs it as much as these.
+const WORTH_A_TEST: usize = 8;
 
 /// The steps that give each of `roots` its value. Each layer that they hear comes after its parts, inside the tests of the
 /// truths without which nobody hears it. Layers with the same tests stand together where they can.
@@ -29,22 +52,56 @@ type Heard = BTreeSet<(Id, bool)>;
 ///
 /// The rows with a number of places that is in `sizes` are worked out in loops. A loop has layers with one number of places,
 /// so each hears the others in its own place, and what it hears in runs of places comes from before the loop.
-pub fn steps<S: Set>(
+pub fn steps<S: Compiles>(
     table: &Table<S>,
     sizes: &BTreeSet<usize>,
     roots: impl Iterator<Item = Id>,
 ) -> Vec<Step> {
+    let over = |id: Id| over(table, sizes, id);
     let heard = heard(table, sizes, roots);
-    let over = |id: Id| {
-        let places = table.node(id).places;
-        (sizes.contains(&places) && !spread(table, id)).then_some(places)
+    let tests = |id: &Id, inside: bool| {
+        let tests = heard[id].iter().copied();
+        let tests = tests.filter(|(truth, _)| over(*truth).is_some() == inside);
+        (*id, tests.collect::<Heard>())
     };
+    let outside = heard.keys().map(|id| tests(id, false)).collect();
+    let mut steps = in_order(table, &outside, over);
+    loops(&mut steps, &|steps| {
+        let inside = layers(steps).iter().map(|id| tests(id, true)).collect();
+        in_order(table, &inside, |_| None)
+    });
+    steps
+}
+
+/// Puts what `inside` gives for the steps of each loop in their place.
+fn loops(steps: &mut [Step], inside: &impl Fn(&[Step]) -> Vec<Step>) {
+    for step in steps {
+        match step {
+            Step::When(_, _, steps) => loops(steps, inside),
+            Step::Loop(_, steps) => *steps = inside(steps),
+            Step::Layer(_) => {}
+        }
+    }
+}
+
+/// The number of places of the loop that works a layer out, if one does.
+fn over<S: Set>(table: &Table<S>, sizes: &BTreeSet<usize>, id: Id) -> Option<usize> {
+    let places = table.node(id).places;
+    (sizes.contains(&places) && !spread(table, id)).then_some(places)
+}
+
+/// The steps that work out these layers, each inside its tests, and in a loop when `over` says over how many places.
+fn in_order<S: Set>(
+    table: &Table<S>,
+    heard: &BTreeMap<Id, Heard>,
+    over: impl Fn(Id) -> Option<usize>,
+) -> Vec<Step> {
     // How many layers each one waits for, and which wait for it.
     let mut waits = BTreeMap::new();
     let mut next = BTreeMap::<Id, Vec<Id>>::new();
     // Those that wait for nothing more, by their tests and by the places of their loop.
     let mut ready = BTreeMap::<(&Heard, Option<usize>), BTreeSet<Id>>::new();
-    for (id, tests) in &heard {
+    for (id, tests) in heard {
         let parts = table.parts(*id).into_iter();
         let needs = parts.chain(tests.iter().map(|(truth, _)| *truth));
         let needs: BTreeSet<Id> = needs.filter(|part| heard.contains_key(part)).collect();
@@ -57,25 +114,25 @@ pub fn steps<S: Set>(
         }
     }
 
-    let (mut steps, mut open) = (vec![], Vec::<(Id, bool)>::new());
-    // In which step each layer is, and how many are before it.
-    let mut done = BTreeMap::<Id, (usize, usize)>::new();
+    // The tests that are open, each with the steps before it.
+    let (mut steps, mut open) = (vec![], Vec::<((Id, bool), Vec<Step>)>::new());
+    let close = |steps: &mut Vec<Step>, ((truth, holds), before)| {
+        let inside = std::mem::replace(steps, before);
+        steps.push(Step::When(truth, holds, inside));
+    };
+    // How many are before each layer, and those of the loop that is open.
+    let mut done = BTreeMap::<Id, usize>::new();
+    let mut inside = BTreeSet::<Id>::new();
     // The first of those that need the fewest tests opened and closed: of the loop that is open, or else of no loop, so that
     // the next loop has all it can.
     while let Some(((_, opens), id, stay, (tests, places))) = ready
         .iter()
         .filter_map(|((tests, places), ids)| {
-            let stay = open.iter().take_while(|test| tests.contains(test)).count();
+            let stays = open.iter().take_while(|(test, _)| tests.contains(test));
+            let stay = stays.count();
             let joins = |id: &&Id| {
-                let inside = |(part, runs): (Id, Option<Lengths>)| {
-                    let (step, _) = done.get(&part)?;
-                    runs.map(|_| step + 1 == steps.len())
-                };
-                !table
-                    .hears(**id)
-                    .into_iter()
-                    .filter_map(inside)
-                    .any(|is| is)
+                let mut heard = table.hears(**id).into_iter();
+                !heard.any(|(part, runs)| runs.is_some() && inside.contains(&part))
             };
             let (opens, first) = match (places, steps.last()) {
                 (Some(places), Some(Step::Loop(open, _))) if places == open => {
@@ -90,22 +147,28 @@ pub fn steps<S: Set>(
         })
         .min()
     {
-        steps.extend(open.drain(stay..).map(|_| Step::Close));
-        let mut opened: Vec<_> = tests.iter().filter(|test| !open.contains(test)).collect();
+        for test in open.drain(stay..).rev() {
+            close(&mut steps, test);
+        }
+        let is_open = |test: &(Id, bool)| open.iter().any(|(open, _)| open == test);
+        let mut opened: Vec<_> = tests.iter().filter(|test| !is_open(test)).collect();
         // One that another test stands inside is worked out first.
         opened.sort_by_key(|(truth, _)| done.get(truth));
-        for (truth, holds) in opened {
-            open.push((*truth, *holds));
-            steps.push(Step::When(*truth, *holds));
+        for test in opened {
+            open.push((*test, std::mem::take(&mut steps)));
         }
         match (places, steps.last_mut()) {
             (None, _) => steps.push(Step::Layer(id)),
             (Some(places), Some(Step::Loop(open, layers))) if places == *open && opens == 0 => {
-                layers.push(id);
+                layers.push(Step::Layer(id));
+                inside.insert(id);
             }
-            (Some(places), _) => steps.push(Step::Loop(places, vec![id])),
+            (Some(places), _) => {
+                steps.push(Step::Loop(places, vec![Step::Layer(id)]));
+                inside = BTreeSet::from([id]);
+            }
         }
-        done.insert(id, (steps.len() - 1, done.len()));
+        done.insert(id, done.len());
         if let Entry::Occupied(mut group) = ready.entry((tests, places)) {
             group.get_mut().remove(&id);
             if group.get().is_empty() {
@@ -121,7 +184,9 @@ pub fn steps<S: Set>(
             }
         }
     }
-    steps.extend(open.iter().map(|_| Step::Close));
+    for test in open.into_iter().rev() {
+        close(&mut steps, test);
+    }
     steps
 }
 
@@ -135,18 +200,32 @@ pub fn spread<S: Set>(table: &Table<S>, id: Id) -> bool {
 }
 
 /// Each layer that `roots` hear in the same tick, but those that have their value before it.
-fn heard<S: Set>(
+fn heard<S: Compiles>(
     table: &Table<S>,
     sizes: &BTreeSet<usize>,
     roots: impl Iterator<Item = Id>,
 ) -> BTreeMap<Id, Heard> {
     let mut heard = BTreeMap::new();
-    let hear = |heard: &mut _, id: Id, tests: &_| {
-        // A loop finds an input in the block.
+    // Adds a hearer of `id` that is heard itself when `tests` are so.
+    let hear = |heard: &mut BTreeMap<Id, Heard>, id: Id, tests: &Heard| {
         let node = table.node(id);
-        if !(matches!(node.shape(), Shape::Input) && sizes.contains(&node.places)) {
-            hear(table, heard, id, tests);
+        match node.shape() {
+            Shape::Is | Shape::Earlier(_) => return,
+            // A loop finds an input in the block.
+            Shape::Input if sizes.contains(&node.places) => return,
+            Shape::Input
+            | Shape::Choose { .. }
+            | Shape::Each(..)
+            | Shape::Operation
+            | Shape::Output { .. } => {}
         }
+        let tests = tests.iter().copied();
+        let tests = tests.filter(|(truth, _)| can_test(table, sizes, *truth, id));
+        let tests = tests.collect::<Heard>();
+        heard
+            .entry(id)
+            .and_modify(|before| *before = before.intersection(&tests).copied().collect())
+            .or_insert(tests);
     };
     for id in roots {
         hear(&mut heard, id, &Heard::new());
@@ -165,43 +244,52 @@ fn heard<S: Set>(
             hear(&mut heard, when, &tests);
             for (side, holds) in [(then, true), (otherwise, false)] {
                 let mut tests = tests.clone();
-                tests.extend(single(table, when).map(|truth| (truth, holds)));
+                tests.insert((source(table, when), holds));
                 hear(&mut heard, side, &tests);
             }
         } else {
-            for part in table.parts(id) {
+            for (part, runs) in table.hears(id) {
+                let mut tests = tests.clone();
+                if runs.is_some() {
+                    tests.retain(|(truth, _)| table.node(*truth).places == 1);
+                }
                 hear(&mut heard, part, &tests);
             }
         }
     }
+
+    let mut vectors = BTreeMap::<(Id, bool), usize>::new();
+    for (id, tests) in &heard {
+        let (lane, _) = S::answer(&table.node(*id).layer, Begins);
+        for test in tests {
+            *vectors.entry(*test).or_default() += super::vectors(lane, EIGHT);
+        }
+    }
+    for tests in heard.values_mut() {
+        let worth = |test: &_| vectors[test] >= WORTH_A_TEST;
+        tests.retain(|test| table.node(test.0).places == 1 || worth(test));
+    }
     heard
 }
 
-fn hear<S: Set>(table: &Table<S>, heard: &mut BTreeMap<Id, Heard>, id: Id, tests: &Heard) {
-    match table.node(id).shape() {
-        Shape::Is | Shape::Earlier(_) => {}
-        Shape::Input
-        | Shape::Choose { .. }
-        | Shape::Each(..)
-        | Shape::Operation
-        | Shape::Output { .. } => {
-            heard
-                .entry(id)
-                .and_modify(|before| *before = before.intersection(tests).copied().collect())
-                .or_insert_with(|| tests.clone());
-        }
-    }
+/// Whether a truth can be tested where a layer is worked out: it has one place, or the layer has its places and is worked
+/// out with them.
+fn can_test<S: Set>(table: &Table<S>, sizes: &BTreeSet<usize>, truth: Id, id: Id) -> bool {
+    let places = |id: Id| table.node(id).places;
+    let over = |id: Id| over(table, sizes, id);
+    places(truth) == 1 || (places(truth), over(truth)) == (places(id), over(id))
 }
 
-/// The layer with one place that a truth has in all its places, if there is one: a choice between places cannot be tested.
-fn single<S: Set>(table: &Table<S>, truth: Id) -> Option<Id> {
+/// The layer that a truth has its values from: when all its places have the value of one, that one.
+fn source<S: Set>(table: &Table<S>, truth: Id) -> Id {
     match table.node(truth).shape() {
-        Shape::Each(one, _) => single(table, one),
+        Shape::Each(one, _) if table.node(one).places == 1 => source(table, one),
         Shape::Is
         | Shape::Input
         | Shape::Choose { .. }
         | Shape::Earlier(_)
+        | Shape::Each(..)
         | Shape::Operation
-        | Shape::Output { .. } => (table.node(truth).places == 1).then_some(truth),
+        | Shape::Output { .. } => truth,
     }
 }

@@ -29,7 +29,7 @@ struct Cut {
     takes: Option<Id>,
 }
 
-/// In which step each layer is worked out and heard.
+/// In which of the steps outside loops each layer is worked out and heard.
 struct Times {
     worked: BTreeMap<Id, usize>,
     last_heard: BTreeMap<Id, usize>,
@@ -39,14 +39,23 @@ struct Times {
 
 impl Times {
     fn new<S: Compiles>(table: &Table<S>, steps: &[Step]) -> Self {
-        let mut worked = BTreeMap::new();
-        for (at, step) in steps.iter().enumerate() {
-            match step {
-                Step::Layer(id) => worked.extend([(*id, at)]),
-                Step::Loop(_, layers) => worked.extend(layers.iter().map(|id| (*id, at))),
-                Step::When(..) | Step::Close => {}
+        fn number(steps: &[Step], worked: &mut BTreeMap<Id, usize>, at: &mut usize) {
+            for step in steps {
+                match step {
+                    Step::When(_, _, steps) => number(steps, worked, at),
+                    Step::Layer(id) => {
+                        worked.insert(*id, *at);
+                        *at += 1;
+                    }
+                    Step::Loop(_, steps) => {
+                        worked.extend(order::layers(steps).into_iter().map(|id| (id, *at)));
+                        *at += 1;
+                    }
+                }
             }
         }
+        let mut worked = BTreeMap::new();
+        number(steps, &mut worked, &mut 0);
         let mut last_heard = BTreeMap::new();
         let mut across = BTreeSet::new();
         for (id, at) in &worked {
@@ -123,9 +132,7 @@ pub(super) fn block<S: Compiles>(
     let (goes, end) = tick.hold(&mut function, &times, now, &last, after);
 
     function.repeat(ticks, |function| {
-        for (at, step) in steps.iter().enumerate() {
-            tick.step(function, &times, &goes, at, step);
-        }
+        tick.steps(function, &goes, &steps, tick.state);
         for Leaves { of, to, .. } in &outputs {
             tick.rows[of].store(function, *to);
         }
@@ -280,41 +287,39 @@ impl<S: Compiles> Tick<'_, S> {
         (goes, end)
     }
 
-    fn step(
+    /// The instructions of steps, for all places of a row or for eight of them from `first` on.
+    fn steps(
         &self,
         function: &mut Function,
-        times: &Times,
         goes: &BTreeMap<Id, Vec<Address>>,
-        at: usize,
-        step: &Step,
+        steps: &[Step],
+        first: Local,
     ) {
-        match step {
-            Step::When(truth, holds) => {
-                self.rows[truth].get(function, 0);
-                if !holds {
-                    function.write(bytes::I32_IS_ZERO);
+        for step in steps {
+            match step {
+                Step::When(truth, holds, steps) => {
+                    self.rows[truth].some(function, *holds);
+                    function.when(|function| self.steps(function, goes, steps, first));
                 }
-                function.open();
-            }
-            Step::Close => function.close(),
-            Step::Layer(id) => self.layer(function, *id, self.state),
-            Step::Loop(places, layers) => function.over(*places, |function, place| {
-                let parts = layers.iter().flat_map(|id| self.table.hears(*id));
-                let before = parts.filter(|(part, runs)| {
-                    let own = runs.is_none() && self.table.node(*part).places == *places;
-                    own && times.worked.get(part) != Some(&at)
-                });
-                for part in before.map(|(part, _)| part).collect::<BTreeSet<_>>() {
-                    self.rows[&part].load_at(function, place);
-                }
-                for id in layers {
-                    self.layer(function, *id, place);
+                Step::Layer(id) => {
+                    self.layer(function, *id, first);
                     for to in goes.get(id).into_iter().flatten() {
-                        let to = to.at(function, place, self.rows[id].lane);
+                        let to = to.at(function, first, self.rows[id].lane);
                         self.rows[id].store(function, to);
                     }
                 }
-            }),
+                Step::Loop(places, steps) => function.over(*places, |function, place| {
+                    let layers = order::layers(steps);
+                    let parts = layers.iter().flat_map(|id| self.table.hears(*id));
+                    let parts = parts.filter(|(_, runs)| runs.is_none());
+                    let own = parts.map(|(part, _)| part).chain(order::tested(steps));
+                    let before = own.filter(|part| !layers.contains(part));
+                    for part in before.collect::<BTreeSet<_>>() {
+                        self.rows[&part].load_at(function, place);
+                    }
+                    self.steps(function, goes, steps, place);
+                }),
+            }
         }
     }
 

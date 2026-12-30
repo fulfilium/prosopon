@@ -38,6 +38,10 @@ pub const I32_MULTIPLY: Instruction = Instruction::Plain(0x6c);
 pub const I32_DIVIDE: Instruction = Instruction::Plain(0x6e);
 pub const I32_BELOW: Instruction = Instruction::Plain(0x49);
 pub const I32_AND: Instruction = Instruction::Plain(0x71);
+pub const V128_AND: Instruction = Instruction::Vector(0x4e);
+pub const V128_OR: Instruction = Instruction::Vector(0x50);
+pub const V128_ANY: Instruction = Instruction::Vector(0x53);
+pub const I32X4_ALL: Instruction = Instruction::Vector(0xa3);
 const I32X4_NEGATE: Instruction = Instruction::Vector(0xa1);
 /// Each of the two low lanes in twice as many bits.
 pub const I64X2_OF_I32X4: Instruction = Instruction::Vector(0xc7);
