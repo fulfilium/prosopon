@@ -7,7 +7,7 @@ use std::hash::Hash;
 use clocked::Clock;
 use proptest::prelude::*;
 
-use super::grow::{self, Another, Calls, Drawn, Frame, Grows, Pool, Shelves, Sound, Tape, Told};
+use super::grow::{self, Another, Calls, Drawn, Frame, Grows, Shelves, Sound, Tape, Told};
 use super::meaning::{Meant, There};
 use crate::circuit::{Circuit, Definition, On};
 use crate::layer::{All, At, Id, Shape};
@@ -208,8 +208,9 @@ impl Grows for Texts {
         }
     }
 
-    fn across<'p, C: Clock>(
-        Pool { one, many }: &mut Pool<'p, Self, C>,
+    fn across<'p, C: Clock, const N: usize>(
+        one: &mut Shelves<'p, Self, C, 1>,
+        many: &mut Shelves<'p, Self, C, N>,
         sheet: Sheet<'p, Self>,
         tape: &mut Tape<'_>,
     ) {
