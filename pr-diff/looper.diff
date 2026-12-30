@@ -1,0 +1,821 @@
+diff --git a/crates/string-page/src/diagram.rs b/crates/string-page/src/diagram.rs
+index 6b46f4e..e4380b7 100644
+--- a/crates/string-page/src/diagram.rs
++++ b/crates/string-page/src/diagram.rs
+@@ -23,6 +23,8 @@ pub struct Diagram {
+ 
+ /// One box.
+ pub struct Shown {
++    /// The layer of its definition that it shows.
++    pub of: Id,
+     pub name: String,
+     pub stands: Stands,
+     pub hears: Vec<Wire>,
+@@ -88,6 +90,7 @@ impl Diagram {
+         let places: BTreeMap<Id, usize> = shown.keys().copied().zip(0..).collect();
+         let place = |id: Id| places.get(&id).copied();
+         let boxes = shown.into_iter().map(|(id, (name, stands))| Shown {
++            of: id,
+             name,
+             stands,
+             hears: hears(definition, &places, id),
+diff --git a/crates/string-page/src/level.rs b/crates/string-page/src/level.rs
+index a345641..9a1d33b 100644
+--- a/crates/string-page/src/level.rs
++++ b/crates/string-page/src/level.rs
+@@ -1,12 +1,15 @@
+ //! A definition as the page shows it: the circuit itself, or one that is called on the way to `hammer/power/exp`.
+ 
++use std::collections::BTreeMap;
+ use std::sync::{Arc, LazyLock};
+ 
++use circuits::Inside;
++
+ use strings::written::{WORDS, Words};
+ 
+-use crate::STRING;
+ use crate::diagram::{Diagram, Heard, Stands};
+-use crate::signal::{Signal, inputs, outputs};
++use crate::signal::Signal;
++use crate::{OPENED, STRING};
+ 
+ /// Where the person is. The address holds it, so the way back of the browser is the way back here.
+ #[derive(Clone)]
+@@ -19,8 +22,8 @@ pub struct Place {
+ #[derive(Clone)]
+ pub struct Level {
+     pub diagram: Arc<Diagram>,
+-    /// What there is to see of each box.
+-    seen: Vec<Seen>,
++    /// Which value of the opened string each of its layers is.
++    inside: &'static Inside,
+ }
+ 
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+@@ -28,8 +31,6 @@ pub enum Seen {
+     /// It is the same at every sample of every stroke.
+     Still,
+     Drawn(Signal),
+-    /// It stays inside a definition that is called, and what is played does not give it out.
+-    Inside,
+ }
+ 
+ /// One line of a diagram.
+@@ -40,20 +41,9 @@ pub enum Line {
+     Call(usize),
+ }
+ 
+-static WHOLE: LazyLock<Level> = LazyLock::new(|| {
+-    let diagram = Arc::new(Diagram::of(&STRING));
+-    let mut seen = vec![Seen::Inside; diagram.boxes.len()];
+-    let drawn = inputs();
+-    let given = diagram.boxes.iter().zip(&mut seen);
+-    for (shown, seen) in given {
+-        if let Stands::Input(at) = shown.stands {
+-            *seen = drawn[at].map_or(Seen::Still, Seen::Drawn);
+-        }
+-    }
+-    for (at, signal) in diagram.outputs.iter().zip(outputs()) {
+-        seen[*at] = Seen::Drawn(signal);
+-    }
+-    Level { diagram, seen }
++static WHOLE: LazyLock<Level> = LazyLock::new(|| Level {
++    diagram: Arc::new(Diagram::of(&STRING)),
++    inside: &OPENED.1,
+ });
+ 
+ impl Place {
+@@ -89,27 +79,23 @@ impl Place {
+ }
+ 
+ impl Level {
+-    /// What stands behind the call `at`. Its inputs and outputs are boxes here, so what is seen of those is seen there.
++    /// What stands behind the call `at`.
+     fn open(&self, at: usize) -> Level {
+-        let call = &self.diagram.calls[at];
+-        let diagram = call.diagram.clone();
+-        let here = |at: Option<usize>| at.map_or(Seen::Inside, |at| self.seen[at]);
+-        let mut seen = vec![Seen::Inside; diagram.boxes.len()];
+-        for (shown, seen) in diagram.boxes.iter().zip(&mut seen) {
+-            if let Stands::Input(input) = shown.stands {
+-                *seen = here(call.inputs[input]);
+-            }
++        Level {
++            diagram: self.diagram.calls[at].diagram.clone(),
++            inside: &self.inside.calls()[at],
+         }
+-        for (at, outside) in diagram.outputs.iter().zip(&call.outputs) {
+-            seen[*at] = here(*outside);
+-        }
+-        Level { diagram, seen }
++    }
++
++    fn box_seen(&self, at: usize) -> Seen {
++        let layer = self.inside.values()[&self.diagram.boxes[at].of];
++        Signal::of(layer).map_or(Seen::Still, Seen::Drawn)
+     }
+ 
+     /// The inputs that nothing changes, and the names of what hears them.
+     pub fn still(&self) -> impl Iterator<Item = (Line, Vec<&str>)> {
+         let still = self.diagram.boxes.iter().enumerate();
+-        let still = still.filter(|(at, _)| self.seen[*at] == Seen::Still);
++        let still = still.filter(|(at, _)| self.box_seen(*at) == Seen::Still);
+         still.map(|(at, _)| {
+             let mut hears: Vec<&str> = vec![];
+             for to in &self.diagram.boxes {
+@@ -134,16 +120,16 @@ impl Level {
+     pub fn lines(&self) -> Vec<Line> {
+         let mut lines = vec![];
+         for (at, shown) in self.diagram.boxes.iter().enumerate() {
+-            match (self.seen[at], shown.stands) {
++            match (self.box_seen(at), shown.stands) {
+                 (Seen::Still, _) => {}
+-                (Seen::Drawn(_) | Seen::Inside, Stands::Call(call)) => lines.push(Line::Call(call)),
+-                (Seen::Drawn(_) | Seen::Inside, Stands::Output(call)) => {
++                (Seen::Drawn(_), Stands::Call(call)) => lines.push(Line::Call(call)),
++                (Seen::Drawn(_), Stands::Output(call)) => {
+                     if !lines.contains(&Line::Call(call)) {
+                         lines.push(Line::Call(call));
+                     }
+                     lines.push(Line::Box(at));
+                 }
+-                (Seen::Drawn(_) | Seen::Inside, Stands::Input(_) | Stands::Here) => {
++                (Seen::Drawn(_), Stands::Input(_) | Stands::Here) => {
+                     lines.push(Line::Box(at));
+                 }
+             }
+@@ -151,15 +137,20 @@ impl Level {
+         lines
+     }
+ 
++    /// The signal that a line draws: none for one that never changes, and none for a call whose value has no line of its
++    /// own, because its outputs have.
+     #[must_use]
+-    pub fn seen(&self, line: Line) -> Seen {
+-        match line {
+-            Line::Box(at) => self.seen[at],
++    pub fn signal(&self, line: Line) -> Option<Signal> {
++        let at = match line {
++            Line::Box(at) => at,
+             Line::Call(call) => {
+-                let mut boxes = self.diagram.boxes.iter().zip(&self.seen);
+-                let own = boxes.find(|(shown, _)| shown.stands == Stands::Call(call));
+-                own.map_or(Seen::Inside, |(_, seen)| *seen)
++                let mut boxes = self.diagram.boxes.iter();
++                boxes.position(|shown| shown.stands == Stands::Call(call))?
+             }
++        };
++        match self.box_seen(at) {
++            Seen::Drawn(signal) => Some(signal),
++            Seen::Still => None,
+         }
+     }
+ 
+@@ -174,7 +165,8 @@ impl Level {
+     /// Whether a stroke has a signal to draw here.
+     #[must_use]
+     pub fn draws(&self) -> bool {
+-        self.seen.iter().any(|seen| matches!(seen, Seen::Drawn(_)))
++        let mut boxes = 0..self.diagram.boxes.len();
++        boxes.any(|at| self.box_seen(at) != Seen::Still)
+     }
+ 
+     /// What this definition is, in words.
+@@ -233,6 +225,42 @@ impl Level {
+     }
+ }
+ 
++/// The definitions of `circuits::numbers` that have a value only where their first input is a normal number above 0.
++/// Elsewhere what they give and what they work out say nothing, and may be any number.
++const ABOVE: [&str; 2] = ["ln", "power"];
++
++/// Each signal that says something only where another signal is above 0, with that one.
++#[must_use]
++pub fn only_above() -> BTreeMap<Signal, Signal> {
++    fn look(level: &Level, outer: Option<Signal>, found: &mut BTreeMap<Signal, Signal>) {
++        if let Some(of) = outer {
++            for (at, shown) in level.diagram.boxes.iter().enumerate() {
++                // An input is the value that the caller has, and that one says what it says.
++                if let (false, Seen::Drawn(signal)) =
++                    (matches!(shown.stands, Stands::Input(_)), level.box_seen(at))
++                {
++                    found.insert(signal, of);
++                }
++            }
++        }
++        for (at, call) in level.diagram.calls.iter().enumerate() {
++            let own = ABOVE.contains(&call.diagram.name.as_str());
++            let within = level.open(at);
++            // The first input as the definition has it, so an argument that has no name here is found too.
++            let mut boxes = within.diagram.boxes.iter();
++            let first = boxes.position(|shown| shown.stands == Stands::Input(0));
++            let of = outer.or_else(|| match first.map(|at| within.box_seen(at)) {
++                Some(Seen::Drawn(signal)) if own => Some(signal),
++                Some(Seen::Drawn(_) | Seen::Still) | None => None,
++            });
++            look(&within, of, found);
++        }
++    }
++    let mut found = BTreeMap::new();
++    look(&WHOLE, None, &mut found);
++    found
++}
++
+ fn words(definition: &str) -> Option<&'static Words> {
+     WORDS.iter().find(|words| words.definition == definition)
+ }
+diff --git a/crates/string-page/src/lib.rs b/crates/string-page/src/lib.rs
+index 0aa1796..2a5a058 100644
+--- a/crates/string-page/src/lib.rs
++++ b/crates/string-page/src/lib.rs
+@@ -3,6 +3,7 @@
+ 
+ use std::sync::LazyLock;
+ 
++use circuits::Inside;
+ use circuits::numbers::Circuit;
+ use strings::Key;
+ use strings::written::{Lone, lone};
+@@ -18,6 +19,9 @@ pub mod wires;
+ 
+ pub static STRING: LazyLock<Circuit<Lone>> = LazyLock::new(lone);
+ 
++/// The same string, which gives out each value inside its calls too. It is played once more for what is drawn.
++pub static OPENED: LazyLock<(Circuit<Lone>, Inside)> = LazyLock::new(|| STRING.opened());
++
+ /// The string that sounds: the A below middle C.
+ pub const KEY: Key = Key::A3;
+ 
+diff --git a/crates/string-page/src/script.rs b/crates/string-page/src/script.rs
+index 3b8a6f4..a9ddae0 100644
+--- a/crates/string-page/src/script.rs
++++ b/crates/string-page/src/script.rs
+@@ -3,19 +3,22 @@
+ 
+ use circuits::numbers::Numbers;
+ use circuits::wasm::Compiled;
+-use strings::written::Lone;
++use strings::written::{Lone, given, numbers};
+ use strings::{Rate, Speed};
+ use wasm_bindgen::JsError;
+ use wasm_bindgen::prelude::wasm_bindgen;
+ 
+-use crate::STRING;
+ use crate::signal::{Inks, Signal, Traces, WINDOWS, stroke, written};
+ use crate::wires::{Wires, draw};
++use crate::{KEY, OPENED, STRING};
+ 
+ #[wasm_bindgen]
+ pub struct Played {
+     rate: Rate,
++    /// What the audio thread plays.
+     compiled: Compiled<Numbers, Lone>,
++    /// The opened string, which is played once more for what is drawn. It takes the same record and keeps the same state.
++    opened: Compiled<Numbers, Lone>,
+     traces: Traces,
+ }
+ 
+@@ -29,10 +32,12 @@ impl Played {
+     pub fn new(rate: u32) -> Result<Played, JsError> {
+         let rate = Rate::new(rate).ok_or_else(|| fault("no sound card has this rate"))?;
+         let compiled = STRING.compile();
++        let opened = OPENED.0.compile();
+         Ok(Played {
+             rate,
+-            traces: Traces::new(rate, &compiled),
++            traces: Traces::new(rate, &opened),
+             compiled,
++            opened,
+         })
+     }
+ 
+@@ -40,6 +45,22 @@ impl Played {
+         self.compiled.bytes.clone()
+     }
+ 
++    /// The module of the opened string.
++    #[wasm_bindgen(js_name = openedModule)]
++    pub fn opened_module(&self) -> Vec<u8> {
++        self.opened.bytes.clone()
++    }
++
++    #[wasm_bindgen(js_name = openedFreeFrom)]
++    pub fn opened_free_from(&self) -> usize {
++        self.opened.free
++    }
++
++    #[wasm_bindgen(js_name = openedGives)]
++    pub fn opened_gives(&self) -> usize {
++        self.opened.clocks[0].outputs.size
++    }
++
+     pub fn state(&self) -> Vec<u8> {
+         self.compiled.state.clone()
+     }
+@@ -68,7 +89,7 @@ impl Played {
+ 
+     /// What goes in at a sample without a stroke.
+     pub fn rest(&self) -> Vec<u8> {
+-        self.traces.rest().to_vec()
++        written(&self.compiled, given(numbers(KEY, self.rate), None))
+     }
+ 
+     /// What goes in at the sample of a stroke. The velocity is as a MIDI keyboard says it.
+@@ -76,9 +97,9 @@ impl Played {
+         written(&self.compiled, stroke(self.rate, Speed::midi(velocity)))
+     }
+ 
+-    /// A stroke is heard from here on, and this went in at its sample.
+-    pub fn begin(&mut self, act: Vec<u8>) {
+-        self.traces.begin(act);
++    /// A stroke is heard from here on.
++    pub fn begin(&mut self) {
++        self.traces.begin();
+     }
+ 
+     /// What came out at the next samples.
+diff --git a/crates/string-page/src/signal.rs b/crates/string-page/src/signal.rs
+index 422130d..997a4b1 100644
+--- a/crates/string-page/src/signal.rs
++++ b/crates/string-page/src/signal.rs
+@@ -1,7 +1,11 @@
+ //! The signals of the circuit that is played, for the stroke that was heard last: what each value was, first over some
+ //! milliseconds and then over some seconds.
+ 
++use std::collections::{BTreeMap, BTreeSet};
+ use std::convert::Infallible;
++use std::sync::LazyLock;
++
++use circuits::Id;
+ 
+ use circuits::numbers::Numbers;
+ use circuits::wasm::{self, Compiled, Held};
+@@ -12,27 +16,37 @@ use serde::{Deserialize, Serialize};
+ use strings::written::{Given, Lone, Sound, given, numbers};
+ use strings::{Rate, Speed};
+ 
+-use crate::{KEY, STRING};
++use crate::level::only_above;
++use crate::{KEY, OPENED, STRING};
+ 
+-/// A row of the inputs or of the outputs, in the order in which the circuit names them.
+-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, FromJson)]
+-pub enum Signal {
+-    Input(usize),
+-    Output(usize),
+-}
++/// An output of the opened string, by its number. Its first are the outputs of the string, and then comes each value inside
++/// its calls, the inputs among them.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, FromJson)]
++pub struct Signal(usize);
+ 
+ impl Signal {
+     /// What comes out of the loudspeaker.
+-    pub const HEARD: Self = Self::Output(0);
++    pub const HEARD: Self = Self(0);
++
++    /// The signal of a layer of the opened string, or none for an input that no stroke changes.
++    #[must_use]
++    pub fn of(layer: Id) -> Option<Self> {
++        static CHANGING: LazyLock<BTreeMap<Id, Signal>> = LazyLock::new(|| {
++            let still = still(&STRING.compile());
++            let outputs = OPENED.0.outputs().enumerate();
++            outputs
++                .filter(|(_, (layer, _))| !still.contains(layer))
++                .map(|(at, (layer, _))| (layer, Signal(at)))
++                .collect()
++        });
++        CHANGING.get(&layer).copied()
++    }
+ 
+     /// How many values it has at each sample.
+     #[must_use]
+     pub fn lanes(self) -> usize {
+-        let row = match self {
+-            Self::Input(at) => STRING.inputs().nth(at),
+-            Self::Output(at) => STRING.outputs().nth(at),
+-        };
+-        row.map_or(0, |(id, _)| STRING.layer(id).places)
++        let row = OPENED.0.outputs().nth(self.0);
++        row.map_or(0, |(id, _)| OPENED.0.layer(id).places)
+     }
+ }
+ 
+@@ -64,35 +78,36 @@ pub fn written(compiled: &Compiled<Numbers, Lone>, given: Given) -> Vec<u8> {
+     tick
+ }
+ 
+-/// The signal of each input, or none where no stroke changes it.
+-#[must_use]
+-pub fn inputs() -> Vec<Option<Signal>> {
+-    changing(&STRING.compile())
+-}
+-
+-fn changing(compiled: &Compiled<Numbers, Lone>) -> Vec<Option<Signal>> {
++/// The inputs that no stroke changes.
++fn still(compiled: &Compiled<Numbers, Lone>) -> BTreeSet<Id> {
+     let numbers = numbers(KEY, ANY);
+     let [rest, struck] =
+         [None, Some(Speed::midi(64))].map(|strike| written(compiled, given(numbers, strike)));
+-    let rows = compiled.clocks[0].inputs.rows.iter().enumerate();
+-    rows.map(|(at, &(_, begins, lane))| {
+-        let row = begins..begins + Signal::Input(at).lanes() * lane.size();
+-        (rest[row.clone()] != struck[row]).then_some(Signal::Input(at))
++    let written_out = STRING.written_out();
++    let rows = compiled.clocks[0].inputs.rows.iter();
++    rows.filter(|&&(id, begins, lane)| {
++        let row = begins..begins + written_out.layer(id).places * lane.size();
++        rest[row.clone()] == struck[row]
+     })
++    .map(|&(id, ..)| id)
+     .collect()
+ }
+ 
+-pub fn outputs() -> impl Iterator<Item = Signal> {
+-    (0..STRING.outputs().count()).map(Signal::Output)
+-}
+-
+ /// The least and the greatest of a stretch.
+ #[derive(Clone, Copy, Debug, PartialEq)]
+ struct Reach(f64, f64);
+ 
+ impl Reach {
++    /// Of no value. It changes nothing that it is taken with.
++    const NONE: Self = Self(f64::INFINITY, f64::NEG_INFINITY);
++
++    /// A value that is not a finite number reaches nothing, so where there is nothing else there is nothing to draw.
+     fn of(x: f64) -> Self {
+-        Self(x, x)
++        if x.is_finite() {
++            Self(x, x)
++        } else {
++            Self::NONE
++        }
+     }
+ 
+     fn with(self, other: Self) -> Self {
+@@ -114,20 +129,23 @@ struct Traced {
+     at: usize,
+     kind: wasm::Lane,
+     lanes: Vec<Lane>,
+-    /// Over all places, with zero.
++    /// The row of the value that must be above 0 for this one to say something, if there is such a value.
++    above: Option<(usize, wasm::Lane)>,
++    /// Over all places.
+     reach: Reach,
+ }
+ 
+ impl Traced {
+     fn hear(&mut self, record: &[u8], stretches: [usize; 2]) {
+-        let numbers = record[self.at..].chunks(self.kind.size());
+-        for (lane, bytes) in self.lanes.iter_mut().zip(numbers) {
+-            let x = match self.kind {
+-                wasm::Lane::Truth => f64::from(u8::from(bool::of(bytes))),
+-                wasm::Lane::F32 => f64::from(f32::of(bytes)),
+-                wasm::Lane::F64 => f64::of(bytes),
++        for (place, lane) in self.lanes.iter_mut().enumerate() {
++            let says = self
++                .above
++                .is_none_or(|(at, kind)| number(record, at, kind, place) >= f64::MIN_POSITIVE);
++            let x = if says {
++                Reach::of(number(record, self.at, self.kind, place))
++            } else {
++                Reach::NONE
+             };
+-            let x = Reach::of(x);
+             self.reach = self.reach.with(x);
+             for (window, stretch) in lane.0.iter_mut().zip(stretches) {
+                 if let Some(reach) = window.get_mut(stretch) {
+@@ -141,6 +159,16 @@ impl Traced {
+     }
+ }
+ 
++/// The number at a place of the row that begins at `at`.
++fn number(record: &[u8], at: usize, kind: wasm::Lane, place: usize) -> f64 {
++    let bytes = &record[at + place * kind.size()..][..kind.size()];
++    match kind {
++        wasm::Lane::Truth => f64::from(u8::from(bool::of(bytes))),
++        wasm::Lane::F32 => f64::from(f32::of(bytes)),
++        wasm::Lane::F64 => f64::of(bytes),
++    }
++}
++
+ /// The colours of a picture, as `0xrrggbbaa`: of the signal, and of the line where it is zero.
+ #[derive(Clone, Copy, Debug)]
+ pub struct Inks {
+@@ -151,59 +179,47 @@ pub struct Inks {
+ /// What was heard of the last stroke.
+ pub struct Traces {
+     second: f64,
+-    /// The record that goes in at a sample without a stroke.
+-    rest: Vec<u8>,
+-    /// How many samples were heard, and what went in at the first.
++    /// How many samples were heard.
+     heard: u32,
+-    first: Vec<u8>,
+     signals: Vec<Traced>,
+     /// The size of a record that comes out.
+     gives: usize,
+ }
+ 
+ impl Traces {
+-    /// Nothing was heard of the compiled circuit.
++    /// Nothing was heard of the compiled opened string.
+     #[must_use]
+-    pub fn new(rate: Rate, compiled: &Compiled<Numbers, Lone>) -> Self {
+-        let rest = written(compiled, given(numbers(KEY, rate), None));
+-        let wasm::Blocks {
+-            inputs: takes,
+-            outputs: gives,
+-            ..
+-        } = &compiled.clocks[0];
+-        let trace = |signal: Signal, at, kind| Traced {
+-            signal,
+-            at,
+-            kind,
+-            lanes: vec![Lane::default(); signal.lanes()],
+-            reach: Reach(0.0, 0.0),
++    pub fn new(rate: Rate, opened: &Compiled<Numbers, Lone>) -> Self {
++        let gives = &opened.clocks[0].outputs;
++        let above = only_above();
++        let row_of = |signal: Signal| {
++            let mut rows = gives.rows.iter();
++            rows.find_map(|&(id, at, kind)| (Signal::of(id) == Some(signal)).then_some((at, kind)))
+         };
+-        let changing = changing(compiled).into_iter().zip(&takes.rows);
+-        let changing = changing
+-            .filter_map(|(signal, &(_, at, kind))| signal.map(|signal| trace(signal, at, kind)));
+-        let every = outputs().zip(&gives.rows);
+-        let every = every.map(|(signal, &(_, at, kind))| trace(signal, at, kind));
++        let signals = gives.rows.iter().filter_map(|&(id, at, kind)| {
++            let signal = Signal::of(id)?;
++            Some(Traced {
++                signal,
++                at,
++                kind,
++                lanes: vec![Lane::default(); signal.lanes()],
++                above: above.get(&signal).and_then(|&of| row_of(of)),
++                reach: Reach::NONE,
++            })
++        });
+         Self {
+             second: f64::from(rate.get()),
+-            first: rest.clone(),
+-            rest,
+             heard: 0,
+-            signals: changing.chain(every).collect(),
++            signals: signals.collect(),
+             gives: gives.size,
+         }
+     }
+ 
+-    #[must_use]
+-    pub fn rest(&self) -> &[u8] {
+-        &self.rest
+-    }
+-
+-    /// A new stroke begins, and this goes in at its first sample.
+-    pub fn begin(&mut self, first: Vec<u8>) {
+-        self.first = first;
++    /// A new stroke begins.
++    pub fn begin(&mut self) {
+         self.heard = 0;
+         for trace in &mut self.signals {
+-            trace.reach = Reach(0.0, 0.0);
++            trace.reach = Reach::NONE;
+             trace.lanes.fill(Lane::default());
+         }
+     }
+@@ -211,11 +227,6 @@ impl Traces {
+     /// The records that came out at the next samples.
+     pub fn hear(&mut self, records: &[u8]) {
+         for record in records.chunks_exact(self.gives) {
+-            let given = if self.heard == 0 {
+-                &self.first
+-            } else {
+-                &self.rest
+-            };
+             let at = f64::from(self.heard) / self.second;
+             // The stretches are whole numbers, and there are few.
+             #[allow(
+@@ -225,10 +236,6 @@ impl Traces {
+             )]
+             let stretches = WINDOWS.map(|window| (at / window * STRETCHES as f64) as usize);
+             for trace in &mut self.signals {
+-                let record = match trace.signal {
+-                    Signal::Input(_) => given,
+-                    Signal::Output(_) => record,
+-                };
+                 trace.hear(record, stretches);
+             }
+             self.heard += 1;
+@@ -237,9 +244,13 @@ impl Traces {
+ 
+     #[must_use]
+     pub fn greatest(&self) -> Vec<Greatest> {
+-        let traces = self.signals.iter().map(|trace| Greatest {
++        let heard = self
++            .signals
++            .iter()
++            .filter(|trace| trace.reach != Reach::NONE);
++        let traces = heard.map(|trace| Greatest {
+             signal: trace.signal,
+-            words: short(trace.reach.furthest()),
++            words: short(trace.reach.with(Reach::of(0.0)).furthest()),
+         });
+         traces.collect()
+     }
+@@ -262,7 +273,8 @@ impl Traces {
+         for trace in self.signals.iter().filter(|trace| trace.signal == signal) {
+             #[allow(clippy::cast_precision_loss)]
+             let each = high / trace.lanes.len() as f32;
+-            let Reach(least, greatest) = trace.reach;
++            // The scale has zero, for its line.
++            let Reach(least, greatest) = trace.reach.with(Reach::of(0.0));
+             let room = f64::from(each - 2.0);
+             // A signal that is always zero has its line in the middle.
+             let up = |x: f64| {
+@@ -313,10 +325,15 @@ fn marks(window: &[Reach], wide: f32) -> Vec<(f32, f32, Reach)> {
+             Some(Reach(above, _)) if above > own.1 => Reach(own.0, above),
+             Some(_) | None => own,
+         };
++        if own == Reach::NONE {
++            before = None;
++            continue;
++        }
++        let joins = before.is_some();
+         before = Some(own);
+         let to = (n + 1) as f32 * MARK;
+         match marks.last_mut() {
+-            Some((_, end, last)) if *last == reach => *end = to,
++            Some((_, end, last)) if joins && *last == reach => *end = to,
+             Some(_) | None => marks.push((to - MARK, to, reach)),
+         }
+     }
+diff --git a/crates/string-page/src/view.rs b/crates/string-page/src/view.rs
+index 20e5273..d4b0afe 100644
+--- a/crates/string-page/src/view.rs
++++ b/crates/string-page/src/view.rs
+@@ -11,7 +11,7 @@ use viewtree::{Node, Tag, When, view};
+ 
+ use crate::app::{Asked, How, Lack, Model, Msg, Stage};
+ use crate::diagram::{Heard, Stands};
+-use crate::level::{Line, Place, Seen};
++use crate::level::{Line, Place};
+ use crate::signal::{Greatest, Signal, WINDOWS};
+ use crate::wires::{Side, Wires, side};
+ 
+@@ -245,10 +245,7 @@ fn hears_words<'a>(hears: impl Iterator<Item = (&'a str, Heard)>) -> String {
+ fn shown(place: &Place, line: Line, last: &[Greatest], key: &str, hears: &str) -> Page {
+     let level = &place.level;
+     let (name, word) = (level.name(line), level.word(line));
+-    let signal = match level.seen(line) {
+-        Seen::Drawn(signal) => Some(signal),
+-        Seen::Still | Seen::Inside => None,
+-    };
++    let signal = level.signal(line);
+     let own = |greatest: &&Greatest| Some(greatest.signal) == signal;
+     let greatest = last.iter().find(own).map(|own| own.words.as_str());
+     match line {
+diff --git a/docs/strings.md b/docs/strings.md
+index 11361c5..828c70a 100644
+--- a/docs/strings.md
++++ b/docs/strings.md
+@@ -238,17 +238,17 @@ The example that writes the files, `cargo run --release -p flooper --example wav
+ (`cargo test -p strings written`). The page at `/string/` plays it. **The looper does not:** its strings are the Rust that this note is about.
+ 
+ What the page shows is what it plays. One value, the circuit, is read in five ways: its text; its diagram, which is `string_page::diagram::Diagram::of`; the module, from `Circuit::compile`;
+-the sound, which `web/string/player.ts` makes with that module on the audio thread; and the signals, which the same script makes with the same module on the page.
+-Each named value of the string itself is an output of the circuit, and one of them is heard; what stays inside a definition that it calls is not. With each stroke the audio thread sends the sample at which it began and what the circuit remembered just before, and the page plays the stroke again from there, as far as it has been heard.
++the sound, which `web/string/player.ts` makes with that module on the audio thread; and the signals, which the same script makes on the page with a second module, of the circuit that `Circuit::opened` gives.
++The second module has the same state and, for the outputs that the string has, the same bits, and it also gives each named value inside the calls. With each stroke the audio thread sends the sample at which it began and what the circuit remembered just before, and the page plays the stroke again from there, as far as it has been heard.
+ So the last output of what is drawn has the bits of what was heard. The scene `web/e2e/string.test.ts` takes the samples from the audio thread's own output, and compares them with that one by one.
+ 
+ | Measured in Chromium on the machine above | |
+ |---|---|
+-| The module of the string | 3,279 bytes |
++| The module of the string, and the one that the page draws from | 3,282 and 3,616 bytes |
+ | `Circuit::compile` in the page | 0.5 ms |
+ | From a press to the message that the audio thread has the stroke, with a sound that slept until then | 25 ms, the median of seven |
+-| 3 s of the string played again, with the least and the greatest of each signal for the pictures | 4 ms |
+-| A tick with all named values as outputs, and with the heard one alone | 14.5 ns and 15.3 ns, so they cost nothing that shows |
++| 3 s of the second module, 144,000 times the time of a tick, without the pictures | 13 ms |
++| A tick of the module that is heard, and of the one that the page draws from, in node | 12.6 ns and 92.7 ns |
+ | A tick after a hundred seconds without a stroke | 550 ns: the numbers are subnormal by then |
+ 
+ ### What is missing before the looper's strings could be this circuit
+@@ -266,8 +266,9 @@ The size of the circuit is not among them. `Sheet::call_each` calls a definition
+ | The body | 169 modes, which the bridge drives, and a second ear. | A mode called at 169 places and a weighted sum for each ear. The language has both. It is not written. |
+ | Which key sounds | A key that has rung out takes no time in the Rust. | A call at many places works out both sides of an `if` for each place, so a key that rests saves nothing there. A clock for each key, or the choice of the language with a state that stands still. |
+ 
+-The page has two lacks of its own. A definition that is opened shows signals only for what goes in and comes out, because what stays inside a call is no output of what is played. It takes a module that also gives the values inside its calls, or says where they stand, as `Compiled::kept`
+-does for a delay. And the page shows the A below middle C alone, one key of 88: the others need no more than another list of numbers.
++Inside a call of `ln` or `power` whose first input is not above zero, the page leaves the signals empty, because those definitions have no value there.
++
++The page has one lack of its own. It shows the A below middle C alone, one key of 88: the others need no more than another list of numbers.
+ 
+ ## What the person sees
+ 
+diff --git a/web/string/sound.ts b/web/string/sound.ts
+index 9c46fb7..b5caf69 100644
+--- a/web/string/sound.ts
++++ b/web/string/sound.ts
+@@ -34,13 +34,15 @@ export namespace sound {
+     const { sampleRate: rate } = context
+     const played = new Played(rate)
+     const plan: Plan = { state: played.state(), free: played.freeFrom(), takes: played.takes(), gives: played.gives(), heard: played.heard(), rest: played.rest() }
+-    const [module] = await Promise.all([
++    const [module, opened] = await Promise.all([
+       WebAssembly.compile(played.module()).catch(() => null),
++      WebAssembly.compile(played.openedModule()).catch(() => null),
+       context.audioWorklet.addModule(new URL("./worklet.js", import.meta.url)),
+     ])
+-    if (module === null) return "NoCircuit"
++    if (module === null || opened === null) return "NoCircuit"
++    const eye: Plan = { ...plan, free: played.openedFreeFrom(), gives: played.openedGives() }
+     const node = new AudioWorkletNode(context, "circuit", {
+-      processorOptions: { module, plan } satisfies Options,
++      processorOptions: { module, plan, eye } satisfies Options,
+       numberOfInputs: 0,
+       outputChannelCount: [1],
+     })
+@@ -49,7 +51,7 @@ export namespace sound {
+     void ended.then(() => context.close())
+     node.connect(context.destination)
+ 
+-    const again = new Player(module, plan)
++    const again = new Player(opened, eye)
+     const drawn = played.drawn()
+     // The stroke that is heard, and those that the audio thread has but nobody heard yet.
+     let stroke: { readonly heard: Heard; blocks: number } | null = null
+@@ -64,7 +66,7 @@ export namespace sound {
+         const heard = coming.shift()!
+         stroke = { heard, blocks: 0 }
+         again.from(heard.state)
+-        played.begin(heard.act)
++        played.begin()
+       }
+       if (stroke === null) return
+       const upto = Math.min(now - stroke.heard.frame, drawn)
+diff --git a/web/string/string.d.ts b/web/string/string.d.ts
+index 62ce3b3..fada7ed 100644
+--- a/web/string/string.d.ts
++++ b/web/string/string.d.ts
+@@ -8,6 +8,10 @@ export default function init(input: { readonly module_or_path: URL | string }):
+ export class Played {
+   constructor(rate: number)
+   module(): Uint8Array<ArrayBuffer>
++  /** The module of the opened circuit, which gives each value inside its calls and keeps the same state. */
++  openedModule(): Uint8Array<ArrayBuffer>
++  openedFreeFrom(): number
++  openedGives(): number
+   state(): Uint8Array
+   freeFrom(): number
+   takes(): number
+@@ -16,8 +20,8 @@ export class Played {
+   rest(): Uint8Array
+   /** What goes in at the sample of a stroke. */
+   stroke(velocity: number): Uint8Array
+-  /** A stroke is heard from here on, and this went in at its sample. */
+-  begin(act: Uint8Array): void
++  /** A stroke is heard from here on. */
++  begin(): void
+   /** What came out at the next samples. */
+   hear(records: Uint8Array): void
+   /** For how many samples a stroke is drawn. */
+@@ -39,7 +43,7 @@ export type Own<A> =
+   | { readonly type: "Strike"; readonly ask: Waits<A, "Struck">; readonly velocity: number }
+ 
+ /** The value of a signal that was furthest from zero, in words: `signal::Greatest`. */
+-export type Greatest = { readonly signal: { readonly Input: number } | { readonly Output: number }; readonly words: string }
++export type Greatest = { readonly signal: number; readonly words: string }
+ 
+ /** How the program names its source of news. */
+ export type From = Waits<"sound", readonly Greatest[]>
+diff --git a/web/string/worklet.ts b/web/string/worklet.ts
+index c83997d..5b3c521 100644
+--- a/web/string/worklet.ts
++++ b/web/string/worklet.ts
+@@ -9,7 +9,8 @@ declare class AudioWorkletProcessor {
+ }
+ declare function registerProcessor(name: string, processor: new (options: { readonly processorOptions: Options }) => AudioWorkletProcessor): void
+ 
+-export type Options = { readonly module: WebAssembly.Module; readonly plan: Plan }
++/** `eye` is the plan of the module that the page draws from, which also gives the values inside the calls. */
++export type Options = { readonly module: WebAssembly.Module; readonly plan: Plan; readonly eye: Plan }
+ export type Heard = { readonly frame: number; readonly state: Uint8Array; readonly act: Uint8Array }
+ 
+ registerProcessor(
+diff --git a/web/e2e/string.test.ts b/web/e2e/string.test.ts
+index eedbc64..1861064 100644
+--- a/web/e2e/string.test.ts
++++ b/web/e2e/string.test.ts
+@@ -23,7 +23,7 @@ await page.beforeEveryDocument(`
+       super(context, name, options)
+       if (name !== "circuit") return
+       window.player = this
+-      const { gives, heard, rest } = options.processorOptions.plan
++      const { gives, heard, rest } = options.processorOptions.eye
+       let stroke = -1
+       this.port.addEventListener("message", ({ data: { frame, state, act } }) => strokes.push({ frame, state, act, drawn: [] }))
+       WebAssembly.Instance = class extends WebAssembly.Instance {
