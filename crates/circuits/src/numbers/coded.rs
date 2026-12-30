@@ -68,6 +68,10 @@ impl Held for f32 {
     fn bytes(&self) -> Vec<u8> {
         self.to_le_bytes().to_vec()
     }
+
+    fn of(bytes: &[u8]) -> Self {
+        f32::from_le_bytes(std::array::from_fn(|at| bytes[at]))
+    }
 }
 
 impl Held for f64 {
@@ -75,6 +79,10 @@ impl Held for f64 {
 
     fn bytes(&self) -> Vec<u8> {
         self.to_le_bytes().to_vec()
+    }
+
+    fn of(bytes: &[u8]) -> Self {
+        f64::from_le_bytes(std::array::from_fn(|at| bytes[at]))
     }
 }
 

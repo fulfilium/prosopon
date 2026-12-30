@@ -1,19 +1,22 @@
 //! A compiled circuit gives the bits of the run, however its ticks are cut into blocks.
 
 use std::collections::BTreeSet;
+use std::fmt::Debug;
 use std::ops::Range;
 
+use clocked::{Clock, Runner, Tick};
 use proptest::prelude::*;
 use proptest::test_runner::TestRunner;
 
 use super::engine::Plays;
 use super::grow::{self, Calls, Drawn, Tape, Told, Two};
 use super::{Heard, TICKS, choices, clocks, history, sample};
-use crate::circuit::{Circuit, ClockName, Faces, On};
+use crate::circuit::{Circuit, ClockName, Face, Faces, On};
 use crate::layer::Id;
 use crate::numbers::Numbers;
+use crate::run::Run;
 use crate::set::Answers;
-use crate::signal::choose;
+use crate::signal::{choose, delay};
 use crate::wasm::order::{self, Step};
 use crate::wasm::{Before, Begins, Blocks, Compiled, Lane, sizes};
 
@@ -63,11 +66,15 @@ fn row(lane: Lane, places: usize, memory: &[u8]) -> Vec<Told> {
 }
 
 /// What goes into the module at these ticks.
-fn inputs(compiled: &Compiled, clock: usize, heard: &[Heard<Numbers>]) -> Vec<u8> {
+fn inputs(
+    compiled: &Compiled<Numbers, Two<Numbers>>,
+    clock: usize,
+    heard: &[Heard<Numbers>],
+) -> Vec<u8> {
     let record = &compiled.clocks[clock].inputs;
     let tick = |heard: &Heard<Numbers>| {
         let mut bytes = vec![0; record.size];
-        for (id, at) in &record.rows {
+        for (id, at, _) in &record.rows {
             let values = heard.given(*id).iter();
             let values = values.flat_map(|value| match Numbers::answer(value, Begins).1 {
                 Before::Constant(value) => value,
@@ -110,7 +117,7 @@ fn a_compiled_circuit_gives_the_bits_of_the_run(
             let gave = plays.block(clock, &inputs, block.len());
             let record = &compiled.clocks[clock].outputs;
             for (tick, gave) in block.clone().zip(gave.chunks(record.size)) {
-                for (id, at) in &record.rows {
+                for (id, at, _) in &record.rows {
                     prop_assert_eq!(
                         row(*id, &gave[*at..]),
                         &heard[tick].rows[id.0][..],
@@ -157,6 +164,142 @@ proptest! {
     #[test]
     fn of_random_circuits(tape in choices(300), order in order_in_runs(), ports in choices(200), lengths in choices(TICKS)) {
         a_compiled_circuit_gives_the_bits_of_the_run(&tape, &order, &ports, &lengths)?;
+    }
+}
+
+/// One tick of the clock `C` in the run and in the module, which is given what [`write`](Compiled::write) wrote over bytes
+/// that say nothing. What [`read`](Compiled::read) gets out of its outputs is what the run gives, with the same text, so
+/// with the same bits but for a NaN.
+fn one_tick<C: Clock, P, F>(
+    compiled: &Compiled<Numbers, F>,
+    run: &mut Run<Numbers, F>,
+    plays: &mut Plays<'_, Numbers, F>,
+    tick: Tick<C>,
+    input: F::Input,
+) -> Result<(), TestCaseError>
+where
+    F: Face<Numbers, C, P>,
+    F::Input: Copy + Debug,
+    F::Output: Debug,
+{
+    let number = F::clocks()
+        .iter()
+        .position(|clock| *clock == ClockName::of::<C>())
+        .expect("a face of the circuit");
+    let mut bytes = vec![0xff; compiled.clocks[number].inputs.size];
+    compiled.write::<C, P>(input, &mut bytes);
+    let gave = plays.block(number, &bytes, 1);
+    let (read, ran) = (compiled.read::<C, P>(&gave), run.step(tick, input));
+    prop_assert_eq!(
+        format!("{:?}", read),
+        format!("{:?}", ran),
+        "of {:?}",
+        input
+    );
+    Ok(())
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(100))]
+
+    #[test]
+    fn of_values_written_into_random_circuits(
+        tape in choices(300),
+        order in order_in_runs(),
+        given in prop::collection::vec(any::<grow::Port<Numbers>>(), TICKS),
+    ) {
+        let circuit = grow::two::<Numbers>(&mut Tape::new(&tape), Calls::Kept);
+        let compiled = circuit.compile();
+        let (mut run, mut plays) = (circuit.start(), Plays::new(&compiled));
+        let (mut sound, mut frame) = (Runner::new(grow::Sound), Runner::new(grow::Frame));
+        for (framed, given) in order.into_iter().zip(given) {
+            if framed {
+                one_tick(&compiled, &mut run, &mut plays, frame.tick(), given)?;
+            } else {
+                one_tick(&compiled, &mut run, &mut plays, sound.tick(), given)?;
+            }
+        }
+    }
+}
+
+/// A truth, both kinds of number, rows of 1, 8, 9 and 16 places and tuples inside tuples. The two `[f32; 8]` stand side
+/// by side, so rows that changed places would show.
+type Fast = On<
+    grow::Sound,
+    (
+        bool,
+        (f32, f64),
+        ([f32; 8], [f64; 9]),
+        ([bool; 9], ([f32; 16], [f32; 8])),
+    ),
+    (
+        (f32, bool),
+        [f64; 9],
+        ([f32; 8], [f32; 8]),
+        ([bool; 16], ([f32; 16], f64)),
+    ),
+>;
+/// The second clock, whose rows go on from tick to tick.
+type Slow = On<grow::Frame, (f64, [f32; 9], [bool; 16]), (([f32; 9], [bool; 16]), f64)>;
+
+fn shapes() -> Circuit<Numbers, (Fast, Slow)> {
+    let fast = (
+        (
+            "truth",
+            ("narrow", "wide"),
+            ("eight", "nine"),
+            ("truths", ("sixteen", "other")),
+        ),
+        (
+            ("kept", "not"),
+            "twice",
+            ("square", "sum"),
+            ("above", ("half", "less")),
+        ),
+    );
+    let slow = (
+        ("one", "few", "many"),
+        (("total", "kept_many"), "square_one"),
+    );
+    Circuit::<Numbers, (Fast, Slow)>::new("shapes", (fast, slow), |p, (fast, slow)| {
+        let (truth, (narrow, wide), (eight, nine), (truths, (sixteen, other))) = fast;
+        let (one, few, many) = slow;
+        let fast = (
+            (
+                choose(truth, narrow * narrow, narrow),
+                choose(truth, false, true),
+            ),
+            choose(truths, nine + nine, nine),
+            (eight * eight, eight + other),
+            (sixteen.above(0.0), (sixteen * 0.5, wide - 1.0)),
+        );
+        let total = p.feedback(delay(0.0), |total| {
+            let total = total + few;
+            (total, total)
+        });
+        let slow = ((total, choose(many, false, true)), one * one);
+        (fast, slow)
+    })
+}
+
+proptest! {
+    #[test]
+    fn of_values_written_into_circuits_with_types(
+        order in order_in_runs(),
+        fast in prop::collection::vec(any::<(bool, (f32, f64), ([f32; 8], [f64; 9]), ([bool; 9], ([f32; 16], [f32; 8])))>(), TICKS),
+        slow in prop::collection::vec(any::<(f64, [f32; 9], [bool; 16])>(), TICKS),
+    ) {
+        let circuit = shapes();
+        let compiled = circuit.compile();
+        let (mut run, mut plays) = (circuit.start(), Plays::new(&compiled));
+        let (mut sound, mut frame) = (Runner::new(grow::Sound), Runner::new(grow::Frame));
+        for (framed, (fast, slow)) in order.into_iter().zip(fast.into_iter().zip(slow)) {
+            if framed {
+                one_tick(&compiled, &mut run, &mut plays, frame.tick(), slow)?;
+            } else {
+                one_tick(&compiled, &mut run, &mut plays, sound.tick(), fast)?;
+            }
+        }
     }
 }
 

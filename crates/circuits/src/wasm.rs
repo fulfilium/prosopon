@@ -27,11 +27,13 @@ use std::ops::Range;
 
 pub use bytes::{Both, Instruction, Lane, Local, Width};
 use bytes::{Count, EIGHT, Function, VECTOR};
+use clocked::Clock;
 
-use crate::circuit::{Circuit, ClockName, Faces, Table};
+use crate::circuit::{Circuit, ClockName, Face, Faces, Table, Values};
 use crate::layer::{All, At, Id, Layer, Shape};
 use crate::set::{Answers, Ask, Kind, Question, Set};
 use crate::spans::Lengths;
+use crate::store::Store;
 
 /// What the compiler asks of a kind: which value of WebAssembly it is. It is a truth, an `f32` or an `f64`, because these
 /// are the lanes that there are.
@@ -40,6 +42,9 @@ pub trait Held {
 
     /// A value as it stands in memory, in as many bytes as its [`Lane`] has, the lowest first. A truth is 0 or 1.
     fn bytes(&self) -> Vec<u8>;
+
+    /// The value whose [`bytes`](Self::bytes) these begin with.
+    fn of(bytes: &[u8]) -> Self;
 }
 
 impl Held for bool {
@@ -47,6 +52,10 @@ impl Held for bool {
 
     fn bytes(&self) -> Vec<u8> {
         i32::from(*self).to_le_bytes().to_vec()
+    }
+
+    fn of(bytes: &[u8]) -> Self {
+        bytes[..Lane::Truth.size()].iter().any(|byte| *byte != 0)
     }
 }
 
@@ -56,10 +65,24 @@ pub trait Coded {
     fn code(&self, code: &mut Code<'_>);
 }
 
-/// A set whose circuits compile: each kind is [`Held`], and each operation is [`Coded`].
-pub trait Compiles: Answers<Begins> + for<'a, 'b> Answers<&'b mut Code<'a>> {}
+/// A set whose circuits compile: each kind is [`Held`] and has a default, and each operation is [`Coded`].
+pub trait Compiles:
+    Answers<Begins>
+    + for<'a, 'b> Answers<&'b mut Code<'a>>
+    + for<'a> Answers<Blank<'a, Self>>
+    + for<'a> Answers<Taken<'a, Self>>
+    + for<'a> Answers<Laid<'a, Self>>
+{
+}
 
-impl<S: Answers<Begins> + for<'a, 'b> Answers<&'b mut Code<'a>>> Compiles for S {}
+impl<S> Compiles for S where
+    S: Answers<Begins>
+        + for<'a, 'b> Answers<&'b mut Code<'a>>
+        + for<'a> Answers<Blank<'a, S>>
+        + for<'a> Answers<Taken<'a, S>>
+        + for<'a> Answers<Laid<'a, S>>
+{
+}
 
 /// A circuit compiled.
 ///
@@ -70,7 +93,39 @@ impl<S: Answers<Begins> + for<'a, 'b> Answers<&'b mut Code<'a>>> Compiles for S 
 ///
 /// The memory begins with the state, and then come tables that never change and the rows that a tick keeps for itself. A
 /// caller puts its blocks after them, from `free` on, at multiples of 16, and makes the memory larger for them.
-pub struct Compiled {
+///
+/// It keeps the faces of the circuit, so [`write`](Self::write) and [`read`](Self::read) go between the values of a face and
+/// the bytes of a tick:
+///
+/// ```
+/// use circuits::{On, numbers::Circuit};
+/// struct Sound;
+/// impl clocked::Clock for Sound {}
+///
+/// let louder = Circuit::<On<Sound, (f32, f32), f32>>::new("louder", (("x", "by"), "out"), |_, (x, by)| x * by);
+/// let compiled = louder.compile();
+/// let mut tick = vec![0; compiled.clocks[0].inputs.size];
+/// compiled.write::<Sound, _>((2.0, 3.0), &mut tick);
+/// assert_eq!(tick, [2.0_f32, 3.0].map(f32::to_le_bytes).concat());
+///
+/// // The module leaves the outputs of a tick. These bytes stand in for it.
+/// assert_eq!(compiled.read::<Sound, _>(&6.0_f32.to_le_bytes()), 6.0);
+/// ```
+///
+/// A clock that the circuit does not have is refused:
+///
+/// ```compile_fail,E0277
+/// # use circuits::{On, numbers::Circuit};
+/// # struct Sound;
+/// # struct Frame;
+/// # impl clocked::Clock for Sound {}
+/// # impl clocked::Clock for Frame {}
+/// let same = Circuit::<On<Sound, f32, f32>>::new("same", ("x", "out"), |_, x| x);
+/// same.compile().write::<Frame, _>(1.0, &mut [0; 4]);
+/// ```
+pub struct Compiled<S: Set, F: Faces<S>> {
+    /// Written out, as the module is of it.
+    circuit: Circuit<S, F>,
     pub bytes: Vec<u8>,
     /// The state before the first tick, with which the memory begins.
     pub state: Vec<u8>,
@@ -90,14 +145,145 @@ pub struct Blocks {
     pub outputs: Record,
 }
 
+impl<S: Compiles, F: Faces<S>> Compiled<S, F> {
+    /// Puts `input` into the first bytes of `tick`, as the module takes it at a tick of the clock `C`. It leaves the bytes
+    /// between the rows and after the places of a row, which say nothing. A block of many ticks has one every [`inputs.size`](Record::size) bytes.
+    ///
+    /// # Panics
+    /// When `tick` is too short.
+    pub fn write<C: Clock, P>(&self, input: F::Input, tick: &mut [u8])
+    where
+        F: Face<S, C, P>,
+    {
+        let record = &self.blocks::<C>().inputs;
+        let mut store = Store::bare(self.circuit.layers().count());
+        for &(id, ..) in &record.rows {
+            let node = self.circuit.layer(id);
+            let blank = Blank {
+                store: &mut store,
+                id,
+                places: node.places,
+            };
+            S::answer(&node.layer, blank);
+        }
+        input.put(F::into(&self.circuit.ports.0), &mut store);
+        for &(id, at, _) in &record.rows {
+            let tick = &mut tick[at..];
+            let laid = Laid {
+                store: &store,
+                id,
+                tick,
+            };
+            S::answer(&self.circuit.layer(id).layer, laid);
+        }
+    }
+
+    /// What the module left in the bytes of a tick of the clock `C`, one every [`outputs.size`](Record::size) bytes of a
+    /// block.
+    ///
+    /// # Panics
+    /// When `tick` is too short.
+    #[must_use]
+    pub fn read<C: Clock, P>(&self, tick: &[u8]) -> F::Output
+    where
+        F: Face<S, C, P>,
+    {
+        let store = self.store(&self.blocks::<C>().outputs, tick);
+        F::Output::get(F::from(&self.circuit.ports.1), &store)
+    }
+
+    fn blocks<C: Clock>(&self) -> &Blocks {
+        let clock = ClockName::of::<C>();
+        let blocks = self.clocks.iter().find(|blocks| blocks.clock == clock);
+        blocks.expect("the compiler gives each face its clock")
+    }
+
+    /// The rows of a record, out of the bytes of a tick.
+    fn store(&self, record: &Record, tick: &[u8]) -> Store<S> {
+        let mut store = Store::bare(self.circuit.layers().count());
+        for &(id, at, _) in &record.rows {
+            let node = self.circuit.layer(id);
+            let taken = Taken {
+                store: &mut store,
+                id,
+                places: node.places,
+                tick: &tick[at..],
+            };
+            S::answer(&node.layer, taken);
+        }
+        store
+    }
+}
+
+/// A row for a value to be put into.
+#[doc(hidden)]
+pub struct Blank<'a, S: Set> {
+    store: &'a mut Store<S>,
+    id: Id,
+    places: usize,
+}
+
+impl<S: Set> Question<S> for Blank<'_, S> {
+    type Answer = ();
+}
+
+impl<S: Set, K: Kind<S> + Default> Ask<S, K> for Blank<'_, S> {
+    fn ask(self, _: &Layer<S, K>) {
+        self.store
+            .give(self.id, iter::repeat_n(K::default(), self.places));
+    }
+}
+
+/// A row out of the bytes of a tick.
+#[doc(hidden)]
+pub struct Taken<'a, S: Set> {
+    store: &'a mut Store<S>,
+    id: Id,
+    places: usize,
+    tick: &'a [u8],
+}
+
+impl<S: Set> Question<S> for Taken<'_, S> {
+    type Answer = ();
+}
+
+impl<S: Set, K: Kind<S> + Held> Ask<S, K> for Taken<'_, S> {
+    fn ask(self, _: &Layer<S, K>) {
+        let values = self.tick.chunks_exact(K::LANE.size()).take(self.places);
+        assert!(values.len() == self.places, "the tick is too short");
+        self.store.give(self.id, values.map(K::of));
+    }
+}
+
+/// A row into the bytes of a tick.
+#[doc(hidden)]
+pub struct Laid<'a, S: Set> {
+    store: &'a Store<S>,
+    id: Id,
+    tick: &'a mut [u8],
+}
+
+impl<S: Set> Question<S> for Laid<'_, S> {
+    type Answer = ();
+}
+
+impl<S: Set, K: Kind<S> + Held> Ask<S, K> for Laid<'_, S> {
+    fn ask(self, _: &Layer<S, K>) {
+        let size = K::LANE.size();
+        for (place, value) in self.store.row(&At::<K>::new(self.id)).iter().enumerate() {
+            self.tick[place * size..][..size].copy_from_slice(&value.bytes());
+        }
+    }
+}
+
 /// The rows of a tick, one after another. A truth is 0 or 1 in four bytes and another value is as Rust has it, the lowest
 /// byte first. A row of several places begins at a multiple of 16 and has whole vectors, and a row of more than eight has
 /// whole groups of eight places, so it may end with places that say nothing.
 #[derive(Default)]
 pub struct Record {
-    /// Each layer of the circuit [written out](Circuit::written_out) with the byte at which its row begins, in the order of
-    /// the inputs or the outputs.
-    pub rows: Vec<(Id, usize)>,
+    /// Each layer of the circuit [written out](Circuit::written_out) with the byte at which its row begins and the lane of
+    /// its places, in the order of the inputs or the outputs.
+    pub rows: Vec<(Id, usize, Lane)>,
     /// From one record to the next.
     pub size: usize,
 }
@@ -108,7 +294,7 @@ impl Record {
         let mut largest = 1;
         for (id, lane, places) in rows {
             let Range { start, end } = row(lane, places, record.size);
-            record.rows.push((id, start));
+            record.rows.push((id, start, lane));
             record.size = end;
             largest = largest.max(alignment(lane, places));
         }
@@ -861,7 +1047,7 @@ impl<S: Compiles, F: Faces<S>> Circuit<S, F> {
     /// of its places. An engine may refuse a function with too many of them: V8 does with more than 50,000. The calls of
     /// [`call_each`](crate::Sheet::call_each) are one loop, so their number does not count.
     #[must_use]
-    pub fn compile(&self) -> Compiled {
+    pub fn compile(&self) -> Compiled<S, F> {
         let circuit = self.written_out();
         let table = &circuit.definition.table;
         let sizes = sizes(table);
@@ -923,8 +1109,10 @@ impl<S: Compiles, F: Faces<S>> Circuit<S, F> {
             functions.push((at.to_string(), function));
             free = free.max(end);
         }
+        let bytes = bytes::module(free, begin, functions, &tables);
         Compiled {
-            bytes: bytes::module(free, begin, functions, &tables),
+            circuit,
+            bytes,
             state,
             free: free.next_multiple_of(VECTOR),
             kept,

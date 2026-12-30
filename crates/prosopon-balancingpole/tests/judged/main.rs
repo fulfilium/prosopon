@@ -7,10 +7,11 @@ mod pole;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::FRAC_PI_2;
+use std::fmt::Debug;
 
-use circuits::numbers::Circuit;
+use circuits::numbers::{Circuit, Numbers};
 use circuits::wasm::Compiled;
-use circuits::{On, named};
+use circuits::{Faces, On, Set, Values, named};
 use clocked::Runner;
 use fold::{EVENT, Judgment, TODO, TOLD, Told, micros};
 use prodrome::breaks::breakpoints;
@@ -23,47 +24,29 @@ use prodrome::term::{CurvePoint, KernelF, Member, Term};
 use proptest::prelude::*;
 use prosopon_balancingpole::world::{Body, Cart, Motor, Pole, RAIL, Touch, Truth};
 
-/// A value at a port, as a module has it in memory.
-#[derive(Clone, Copy, Debug)]
-enum Cell {
-    Number(f64),
-    Truth(bool),
-}
-
-impl Cell {
-    fn bytes(self) -> Vec<u8> {
-        match self {
-            Self::Number(x) => x.to_le_bytes().to_vec(),
-            Self::Truth(x) => u32::from(x).to_le_bytes().to_vec(),
-        }
-    }
-}
-
 /// What the module gives at each of these ticks is, bit for bit, what the run gave, also where another instance goes on
 /// from the state of the first.
-fn module_gives(compiled: &Compiled, ticks: &[(Vec<Cell>, Vec<Cell>)]) {
+fn module_gives<I, O>(compiled: &Compiled<Numbers, On<Truth, I, O>>, ticks: &[(I, O)])
+where
+    I: Values<Numbers> + Copy + Debug,
+    O: Values<Numbers> + Debug,
+{
     let [clock] = &compiled.clocks[..] else {
         panic!("a circuit on one clock");
     };
     let mut inputs = vec![0; clock.inputs.size * ticks.len()];
-    for (record, (given, _)) in inputs.chunks_mut(clock.inputs.size).zip(ticks) {
-        assert_eq!(clock.inputs.rows.len(), given.len());
-        for ((_, at), cell) in clock.inputs.rows.iter().zip(given) {
-            let bytes = cell.bytes();
-            record[*at..][..bytes.len()].copy_from_slice(&bytes);
-        }
+    for (tick, (given, _)) in inputs.chunks_mut(clock.inputs.size).zip(ticks) {
+        compiled.write::<Truth, _>(*given, tick);
     }
     let before = ticks.len() / 2;
     let (first, rest) = inputs.split_at(clock.inputs.size * before);
     let mut plays = engine::Plays::new(compiled);
     let mut outputs = plays.block(0, first, before);
     outputs.extend(plays.moved().block(0, rest, ticks.len() - before));
-    for (record, (given, gave)) in outputs.chunks(clock.outputs.size).zip(ticks) {
-        assert_eq!(clock.outputs.rows.len(), gave.len());
-        for ((_, at), cell) in clock.outputs.rows.iter().zip(gave) {
-            let bytes = cell.bytes();
-            assert_eq!(record[*at..][..bytes.len()], bytes, "{cell:?} of {given:?}");
-        }
+    for (tick, (given, gave)) in outputs.chunks(clock.outputs.size).zip(ticks) {
+        // Each number but a NaN has one text.
+        let read = compiled.read::<Truth, _>(tick);
+        assert_eq!(format!("{read:?}"), format!("{gave:?}"), "of {given:?}");
     }
 }
 
@@ -110,14 +93,6 @@ fn maybe(value: Option<f64>) -> (f64, bool) {
     (value.unwrap_or(0.0), value.is_some())
 }
 
-fn cells(told: Told) -> Vec<Cell> {
-    let (done, cancelled, tended, upright, centred) = told;
-    [done, cancelled, tended, upright, centred]
-        .into_iter()
-        .flat_map(|(x, has)| [Cell::Number(x), Cell::Truth(has)])
-        .collect()
-}
-
 /// The furthest that the circuits of these terms are from `fulfillment` where a term takes a power, a logarithm or an
 /// exponential. There the language has its own and Rust has those of the machine. Everywhere else the numbers are equal.
 const NEAR: f64 = 1e-12;
@@ -152,8 +127,7 @@ fn same(term: &Term, known: Known, tended: &BTreeSet<Instant>, times: &[Instant]
             if let Some(is) = is {
                 assert!((x - is).abs() <= bound, "{x} is not {is} at {at}");
             }
-            let given = [vec![Cell::Number(micros(at))], cells(told)].concat();
-            (given, vec![Cell::Number(x), Cell::Truth(has)])
+            ((micros(at), told), (x, has))
         })
         .collect();
     module_gives(&circuit.compile(), &ticks);
@@ -448,10 +422,9 @@ proptest! {
             prop_assert!((body.cart.place - place).abs() < 1e-9 && (body.pole.lean - lean).abs() < 1e-9);
             let is = fulfillment(&judgment.closed(Some(upright), Some(centred)), now, &Env::new());
             prop_assert!(judged && is.is_some_and(|is| (is - good).abs() <= NEAR));
-            let numbers = [place, lean, upright, centred, good].map(Cell::Number);
             ticks.push((
-                vec![Cell::Number(newtons), Cell::Number(micros(now))],
-                [&numbers[..], &[Cell::Truth(judged)]].concat(),
+                (newtons, micros(now)),
+                ((place, lean), (upright, centred), (good, judged)),
             ));
             now += Delta::milliseconds(1);
         }
