@@ -109,18 +109,26 @@ impl Past {
 fn constants<S: Compiles>(table: &Table<S>, asks: Id, runs: &Lengths, truth: bool) -> Constants {
     // The truth of one place is that of each run of each map.
     let everywhere = table.node(asks).places == 1;
+    let known = |id: Id| match table.node(id).shape() {
+        Shape::Each(one, along) => one == asks && along == runs,
+        Shape::Is
+        | Shape::Input
+        | Shape::Earlier(_)
+        | Shape::Choose { .. }
+        | Shape::Operation
+        | Shape::Output { .. } => everywhere && id == asks,
+    };
     let mut constants = Constants::new();
     let mut store = Store::bare(table.nodes.len());
     for (at, node) in table.nodes.iter().enumerate() {
         let id = Id(at);
         let constant = |id: Id| constants.get(&id).cloned();
         let value = match node.shape() {
-            _ if everywhere && id == asks => Some(truth.bytes()),
+            _ if known(id) => Some(truth.bytes()),
             Shape::Is => match S::answer(&node.layer, Begins) {
                 (_, Before::Constant(bytes)) => Some(bytes),
                 (_, Before::First(_) | Before::Nothing) => None,
             },
-            Shape::Each(one, along) if one == asks && along == runs => Some(truth.bytes()),
             Shape::Each(one, along) => {
                 let is_everywhere = everywhere
                     || along.are_single()

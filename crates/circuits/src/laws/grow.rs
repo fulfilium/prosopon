@@ -57,8 +57,9 @@ const WHOLE: usize = 16;
 const DOUBLE: usize = 22;
 /// Long enough for runs of more than eight, and for more than one way to cut it into whole eights.
 const LONG: usize = 48;
-/// Runs for each of `PLACES` that are long enough for a loop to go past them, though some have no place.
-const RESTING: usize = 16 * PLACES;
+/// Long enough for a loop to go past the runs, for each of `FEW` and for each of `PLACES`.
+const RESTING_FEW: usize = 24 * FEW;
+const RESTING: usize = 24 * PLACES;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Sound;
@@ -158,6 +159,11 @@ impl<'a> Tape<'a> {
     /// eights alone, or at whole pairs.
     fn runs<const MANY: usize, const FEW: usize>(&mut self) -> Spans<MANY, FEW> {
         let grain = [1, 2, 8, 8][self.below(4)];
+        self.runs_of(grain)
+    }
+
+    /// Runs that end at whole grains, if the places can be cut so.
+    fn runs_of<const MANY: usize, const FEW: usize>(&mut self, grain: usize) -> Spans<MANY, FEW> {
         let grain = if MANY.is_multiple_of(grain) { grain } else { 1 };
         let mut lengths = [0; FEW];
         if MANY.is_multiple_of(FEW) && self.below(3) == 0 {
@@ -701,7 +707,7 @@ impl<'t, 'c> Growth<'t, 'c> {
                     0 => self.of_runs::<S, C, PLACES, PLACES>(sheet, pool),
                     1 => self.of_runs::<S, C, DOUBLE, PLACES>(sheet, pool),
                     _ if called => self.of_runs::<S, C, PLACES, FEW>(sheet, pool),
-                    2 | 3 => self.at_rest::<S, C, LONG, FEW>(sheet, pool),
+                    2 | 3 => self.at_rest::<S, C, RESTING_FEW, FEW>(sheet, pool),
                     4 | 5 => self.at_rest::<S, C, RESTING, PLACES>(sheet, pool),
                     _ => self.of_runs::<S, C, LONG, FEW>(sheet, pool),
                 }
@@ -780,7 +786,7 @@ impl<'t, 'c> Growth<'t, 'c> {
         sheet: Sheet<'p, S>,
         pool: &mut Pool<'p, S, C>,
     ) {
-        let (runs, some) = (self.tape.runs(), self.tape.runs::<FEW, PLACES>());
+        let (runs, some) = (self.tape.runs_of(8), self.tape.runs::<FEW, PLACES>());
         let mut few: Shelves<'p, S, C, FEW> = pool.one.in_each(sheet, self.tape);
         // Each owner has a truth of its own, so one is at rest while another is awake.
         let truth = pool.many.pick::<bool>(sheet, self.tape).along(&some);

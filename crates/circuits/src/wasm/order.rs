@@ -111,8 +111,9 @@ pub type Heard = BTreeSet<(Id, bool)>;
 const WORTH_A_TEST: usize = 8;
 
 /// How many places the runs of a map have, on average, so that a loop stops at each run to read what its owner has, and to go
-/// past the run if it rests.
-const WORTH_A_STOP: usize = 16;
+/// past the run if it rests. The processor guesses whether it does, and with shorter runs wrong guesses cost more than is
+/// saved.
+const WORTH_A_STOP: usize = 24;
 
 /// The layers whose values a loop reads from the owner of a run when it comes to the run. A run is whole eights, so a round
 /// is in one, and whoever hears such a layer goes over its places in a loop.

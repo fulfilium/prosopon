@@ -423,7 +423,7 @@ fn the_random_circuits_go_past_runs() {
     assert!(
         [go, sleep, stay, wake, keep, joined, added, empty]
             .iter()
-            .all(|count| *count > 20),
+            .all(|count| *count > 15),
         "{counts}"
     );
 }
