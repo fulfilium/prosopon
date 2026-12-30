@@ -1,6 +1,6 @@
 # A line is a thing you move, and an application is not a desk
 
-A design note for `crates/tiles`, `crates/tileshost` and the host in `web/src/prosopon/tiles.ts`. Nothing in it is built. Part 1 is about the line between two panes; it can be built and merged alone. Part 2 is about applications and desks, and builds on part 1. The pictures are drawn, not taken from a page: [`lines-and-desks/drawings.typ`](lines-and-desks/drawings.typ) makes them.
+A design note for `crates/tiles`, `crates/tileshost` and the host in `web/src/prosopon/tiles.ts`. Part 1 is about the line between two panes, and it is built. Part 2 is about applications and desks; it builds on part 1, and nothing of it is built. The pictures of part 1 are taken from the page of `crates/prosopon-tiles`, except the last one. That one and the pictures of part 2 are drawn: [`lines-and-desks/drawings.typ`](lines-and-desks/drawings.typ) makes them.
 
 ## The answer in short
 
@@ -22,7 +22,7 @@ A design note for `crates/tiles`, `crates/tileshost` and the host in `web/src/pr
 
 | "Today" is pressed in the third picture |
 |---|
-| ![Today fills the screen, with Close Today at its head and the message named above it](lines-and-desks/14.png) |
+| ![Today fills the screen, with Close Today at its head and the message named above it](lines-and-desks/10.png) |
 
 - Today fills the screen, and "Close Today" stands at its head as it does in a wide window. After it, the message is back and the desk has one pane. So a phone alone is enough to get rid of a pane.
 
@@ -50,21 +50,27 @@ This is what the second desk would look like if it is wanted: names at the left 
 
 ### A line before, during and after a drag
 
-The first line of three goes from a third to the half.
+In 1440 px, the first line of two is dragged to the left.
 
-![Before: 472, 464 and 472 px](lines-and-desks/09.png)
+![Before: 352, 704 and 352 px](lines-and-desks/page-before.png)
 
-![During: the first line is under the finger, and its press area is shaded](lines-and-desks/10.png)
+![During: the line is under the pointer and its handle is blue: 292, 764 and 352 px](lines-and-desks/page-during.png)
 
-![After: 712, 224 and 472 px](lines-and-desks/11.png)
+![After: 292, 764 and 352 px](lines-and-desks/page-after.png)
 
-The third pane is 472 px wide in all three. Today the same drag gives this: the weights become 2, 1 and 1, and the third pane goes from 469 px to 352 px although nobody touched it.
+The third pane is 352 px wide in all three. With weights the same drag also changed the third pane, although nobody touched it.
 
-![Today's result: 704, 352 and 352 px, and the second line has moved](lines-and-desks/12.png)
+A tall window, 620 by 1300 px, draws a row that runs across as a column, because its panes do not fit side by side:
 
-The line and its press area, four times their size. The shade is for this drawing; the screen shows the line and the handle alone.
+![The panes one above the other](lines-and-desks/page-tall.png)
 
-![A press area of 44 px around a line of 1 px and a handle of 4 px](lines-and-desks/13.png)
+The phone, 412 wide, looks as it did before part 1. Three of its pages were compared with the pages before the change, and the pictures are the same byte for byte. One of them:
+
+![The notes above the outline, with the line between them](lines-and-desks/page-412.png)
+
+The line and its press area for a finger, four times their size, drawn. The shade is for this drawing; the screen shows the line and the handle alone.
+
+![A press area of 44 px around a line of 1 px and a handle of 4 px](lines-and-desks/09.png)
 
 # Part 1: the line
 
@@ -80,30 +86,36 @@ Weights say something else: each pane's size is its weight over the sum of all w
 /// Where a line stands: a fraction of the desk's whole width, or height, in parts of 5040.
 pub struct Place(u16);
 
-/// Two panes or more with a line between each two, one pane in focus.
-struct Row<L> { before: Vec<(Pane<L>, Place)>, focus: Pane<L>, after: Vec<(Place, Pane<L>)> }
+/// Two panes or more, a line between each two, one pane in focus.
+pub struct Panes<L> { focus: Pane<L>, sides: Sides<L> }
+pub enum Sides<L> { Before(Side<L>), After(Side<L>), Both(Side<L>, Side<L>) }
+pub struct Side<L> { near: (Place, Pane<L>), far: Vec<(Place, Pane<L>)> }
 
-enum Pane<L> { Leaf(L), Cross(Row<L>) }
+/// A row in a row runs along the other axis, so only the outermost row names its axis.
+pub enum Pane<L> { Leaf(L), Cross(Box<Panes<L>>) }
+pub enum Tree<L> { Leaf(L), Row(Axis, Panes<L>) }
 ```
 
-- **5040** is divisible by every number from 1 to 10, so thirds and quarters are exact. A place taken from a pixel gives that pixel back in every window up to 5040 px.
+- **5040** is divisible by every number from 1 to 10, so thirds and quarters are exact. A place taken from a pixel gives that pixel back in every window up to 5040 px. A turned row has a smaller bound; see (b).
 - **The fraction is of the desk, not of the row that holds the line.** When an outer line moves, the lines inside the panes beside it stay where they are on the screen.
-- **Panes and places alternate in the type**, so a row cannot have a line too many or too few. The emptiness of both sides is the one state the sketch above still allows; the built type has three cases (panes before, after, both), and `Unfit::Single` goes.
+- **Panes and places alternate in the type**, so a row cannot have a line too many or too few, a row of one pane cannot be written, and `Unfit::Single` is gone. The type is called `Panes` because `Row` is already the row of crumbs.
 - **The axis is not written below the top.** A row across holds rows down, and those hold rows across.
-- **Until part 2 the root is tabs, always.** It chooses the workspace, as today, and has no lines. Every host here has such a root (`Fit::Never`). A root that fits, which draws workspaces side by side, and tabs inside a row are written only by tests, and both go; `Fit` goes with them.
+- **Until part 2 the root is tabs, always.** It chooses the workspace and has no lines. Every host here had such a root. A root that fits, which drew workspaces side by side, and tabs inside a row were written only by tests, and both are gone; `Fit` is gone with them.
 - **A line has no width in the meaning.** It is centred on its place and takes half its gap from each side. The price: of three equal thirds, the middle pane is 8 px narrower (472, 464, 472).
 
 ## The one general piece
 
 ```rust
-/// Where the lines of a row are drawn: each at its place, unless a pane would be under its least size.
-/// `spans` is the part of the desk the row covers, and `drawn` the pixels it has.
-fn stand(places: &[Place], leasts: &[Px], spans: Range<Place>, drawn: Range<Px>) -> Vec<Px>
+/// Where the lines of a row are drawn: each at the pixel of its place, unless a pane would be under its least size.
+/// `leasts` has one length for each pane, with its half of the gaps, and `drawn` is the pixels the row has.
+fn stand(at: &[Px], leasts: &[Px], drawn: Range<Px>) -> Vec<Px>
 ```
+
+A `Scale` takes a place to its pixel: a part of the desk over a length of pixels. The desk has one, and a turned row has its own.
 
 It walks the lines once forward, pushing each to at least the least size after the one before, and once backward, pulling each to at least the least size before the one after. Where every pane has room it changes nothing.
 
-The state keeps the places a person asked for, in order; `stand` says what this window can show of them. `stand` replaces `apportion`, `Split::stops` and `binds`.
+The state keeps the places a person asked for, in order; `stand` says what this window can show of them. `stand` replaced `apportion`, `Split::stops` and `binds`. How many panes are drawn is decided from their least sizes before, and no place changes it.
 
 A drag starts from the picture in front of the person. If the window is so small that some lines of the row are displaced, the drag first writes those where they are drawn, and then the one that moved. So what you see while you drag is what is kept. A drag that ends where it began writes nothing.
 
@@ -111,23 +123,23 @@ A drag starts from the picture in front of the person. If the window is so small
 
 | Law | Why it holds |
 |---|---|
-| A move changes the two panes that touch the line | It writes one place; every other line of the row is at the place where it is drawn, or is written there first |
+| A move changes the two panes that touch the line | It writes one place; every other line of the row is at the place where it is drawn, or is written there first. Inside the two panes, a turned row is scaled with its pane, and a row that got more room may show more panes |
 | A move to where it stands changes nothing | The rule above: such a drag writes nothing |
 | Two moves of one line are the last one | Assignment |
-| Moves of two lines commute, where neither is stopped by the other line | They write different places |
+| Moves of two lines commute, where neither is stopped by the other line or passes it | They write different places |
 | A pane never goes under its least size; the line stops and does not push | The drag's range ends at the next drawn line that runs the same way, less the least size of what is between |
-| Open then close is what was there before, where the open added a pane | Opening adds one line inside one pane, and closing removes that line. No other place is written |
+| Open then close is what was there before, where the open added a pane | The new pane stands after the focused one, with one line between them. A close gives the pane's room to the pane before it, so that line is the one that goes. No other place is written |
+| A tree reads its own address as itself: `parse(print(t), &t) == t`, lines included | The address and the tree have the same rows, so every line of the tree is found again |
+| An address without the docked page moves no line, and the docked page's line comes back where the person put it | The other lines are matched by the pages beside them; the docked page's line is remembered as it leaves |
 | Another window size and back is the same layout | A window size writes nothing |
 | One layout has one spelling | Rows are flat, the axis alternates, and a row's places are in order |
 
-Four things to know before you accept these:
+The laws are tests in `crates/tiles/tests/laws/`, over random trees that are nested, turned and squeezed. Four things to know about them:
 
 - **Commuting has a condition.** In 1440 px with a least size of 200, move the first of the lines at 480 and 960 to 900, then the second to 1200: the first stops at 760. In the other order it reaches 900. "It stops and does not push" makes this so.
 - **A drag in a small window can cost the wide layout something.** Lines that the small window displaced are kept where the drag found them. The other choice is to leave their old places in the state; then a line nobody touched can jump during the drag, and the dragged line can miss the pointer. I tried that first, and it did both.
 - **A grid of two by two has two spellings, on purpose.** Two columns of two have one long vertical line; two rows of two have one long horizontal line. They look alike until you drag.
 - **An open does not always add a pane.** With `Beside::Replace` it closes the pages after the focus; at the policy's bound, and for a page of the same kind, it takes the focused pane's place. This is as today, and there a close is not its undo.
-
-A model of `stand` and the drag, for one row, was run on 100,000 random rows, 46,891 of them squeezed. In all of them the dragged line went to the pointer, no other line moved, no pane was under its least size and the places stayed in order; 58,817 pairs of moves that did not stop each other commuted. The model was a short script and is not in the repository; the laws become tests in `crates/tiles/tests/laws/` with the code.
 
 ## The questions
 
@@ -135,33 +147,43 @@ A model of `stand` and the drag, for one row, was run on 100,000 random rows, 46
 
 **(b) Panes that do not fit.** The tree keeps them and their lines. The window is drawn as if they were closed: their room goes to the drawn pane before them, else to the one after. A line that is still drawn stands at its fraction. When the room is back, so is the layout.
 
-- A drag may pass the place of a line that is not drawn; that line then takes the same place, and the pane between gets its least size when the room is back. The other choice is a line that stops at something nobody can see.
-- A row can be turned, when the window is tall and two panes fit only one above the other. Then the part of the desk the row spans is scaled to the pane it has: a line in the middle of its row stays in the middle. That is what `spans` and `drawn` are for.
+- A drag may pass the place of a line that is not drawn, or of one in a turned row, which is not drawn at its place. That line then takes the same place, and the pane between gets its least size when the room is back. Its old place is forgotten. The other choice is a line that stops at something nobody can see.
+- A row can be turned, when the window is tall and two panes fit only one above the other. Then the part of the desk the row spans is scaled to the pane it has: a line in the middle of its row stays in the middle. It is scaled by the part the whole row spans, also when some of its panes are not drawn.
+- **A turned row can be coarser than the pixels.** A row that spans a quarter of the desk has 1260 parts. Drawn over a window of more than 1260 px, two pixels can share a part. The line then stands at most half a part and half a pixel from where it was left: in 2000 px that is less than 1.3 px. With as many parts as pixels, or more, it stands on the pixel. The law `a_dragged_line_stands_where_it_was_left` states this bound and is tried in flat rows, rows inside rows and turned rows.
+- A pane that is given room can draw the row inside it another way: side by side again, or with more panes. The range of the line that gave the room can then be shorter than it was.
 
-**(c) Settling.** The line follows the pointer by the pixel. Within 8 px of 1/4, 1/3, 1/2, 2/3 or 3/4 of the desk, or of where the drag began, it stands exactly there. Back where it began, the line takes the place it had and not the pixel's. 8 px is half the gap: the pull is never wider than the line's own room. The arrow keys go to the next of those places, Home and End to the ends of the range, and a tap on the handle goes to the next place, as today. The rule is in Rust; the TypeScript host sends the pointer's pixel.
+**(c) Settling.** The line moves as far as the pointer does, from where it was drawn at the press. A finger that takes it 20 px beside the line does not make it jump. Within 8 px of 1/4, 1/3, 1/2, 2/3 or 3/4 of the desk, or of where the drag began, it stands exactly there. In a turned row these are parts of the pane the row fills. Back where it began, the line takes the place it had and not the pixel's. 8 px is half the gap: the pull is never wider than the line's own room.
+
+- The arrow keys go to the next of those places, and after the last one to the end of the range. Home and End go to the ends of the range. A tap on the handle goes to the next place, and from the last to the first.
+- Escape during the drag puts the line back, and so does a press that the browser takes away.
+- The rule is `Divider::pulled`, in Rust. The TypeScript host sends the pixel or the key.
 
 **(d) What holds a place.**
 
 - The tree holds it, and the device keeps the tree (`save`, `load`). The address holds none, so Back never moves a line, and a shared address says what is shown and not how wide the sender's screen was divided.
-- What a person does on the page (open, close, move, drag) gives a tree, and the host draws that tree and prints its address. Today the host prints the address and reads the tree back from it (`tiles.ts`, "the tree moves only when the address does"); without places in the address that would lose them.
-- `parse(address, &present)` is for an address that comes from outside: Back, a link, a paste. If a row has as many lines as the row at the same position in the present tree, it takes all their places. If not, a line is kept where the page before it, or else the page after it, stands on the same side of a line now. Any other line is opened by the opening rule.
-- So the README's law that `print` and `parse` keep the whole tree becomes: the whole tree but its lines. After a close and Back, the line of the pane that returns stands where the opening rule puts it.
-- The opening rule: a new line opens where the person last put a line between these two kinds of page, if that is inside the pane being split; else by the two pages' declared shares. This is a memory of one number for two kinds, read only when a line is made.
-- `tileshost::Shares` goes, with its guess. It exists because the tree did not hold what the person set, and it recognises a row by its kinds of page. That guess sets lines that stand. The memory above sets only a line that is new.
-- Kept addresses: each application strips the weights from its kept addresses once, in the pull request that takes the new `tiles`. No second reader stays. An old address with weights that arrives later opens its head page, because `parse` is total. This repository keeps no such address.
+- **An act first, then its address.** What a person does on the page (open, close, move, drag) gives a tree. The host draws that tree and prints its address. When the host then reads that address against the tree it has, nothing changes, lines included. That is the law `parse(print(t), &t) == t`, and it is the reason the host may print an address without places. A drag changes no address at all.
+- **During a drag nothing is kept.** The host draws each picture from the tree at the press, and keeps the last one when the line is let go. A page that comes into sight only because of the drag, and was not running, is blank until then.
+- `parse(address, &present)` is for an address that comes from outside: Back, a link, a paste. If a row has as many lines as the row at the same position in the present tree, it takes all their places. If not, a line is kept where the two pages beside it, else the page before it, else the page after it, stands at a line now. Any other line is opened by the opening rule.
+- So the README's law that `print` and `parse` keep the whole tree became: the whole tree but its lines. After a close and Back, the line of the pane that returns stands where the opening rule puts it.
+- **Which line goes when a pane is closed.** The pane before takes the room, so the line before goes. The first pane has none before it: its room goes to the pane after, with the line after. An open puts the new pane after the focused one, so a close right after an open removes the line that the open made.
+- **The opening rule.** A new line opens where the person last put a line between these two kinds of page along the same axis, if that is inside the pane being split; else by the two pages' declared shares. A line that opens moves no other line. The axis belongs to the key because a place across says nothing about a place down.
+- **What the device keeps.** The memory for the opening rule is one number for two kinds and an axis. It is in the same value as the tree (`Saved { root, habits }`), so there is one `save`, one `load` and no second store.
+- **A docked page.** Pins stay until part 2, and an application may print its address without the docked page: it does `Release` before `print`. The row that `parse` then reads has one line fewer than the row on the screen. The lines between the other pages stay where they are, and when the page is docked again its line stands where the person put it. The law is `an_address_without_the_docked_page_moves_no_line`. It has one exception: a line at the very end of its panes' room leaves a pane without any, so it is not remembered.
+- `tileshost::Shares` is gone, with its guess. It existed because the tree did not hold what the person set, and it recognised a row by its kinds of page. That guess set lines that stand. The memory above sets only a line that is new.
+- **Kept addresses.** Each application strips the weights from its kept addresses once, in the pull request that takes the new `tiles`: after the `~`, it deletes the digits that follow a `(` or a `,`. No second reader stays. An old address with weights that arrives later opens its head page, because `parse` is total. This repository keeps no such address.
 
-**(e) A line a finger can take** (the row `tilehandle` of the plan)**.** The line keeps its look: 1 px, and a handle of 4 by 44 px. One style makes the part that takes a press `--tap` wide, 44 px, along the whole line, where the main pointer is a finger. It reaches 14 px into each pane; a page's text starts at 16 px. With a mouse the press area stays the 16 px gap, because 14 px more would cover the scroll bar of the pane before it. A scroll that starts within those 14 px takes the line instead of the page: that is the price for a finger.
+**(e) A line a finger can take** (the row `tilehandle` of the plan)**.** The line keeps its look: 1 px, and a handle of 4 by 44 px. One style of `components.css` makes the part that takes a press `--tap` wide, 44 px, along the whole line, where the main pointer is a finger. A line that cannot move keeps the gap. The area reaches 14 px into each pane; a page's text starts at 16 px. With a mouse the press area stays the 16 px gap, because 14 px more would cover the scroll bar of the pane before it. A scroll that starts within those 14 px takes the line instead of the page: that is the price for a finger.
 
-## What goes
+## What went
 
-| Goes | Because |
+| Gone | Because |
 |---|---|
 | `apportion.rs` (72 lines), `Split::stops`, `binds` | `stand` |
-| `Share` in the tree, the address and `Act::Resize`; `Policy::steps` | The act is `Slide { before, after, to: Place }` |
+| `Share` in the tree, the address and `Act::Resize`; `Policy::steps` | The act is `Slide { before, after, to, others }`; `others` are the lines the window displaced |
 | `Tiles::reshared` and `tileshost/src/shares.rs` (124 lines) | The tree holds what the person set |
-| `Stop` in `tiles`, `Notch` on the wire, and `nearest`, `stepped`, `snap` in `tiles.ts` | The wire carries the line's range and place |
+| `Stop` in `tiles`, `Notch` on the wire, and `nearest`, `stepped`, `snap` in `tiles.ts` | The wire carries the line's range and where it is drawn, and takes a `Pull`: a pixel or a key |
 
-`Move` swaps what two neighbouring panes hold, and the line between them stays. `Put` is a close and an open. `Hold` opens a pane at the end and takes its room from the last pane alone; `Release` gives it back.
+`Move` swaps what two neighbouring panes hold, and the line between them stays. `Put` is a close and an open, so a pane put away and put back has two new lines. `Hold` opens a pane at the end and takes its room from the last pane alone; `Release` gives it back.
 
 `Page::share` stays as what a page declares about its first width. Nothing else reads it.
 
@@ -209,6 +231,7 @@ A line inside a path comes back where it was. If the pane is narrower now and th
 - After a link, Back gives the pages and the focus of before.
 - `open(a)` twice is `open(a)` once.
 - `open(a)` moves no line between panes. Only the content of one pane changes.
+- A close and then the application's button gives its path back, with the page and the focus of before.
 - `open(b)` then `open(a)` gives the desk with `a` where you were in it, if `a` had the focus and `b` was on no pane.
 - With one desk, nothing on the screen speaks of desks.
 
@@ -222,7 +245,7 @@ The second law costs a behaviour. Today a press on the application you are in go
 | The button of one on another pane | That pane fills the screen | That pane takes the focus | The same, on this desk only |
 | The button of one that is on no pane | It fills the screen, where you were in it | The focused pane shows it, where you were in it | The same; the other desk does not change |
 | "Beside…", then an application | Not shown: no room | A new pane after the focused one; shown while one more fits | The same |
-| "Close Today", at the head of a pane | The neighbour fills the screen. Shown while the desk has two panes; a pane out of sight is brought in by its crumb first, so two presses | The neighbour takes its room; shown while the desk has two panes | The same |
+| "Close Today", at the head of a pane | The neighbour fills the screen, and Today's path goes to `left`. Shown while the desk has two panes; a pane out of sight is brought in by its crumb first, so two presses | The neighbour takes its room; shown while the desk has two panes | The same |
 | A crumb | That page; no page is closed | That page; no page is closed | The same |
 | A link | That page, after this one | That page, beside this one | The same |
 | Back | Where you came from | Where you came from | Where you came from, on the desk it was on |
@@ -274,6 +297,28 @@ Making a pane bigger fits the model and is not proposed here. It is a way of loo
 
 `Pin`, `Hold`, `Release`, the docking code in `act.rs`, `Unfit::Pin`, `Unfit::Twin`, `Unfit::Root`, `switch`, `Tiles::workspace`, and the words "workspace" and "named by its page". A page that is pinned today is a page somebody puts beside another.
 
+**A page that follows the focus.** One application docks a page about whatever page has the focus, and changes its address with `Hold` each time the focus moves. `Hold` goes. The page becomes an ordinary application in an ordinary pane, and it reads the focus as an input. It is about *the last page in focus that is not its own*. The application keeps that one value beside its other state; the tree and `open` have no rule for it, and the pane's address does not change.
+
+| | What the person sees |
+|---|---|
+| "Beside…" and its name are pressed | A new pane after the focused one, about the page the person was on |
+| The focus moves to another page | The pane stands still and shows what it says about that page |
+| The focus moves into the pane itself | It keeps the page it was about. A person can read, press and type in it |
+| The page it was about is closed | It keeps that page until another one has the focus |
+| It is opened from a link, before any other page had the focus | It says that it is about no page yet |
+| On a phone | Its button fills the screen with it, about the page the person came from. Back gives that page again |
+
+Two things differ from the docked page of today. A link in it adds to its own path, where today the page opens beside the page before it. And if it has the focus and another application's button is pressed, it gives way like any pane; its own button brings it back.
+
+**What "Close" does with the path.** The path of the closed pane goes to `left`, whole. The application's button then brings back the message you were in, not the inbox. "Close" and a press on another application's button treat a path in the same way, so nothing on the desk is lost by either.
+
+**Closing only the message.** In a wide window one pane draws the inbox and the message, and "Close Mail" closes both; it says the application's name for that reason. No button closes the message alone, because nobody needs one:
+
+- Another message takes its place, since the two are of one kind.
+- Back, right after the link, takes it away.
+- For more room for the inbox, the line between them moves.
+- When the message itself is gone, because it was archived or deleted, the application closes that page: the act `Close` on a path stays, and a program may use it.
+
 # Both parts
 
 ## What the person sees
@@ -319,6 +364,6 @@ Moving a line and opening a pane happen on the device. They send nothing, so the
 
 ## The order of the work
 
-1. `Place`, `Row`, `stand`, `Slide` and their laws in `tiles`; then `tileshost`, the host's drag, the press area, and every example with a line. One pull request.
+1. Done: `Place`, `Panes`, `stand`, `Slide` and their laws in `tiles`; `tileshost`, the host's drag and the press area. One pull request.
 2. `Path`, `Desk`, `open` in `tiles` and the demo. One pull request, after the first is merged. Beside the laws stands one whole journey in the demo, at 412 and at 1440 px: open an item in one application, its message in another, then the talk about it; each page is in the path of the item; Back, twice, leads to the item. It runs a second time with the message already open in a pane of its own. If the code shows that the model is wrong somewhere, this note says so and the work stops there; no special case is added to keep the model.
 3. Each application takes a new revision in its own repository, and strips its kept addresses there.

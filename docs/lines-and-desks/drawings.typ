@@ -113,44 +113,7 @@
   pane(908pt, bar, 532pt, H, [Thursday], day(), close: [Close Calendar])
 })
 
-// 9 to 12: three panes, and the first line dragged. Every width is written in its pane.
-#let D = 540pt
-// Where a line stood or may come to stand, marked under the panes.
-#let mark(x, c, body) = {
-  at(x, D - 74pt, line(length: 74pt, angle: 90deg, stroke: (paint: c, dash: "dashed", thickness: 1.5pt)))
-  at(x + 8pt, D - 24pt, small(body, c: c))
-}
-#let three(a, b, taken: false, extra: none, ..widths) = window(1440pt, D, {
-  let w = widths.pos()
-  extra
-  let labelled(px, body) = { text(weight: 600, fill: act)[#px px]; v(4pt); body }
-  pane(0pt, 0pt, a - gap / 2, D, [Inbox], labelled(w.at(0), inbox))
-  line-at(a, 0pt, D, taken: taken)
-  pane(a + gap / 2, 0pt, b - a - gap, D, [The plan], labelled(w.at(1), thread(5)))
-  line-at(b, 0pt, D)
-  pane(b + gap / 2, 0pt, 1440pt - b - gap / 2, D, [Today], labelled(w.at(2), today))
-})
-#three(480pt, 960pt, 472, 464, 472)
-#three(640pt, 960pt, taken: true, 632, 304, 472, extra: {
-  at(640pt - tap / 2, 0pt, rect(width: tap, height: D, fill: chosen))
-  mark(480pt, note, [it stood here])
-  mark(720pt, act, [the half: it settles within 8 px])
-  at(640pt - 18pt, D / 2 + 18pt, circle(radius: 18pt, stroke: 2pt + act, fill: act.transparentize(80%)))
-})
-#three(720pt, 960pt, 712, 224, 472)
-// The same drag as `tiles::arrange` draws it with the weights 2, 1 and 1.
-#window(1440pt, D, {
-  let (a, b) = (712pt, 1080pt)
-  let labelled(px, c, body) = { text(weight: 600, fill: c)[#px px]; v(4pt); body }
-  mark(963pt, danger, [it stood here])
-  pane(0pt, 0pt, 704pt, D, [Inbox], labelled(704, act, inbox))
-  line-at(a, 0pt, D)
-  pane(720pt, 0pt, 352pt, D, [The plan], labelled(352, act, thread(5)))
-  line-at(b, 0pt, D)
-  pane(1088pt, 0pt, 352pt, D, [Today], labelled(352, danger, today))
-})
-
-// 13: the line and its press area, four times their size.
+// 9: the line and its press area, four times their size.
 #window(900pt, 400pt, {
   let z(x) = x * 4
   let mid = 450pt
@@ -172,5 +135,5 @@
   at(mid - z(gap) / 2 - z(16pt), 0pt, line(length: 400pt, angle: 90deg, stroke: (paint: danger, dash: "dotted", thickness: 1.5pt)))
 })
 
-// 14: the phone of picture 3, after a press on "Today" in the row of crumbs.
+// 10: the phone of picture 3, after a press on "Today" in the row of crumbs.
 #phone("Today", [#link[The plan] #h(1fr) *Today*], [Today], today, beside: "Mail", close: [Close Today])
