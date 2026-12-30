@@ -619,9 +619,9 @@ where
 impl<S: Compiles, F: Faces<S>> Circuit<S, F> {
     /// The WebAssembly module that computes what the [run](Circuit::start) does, a block of ticks at a time.
     ///
-    /// Each layer that somebody hears has locals of its own, for eight places at most, and an engine may refuse a function
-    /// with too many of them: V8 does with more than 50,000. The calls of [`call_each`](crate::Sheet::call_each) are one
-    /// loop, so their number does not count.
+    /// Each layer that somebody hears has locals of its own, for eight places at most, and more where it hears another in runs
+    /// of its places. An engine may refuse a function with too many of them: V8 does with more than 50,000. The calls of
+    /// [`call_each`](crate::Sheet::call_each) are one loop, so their number does not count.
     #[must_use]
     pub fn compile(&self) -> Compiled {
         let circuit = self.written_out();

@@ -355,8 +355,8 @@ pub trait Values<S: Set>: Sized {
     fn get(ports: &Self::Ports, store: &Store<S>) -> Self;
 }
 
-/// [`Values`] that each have one place: a plain value, `[K; 1]` and a tuple of those. [`Sheet::call_each`] uses a definition of them at
-/// `N` places.
+/// [`Values`] that each have one place: a plain value, `[K; 1]` and a tuple of those. [`Sheet::call_each`] uses a definition of
+/// them at `N` places.
 pub trait Single<S: Set>: Values<S> {
     /// The signals of these values in each of `N` places.
     type Each<'p, C: Clock, const N: usize>: Copy;
