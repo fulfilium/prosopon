@@ -33,7 +33,7 @@ pub const SELECT: Both = Both::new(0x1b, 0x52);
 
 pub const I32_IS_ZERO: Instruction = Instruction::Plain(0x45);
 pub const DROP: Instruction = Instruction::Plain(0x1a);
-pub const I32_EQUAL: Instruction = Instruction::Plain(0x46);
+pub const I32_DIFFERS: Instruction = Instruction::Plain(0x47);
 pub const I32_ADD: Instruction = Instruction::Plain(0x6a);
 pub const I32_SUBTRACT: Instruction = Instruction::Plain(0x6b);
 pub const I32_MULTIPLY: Instruction = Instruction::Plain(0x6c);
@@ -322,6 +322,11 @@ impl Function {
         self.code.extend([0x04, 0x40]);
     }
 
+    /// From here on it is what is done when the truth does not hold.
+    pub fn otherwise(&mut self) {
+        self.code.push(0x05);
+    }
+
     pub fn close(&mut self) {
         self.code.push(0x0b);
     }
@@ -367,23 +372,6 @@ impl Function {
         self.size(places);
         self.write(I32_ADD);
         self.set(place);
-    }
-
-    /// The least of these numbers.
-    pub fn least(&mut self, first: Local, others: &[Local]) -> Local {
-        let mut least = first;
-        for next in others {
-            let less = self.local(Lane::Truth, Width::One);
-            self.get(least);
-            self.get(*next);
-            self.get(least);
-            self.get(*next);
-            self.write(I32_BELOW);
-            self.write(SELECT.one);
-            self.set(less);
-            least = less;
-        }
-        least
     }
 
     /// A local for a whole number, which is 0 whenever the function comes here.

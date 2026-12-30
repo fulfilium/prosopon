@@ -172,11 +172,15 @@ with its own place is due. In which order it takes them is the set's to say,
 because it is part of the value: the sum of §5 adds down eight lanes, for the sake of a processor, and that order would give
 the letters of a text in disorder.
 
-**A place at rest can be left out**, and the equations say when. Put 0 for what wakes it, the first value for each delay,
-and "some finite number" for the rest, with `0 * finite = 0`. When each delay gets its first value again and the output is
-0, the place can be left out until something wakes it. The sum is then the same up to the sign of a zero. A compiler can
-check this for each circuit, and today a person does. A number that decays never arrives at 0, so a circuit that wants to
-sleep says with an `if` from where on it is silent.
+**A run at rest can be left out**, and the equations say when. A number that decays never arrives at 0, so a circuit that
+wants to sleep says with an `if` from where on it is silent, by a truth of the one that a run belongs to:
+`x[n] = if sounds[key[n]] then … else 0`. Put `false` for that truth in the equations of one tick. The run is at rest at a
+tick at which the truth is false, if each value of it that somebody hears then has become a constant. With `true` it is the
+same: a run whose choices stand the other way round rests while the truth holds. This is asked of one tick and not of a
+history: what a delay gave before does not matter, because what it takes is the constant. So it holds bit
+for bit, and a compiler checks it for each circuit (§8). It works the equations out on constants and assumes nothing of the
+other values. `x * 0` is no constant while `x` is not known: `x` may be infinite or not a number, and below zero it gives
+`-0`. So the `if` stands around the product and not in it.
 
 A list whose keys a store decides, such as the rows of a page, is not this. It is `Keyed`, in Rust, and stays there.
 
@@ -357,6 +361,9 @@ once, or at many places, in how many the change of one equation parts some delay
 many a change of the inputs is heard at a delay exactly when its delay says, and how many have a run of one place beside
 longer ones, for each set, because a circuit that does none of these proves little. Another counts, for the compiler, how
 many of them test a truth in a loop, and how many join all places of a loop, several runs of them, or the runs of two maps.
+A third counts how many have a loop that goes past runs at rest (§8): 89 of 500. In 66 of these some run falls asleep, in
+79 one stays asleep from one tick to the next and in 60 one wakes. 87 leave the constant in what a delay keeps, 25 in the
+sum of a run at rest and 45 in a sum of more than that, and 31 have a run without a place.
 
 The law of the text is one for these pairs and not for any two circuits: the text leaves out what §5 says it does, so the sum
 of one value in eight places reads as the sum of it in four.
@@ -395,7 +402,7 @@ The two do not give the same bits, because the looper adds up each string first 
 
 **The time of 88 hammers on their strings** was measured in the same way, with the numbers of the looper (at 750ab83): 88
 keys, 236 strings and 10,344 partials, where a key has 48 to 336. The Rust is the `step` of all 88 keys, without the body,
-and no key sleeps. The circuit has a module of 35,581 bytes, of which 12,037 are its tables, and a state of 214,192. Its
+and no key sleeps. The compiler of that time asked no owner of a run. Its circuit has a module of 35,581 bytes, of which 12,037 are its tables, and a state of 214,192. Its
 largest function has 796 local variables. To compile it takes 1.1 ms.
 
 | | The Rust, µs a tick | The compiled circuit, µs a tick | Circuit / Rust |
@@ -417,7 +424,45 @@ One key alone, whose partials are 96 on three strings, gives the bits of its Rus
 7.5e-8 apart from the Rust, where the greatest value was 0.057, because the looper adds the force of one key after another
 and `sum` adds down eight lanes.
 
-Not tried: the check of §4 by a circuit.
+**The time of runs at rest** was measured with the same 88 keys (at 1bb252e of the looper), after the compiler had learned
+to go past them (§8). The circuit has one more input, a truth for each key that says whether its damper is up. A key is
+worked out when it is struck, when its partials had more than a small energy at the sample before, or when its damper is up
+and some other key moves. Else its partials are 0, by an `if` on the truth of the key. The machine was an Intel Xeon at 2.30
+GHz with Node 22.24.0, and the numbers are medians of 525 blocks of 128 ticks, in µs a tick. All four modules took each
+block in turn. Two circuits with the same equations gave the same bits.
+
+| | No `if`, before | No `if`, now | With the `if`, before | With the `if`, now |
+|---|---|---|---|---|
+| all keys are at rest | 8.00 | 6.89 | 14.92 | 0.92 |
+| ten keys are struck and held, the others are damped | 8.01 | 6.84 | 15.62 | 2.47 |
+| ten keys are struck and held, all dampers are up | 7.63 | 6.86 | 18.00 | 8.85 |
+| all keys are struck, all dampers are up | 7.82 | 6.91 | 16.32 | 8.24 |
+| the bytes of the module | 35,028 | 25,504 | 38,254 | 28,752 |
+
+A circuit in which nothing rests is faster too, because its loops read what belongs to an owner once for a run and not once
+for each eight. The circuits of the two tables before the hammers have no long runs, and their modules have the same bytes
+as before.
+
+The least that is worked out for a key at rest is its hammer and the constants of its rows in the first tick of a block.
+With all dampers up nothing rests, and the rule makes the circuit dearer by 2 µs than it is now without the rule. That is
+the energy of each partial, and the hammer's push in a second pass. The equations can give each partial its push when the
+next tick begins, in the pass that turns it. Then the energy is known one tick later, so whether a key sleeps is decided one
+tick later too.
+
+**From which length a stop at a run pays** was measured on loops over 1,536 places with an `if` on the owner of each run,
+against the same module without a stop, in Node on the same machine. The numbers are the time with the stop over the time
+without. The small loop has one delay, a product and a sum, and the large one turns two numbers as a partial does.
+
+| Places of a run | small: all awake | all at rest | half, new at each tick | large: all awake | all at rest | half, new at each tick |
+|---|---|---|---|---|---|---|
+| 8 | 0.76 | 0.46 | 3.26 | 0.77 | 0.16 | 0.72 |
+| 16 | 0.55 | 0.31 | 1.37 | 0.63 | 0.12 | 0.40 |
+| 24 | 0.49 | 0.28 | 0.42 | 0.57 | 0.10 | 0.34 |
+| 48 | 0.43 | 0.27 | 0.35 | 0.61 | 0.07 | 0.36 |
+
+What makes short runs dear is a truth that changes at random at each tick, because the processor guesses it wrong at each
+run. From 24 places on the stop was never dearer, so a loop stops where the runs that are not empty have
+that many on average.
 
 ## 8. The syntax as a type
 
@@ -492,7 +537,7 @@ A `sum`, or another operation that hears nothing but runs of one map, is worked 
 joins, when each of these runs is whole eights and none is empty. A place has the same lane in its run as in the row
 then, so the eight places of a round go to the eight lanes, and the bits are those of §5. The loop goes from one end of
 a run to the next, and at an end the lanes are joined across and begin again. It does so for each map whose runs it
-joins, however they lie, and a loop that joins nothing, or all its places, has no ends inside. What hears the sum comes
+joins, however they lie. What hears the sum comes
 after the loop. What a delay keeps stands in memory once, so its new value is written there in a loop only when no later
 loop, and no later round of the same one, hears the old one, and else at the end of the tick. Other runs are joined
 after the loop that works out their places: a run is loaded eight places at a time, and what is left of it one place
@@ -522,6 +567,35 @@ has as many of its own. A side that is tested in a loop waits for its truth, als
 a definition that rests behind an `if` saves its work in a call at many places too, where eight that stand together
 rest. Each output of the hammer is `if flies then … else …`, so a key at rest takes a fifteenth of its time in contact.
 `exp`, `ln` and `power` have no case of their own in the compiler.
+
+**A loop stops where a run ends.** The runs of a map are whole eights of places, so no eight is in two runs. The compiler
+cuts the places of a loop wherever a run ends of a map that the loop has to do with. Between two cuts each of these maps
+stays in one run, and one table for each map says in which. When the loop comes to a cut it ends the sums of the runs that end
+there, and reads once what the owners of the places up to the next cut have. So an owner is read once for its run, and
+again where another map cuts that run. A map whose sum is taken in the loop needs whole eights alone. To read an owner so,
+the runs that are not empty must have 24 places or more on average (§7), and otherwise each place looks its owner up.
+
+**A loop goes past a run at rest** (§4). It asks the truth of the owner when it comes to the run, before it reads a row.
+When the run is at rest it works nothing out there and reads nothing. The compiler finds the constants with the code of the
+run. It puts the truth into the equations, and works out each layer that hears constants alone. A loop goes past the runs
+of a truth when everything that it leaves is such a constant, or is not heard while the truth is so. It leaves the constants
+in this way:
+
+- A row that stands at one place from tick to tick, which is what a delay keeps and what a later loop hears, gets the
+  constant in the first tick at rest of each block, and so does the sum of a run at rest. After that they hold it. Which
+  runs have it is remembered from tick to tick and not from block to block, so it is no part of the state, and a program
+  that sets the state between two blocks cannot make it wrong.
+- A row of the outputs stands elsewhere at each tick, so it gets the constant at each tick.
+- A sum that also has places of other runs takes the constant once for each eight of the run, without a row to read it
+  from, because a sum of numbers with a fraction depends on how often it takes one.
+
+So what is heard afterwards never comes from a stale row. A value that is heard only where the truth holds has no constant
+and needs none: its row keeps what it had, and nobody reads it. A value that is heard elsewhere too, such as an output of
+the `opened` circuit, keeps the loop from going past, unless it is a constant at rest itself.
+
+A loop asks for one truth. Two banks with the same number of places can share a loop, and when each has a truth of its own,
+neither is passed. In a run that is awake the truth is known as well, so the rounds there have neither the choice nor a
+test of it.
 
 **The bytes have the types of the circuit.** `Compiled<S, F>` keeps the faces of its circuit. For the face at a clock,
 `write` puts an input into the bytes of one tick, and `read` takes an output from them, both by the walk over arrays and
@@ -676,6 +750,9 @@ circuit.
    to. With 88 hammers on the 10,344 partials of the looper the circuit takes 1.6 times the time of the Rust while the
    hammers rest, and half of it while they are on their strings (§7). It was to take at most twice. For that a loop skips a
    side of an `if` that no place of the eight needs, and a `sum` is added up in the loop over its places (§8).
+7. Done: a loop goes past a run whose owner is silent (§4, §8). It brought no function, no type and no construct: the author
+   writes an `if` on the truth of the owner. The 88 keys take 0.9 µs a tick at rest and 2.5 with ten of them held, where
+   they took 8 (§7). With all dampers up nothing rests and they take 8.9.
 
 ## 10. Not taken
 

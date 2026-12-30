@@ -57,6 +57,9 @@ const WHOLE: usize = 16;
 const DOUBLE: usize = 22;
 /// Long enough for runs of more than eight, and for more than one way to cut it into whole eights.
 const LONG: usize = 48;
+/// Long enough for a loop to go past the runs, for each of `FEW` and for each of `PLACES`.
+const RESTING_FEW: usize = 24 * FEW;
+const RESTING: usize = 24 * PLACES;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Sound;
@@ -156,10 +159,18 @@ impl<'a> Tape<'a> {
     /// eights alone, or at whole pairs.
     fn runs<const MANY: usize, const FEW: usize>(&mut self) -> Spans<MANY, FEW> {
         let grain = [1, 2, 8, 8][self.below(4)];
+        self.runs_of(grain)
+    }
+
+    /// Runs that end at whole grains, if the places can be cut so.
+    fn runs_of<const MANY: usize, const FEW: usize>(&mut self, grain: usize) -> Spans<MANY, FEW> {
         let grain = if MANY.is_multiple_of(grain) { grain } else { 1 };
         let mut lengths = [0; FEW];
         if MANY.is_multiple_of(FEW) && self.below(3) == 0 {
             lengths = [MANY / FEW; FEW];
+        } else if FEW > 0 && self.below(4) == 0 {
+            // One run has all places.
+            lengths[self.below(FEW)] = MANY;
         } else {
             for _ in 0..MANY / grain {
                 lengths[self.below(FEW)] += grain;
@@ -490,6 +501,24 @@ impl<'p, S: Grows, C: Clock, const N: usize> Shelves<'p, S, C, N> {
         });
     }
 
+    /// One of these signals where a truth holds, or where it does not, and else a constant, often the first of the edges.
+    fn or_constant<K: Drawn<S>>(
+        &mut self,
+        truth: Signal<'p, S, C, bool, N>,
+        sheet: Sheet<'p, S>,
+        tape: &mut Tape<'_>,
+    ) -> Signal<'p, S, C, K, N> {
+        let one = self.pick(sheet, tape);
+        let constant = sheet.always(match tape.below(6) {
+            0 => tape.value(),
+            _ => K::edges().swap_remove(0),
+        });
+        match tape.below(3) {
+            0 => choose(truth, constant, one),
+            _ => choose(truth, one, constant),
+        }
+    }
+
     /// A delay of one of these signals.
     fn held<K: Drawn<S>>(&mut self, sheet: Sheet<'p, S>, tape: &mut Tape<'_>) {
         let now = self.pick::<K>(sheet, tape);
@@ -677,10 +706,12 @@ impl<'t, 'c> Growth<'t, 'c> {
             },
             12 => {
                 let pool = C::pool(pools);
-                match self.tape.below(4) {
+                match self.tape.below(8) {
                     0 => self.of_runs::<S, C, PLACES, PLACES>(sheet, pool),
                     1 => self.of_runs::<S, C, DOUBLE, PLACES>(sheet, pool),
                     _ if called => self.of_runs::<S, C, PLACES, FEW>(sheet, pool),
+                    2 | 3 => self.at_rest::<S, C, RESTING_FEW, FEW>(sheet, pool),
+                    4 | 5 => self.at_rest::<S, C, RESTING, PLACES>(sheet, pool),
                     _ => self.of_runs::<S, C, LONG, FEW>(sheet, pool),
                 }
             }
@@ -749,6 +780,72 @@ impl<'t, 'c> Growth<'t, 'c> {
         }
         S::across(&mut pool.one, &mut few, &Spans::whole(), sheet, self.tape);
         S::across(&mut pool.one, &mut many, &Spans::whole(), sheet, self.tape);
+        self.in_runs(sheet, &mut pool.many, &mut few);
+    }
+
+    /// Signals that are constant in each run whose owner has some truth, and need what they were before in the others.
+    fn at_rest<'p, S: Grows, C: Side, const MANY: usize, const FEW: usize>(
+        &mut self,
+        sheet: Sheet<'p, S>,
+        pool: &mut Pool<'p, S, C>,
+    ) {
+        let (runs, some) = (self.tape.runs_of(8), self.tape.runs::<FEW, PLACES>());
+        let mut few: Shelves<'p, S, C, FEW> = pool.one.in_each(sheet, self.tape);
+        // Each owner has a truth of its own, so one is at rest while another is awake.
+        let given = pool.many.pick::<bool>(sheet, self.tape).along(&some);
+        let moves = pool.many.pick::<S::Value>(sheet, self.tape).along(&some);
+        let mut inside = pool.one.in_each(sheet, self.tape);
+        inside.put(moves.along(&runs));
+        // This hears constants alone, and has other runs.
+        let level = [(); 2].map(|()| sheet.always(self.tape.value()));
+        let level: Signal<'p, S, C, S::Value, FEW> =
+            choose(S::Value::test(level[0], level[1]), level[0], level[1]);
+        // Mostly a loop stops at these too, and else they have a row.
+        let level = level.along(&[self.tape.runs(), self.tape.runs_of(8)][self.tape.below(2)]);
+        let cuts = (
+            latest::<C, C, bool, FEW>(self.tape.value::<S, _>()),
+            latest::<C, C, S::Value, MANY>(self.tape.value()),
+        );
+        let mut left = sheet.feedback(cuts, |(was, before)| {
+            // The truth may be of the tick before, and be worked out anew before a loop asks for it.
+            let truth = [given, was][self.tape.below(2)];
+            let truth = truth.along(&runs);
+            if self.tape.below(2) == 0 {
+                inside.put(latest::<C, C, bool, MANY>(self.tape.value::<S, _>()).of(truth));
+            }
+            inside.put(before);
+            let mut sums = Shelves::new();
+            sums.put(few.pick::<S::Value>(sheet, self.tape));
+            for _ in 0..2 {
+                S::across(&mut sums, &mut inside, &runs, sheet, self.tape);
+            }
+            let sum = sums.pick::<S::Value>(sheet, self.tape);
+            let wakes = S::Value::test(sum, few.pick(sheet, self.tape));
+            for _ in 0..3 {
+                // An operation hears the last ones the most.
+                inside.put([sum.along(&runs), before, level][self.tape.below(3)]);
+                S::operation(&mut inside, sheet, self.tape);
+            }
+            let mut left = Shelves::new();
+            let next = inside.or_constant::<S::Value>(truth, sheet, self.tape);
+            left.put(next);
+            left.put(inside.or_constant::<S::Other>(truth, sheet, self.tape));
+            left.put(inside.or_constant::<bool>(truth, sheet, self.tape));
+            S::operation(&mut left, sheet, self.tape);
+            ((wakes, next), left)
+        });
+        let other = self.tape.runs();
+        for runs in [&runs, &other] {
+            S::across(&mut few, &mut left, runs, sheet, self.tape);
+            S::across(&mut pool.one, &mut few, &Spans::whole(), sheet, self.tape);
+        }
+        S::across(&mut pool.one, &mut left, &Spans::whole(), sheet, self.tape);
+        // One that is heard at rest too, so that no loop may go past.
+        if self.tape.below(4) == 0 {
+            // Along the other runs it is heard outside the loop.
+            let runs = [&runs, &other][self.tape.below(2)];
+            S::across(&mut few, &mut inside, runs, sheet, self.tape);
+        }
         self.in_runs(sheet, &mut pool.many, &mut few);
     }
 
