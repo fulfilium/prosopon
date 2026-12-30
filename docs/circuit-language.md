@@ -557,8 +557,9 @@ added rows have the kind of their layer and no Rust type: a program finds the ki
 
 A value inside is what its equation gives at that tick, in the run and in the module, also when nothing hears it. The
 module skips a layer that only an untaken side of a choice hears, and an output is heard, so the opened module works it out
-and pays for that. The person sees what the equations say, also at a rest, where this can be a logarithm of a number below
-zero. A value on another clock than the one a program plays is in the records of its own clock.
+and pays for that. Where a definition says that it has no value, as `ln` does of a number below zero, the added output is
+still what its equations give, which can be any number. A program that shows it has to leave that sample out: at a rest,
+this is often so inside `power`. A value on another clock than the one a program plays is in the records of its own clock.
 
 `Compiled` has what a circuit costs in memory and in bytes: the length of its state, `free` with the rows of its loops,
 and the length of its module. `crates/circuits` writes the bytes of the module itself, because the compiler needs few
