@@ -97,7 +97,7 @@ impl Sketch {
         match self {
             Sketch::Path(pages, at) => {
                 let app = apps.next().expect("an application for each pane");
-                let (pages, at) = from(app, pages, at);
+                let (pages, at) = from(&app, pages, at);
                 Sketch::Path(pages, at)
             }
             Sketch::Row(parts, at) => {
@@ -109,23 +109,16 @@ impl Sketch {
 }
 
 fn path(pages: Vec<(u16, Pg)>, at: usize, across: Room) -> Path<Pg> {
-    match pages.as_slice() {
-        [(_, page)] => Path::One(page.clone()),
-        _ => {
-            let placed = rooms(pages, across);
-            Path::Row(panes(
-                placed
-                    .into_iter()
-                    .map(|(line, _, page)| (line, page))
-                    .collect(),
-                at,
-            ))
-        }
+    if let [(_, page)] = pages.as_slice() {
+        return Path::One(page.clone());
     }
+    let placed = rooms(pages, across).into_iter();
+    let placed = placed.map(|(line, _, page)| (line, page));
+    Path::Row(panes(placed.collect(), at))
 }
 
 /// The path of `app` through `pages`, each once; the first of them gives its weight to `app`.
-fn from(app: Pg, pages: Vec<(u16, Pg)>, at: usize) -> (Vec<(u16, Pg)>, usize) {
+fn from(app: &Pg, pages: Vec<(u16, Pg)>, at: usize) -> (Vec<(u16, Pg)>, usize) {
     let mut out: Vec<(u16, Pg)> = Vec::new();
     let pages = pages.into_iter().enumerate();
     for (i, (weight, page)) in pages {
@@ -207,9 +200,9 @@ pub fn start() -> impl Strategy<Value = Start> {
             .prop_map(move |(axis, sketch, apps, kept)| {
                 let mut apps = apps.into_iter();
                 let panes = sketch.named(&mut apps).tree(axis);
-                let left = kept.into_iter().zip(apps).map(|((pages, at), app)| {
-                    let (pages, at) = from(app, pages, at);
-                    path(pages, at, (0, Place::PARTS))
+                let left = kept.into_iter().zip(apps).map(|((through, at), app)| {
+                    let (through, at) = from(&app, through, at);
+                    path(through, at, (0, Place::PARTS))
                 });
                 let saved = Saved {
                     panes,

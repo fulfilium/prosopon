@@ -26,8 +26,8 @@ pub enum Act<P> {
     /// the focus as in `Open`, and nothing changes on a desk with as many panes as the policy lets.
     Beside(P),
     /// Removes the page in focus from its path. The page before it takes its room and the focus, so
-    /// the line before it goes and every other line stays; a close right after a link leaves the
-    /// path as it was. The first page stays, for a path is always in its application.
+    /// the line before it goes and every other line stays; a close right after a link that added a
+    /// page leaves the path as it was. The first page stays, for a path is always in its application.
     Close,
     /// Removes the pane that holds the page `Id`, and keeps its path for the next `Open` of its
     /// application. The pane before it takes its room, and its focus if it had it; for the first

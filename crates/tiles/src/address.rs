@@ -45,9 +45,9 @@ pub fn print<P: Address>(desk: &Desk<P>) -> String {
     format!("{head}~{tree}")
 }
 
-/// Total, and the inverse of `print`: `parse(&print(&d), &d)` is `d`, but for the ids of the pages
-/// on its panes, which are fresh, after those of `desk`: a host that keeps a live tile across an
-/// address matches the pages itself. It answers only well-formed desks (`Desk::check`). A tree that
+/// Total, and the inverse of `print`: `parse(&print(&d), &d)` is `d`. A page that `desk` has in the
+/// path of the same application, on a pane or kept, has the id it has there; any other has a fresh
+/// one. It answers only well-formed desks (`Desk::check`). A tree that
 /// is malformed, or not well formed, reads as the whole string's page if the page reads it, else as
 /// its head alone. A page alone is one pane, whose path is the page's `home` chain. A string that
 /// names no page leaves the desk as it is.
@@ -86,7 +86,16 @@ pub fn go<P: Address>(s: &str, desk: &Desk<P>) -> Desk<P> {
 
 /// `desk` with the panes `tree`, whose lines say nothing.
 fn shown<P: Address>(tree: &Tree<P>, desk: &Desk<P>) -> Desk<P> {
-    let read = desk.grow(tree);
+    let paths = || desk.panes.paths().into_iter().chain(&desk.left);
+    let read = desk.grow(tree, &|path, page| {
+        let app = application(path.first());
+        let stood = paths().find(|path| application(path.first().page()) == app)?;
+        stood
+            .pages()
+            .into_iter()
+            .find(|l| l.page() == page)
+            .cloned()
+    });
     let left = desk.left.iter().chain(desk.panes.paths());
     let left = left.filter(|path| read.shows(path.first().page()).is_none());
     Desk {

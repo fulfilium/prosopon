@@ -19,8 +19,11 @@ fn pane_of(t: &Desk<Pg>, id: Id) -> Vec<Id> {
         .expect("a page of a pane")
 }
 
+/// The pages of a pane; none for one that is a row.
+type Held = Option<Vec<Id>>;
+
 /// The rows of panes: the axis of each, and its panes, those that are rows left out.
-fn panes(t: &Desk<Pg>) -> Vec<(Axis, usize, Vec<Option<Vec<Id>>>)> {
+fn panes(t: &Desk<Pg>) -> Vec<(Axis, usize, Vec<Held>)> {
     let ids = |part: Part<'_>| part.leaves().into_iter().map(Leaf::id).collect::<Vec<_>>();
     let pane = |part: Part<'_>| match part {
         Part::Leaf(_) => Some(ids(part)),
@@ -36,8 +39,8 @@ fn panes(t: &Desk<Pg>) -> Vec<(Axis, usize, Vec<Option<Vec<Id>>>)> {
         .collect()
 }
 
-fn place(parts: &[Option<Vec<Id>>], id: Id) -> Option<usize> {
-    let holds = |p: &Option<Vec<Id>>| p.as_ref().is_some_and(|pane| pane.contains(&id));
+fn place(parts: &[Held], id: Id) -> Option<usize> {
+    let holds = |p: &Held| p.as_ref().is_some_and(|pane| pane.contains(&id));
     parts.iter().position(holds)
 }
 

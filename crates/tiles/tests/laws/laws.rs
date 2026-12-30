@@ -34,6 +34,17 @@ pub(super) fn cases(n: u32) -> ProptestConfig {
     }
 }
 
+/// Each page on a pane or kept, by its id: the application of its path, and the page.
+fn named(desk: &Desk<Pg>) -> Vec<(Id, (Pg, Pg))> {
+    let paths = desk.panes().paths().into_iter().chain(desk.left());
+    let each = paths.flat_map(|path| {
+        let app = application(path.first().page());
+        let leaf = move |l: &Leaf<Pg>| (l.id(), (app.clone(), l.page().clone()));
+        path.pages().into_iter().map(leaf)
+    });
+    each.collect()
+}
+
 proptest! {
     #![proptest_config(cases(256))]
 
@@ -275,17 +286,33 @@ proptest! {
         }
     }
 
-    /// `parse(print(t), &t)` is `t` with fresh ids on its panes: a host that acts and then reads its own address
-    /// again moves no line.
+    /// `parse(print(t), &t)` is `t`, ids and lines too: a host that acts and then reads its own address again moves no
+    /// line and loses no page that is running.
     #[test]
     fn the_address_round_trips((start, _m, first, steps) in run()) {
         for (_, _, t, _) in states(&start, first, &steps) {
             let s = print(&t);
             let back = parse(&s, &t);
-            prop_assert_eq!(pages(&back), pages(&t), "{}", s);
-            prop_assert_eq!(print(&back), s);
-            let old = ids(&t);
-            prop_assert!(ids(&back).iter().all(|id| !old.contains(id)));
+            prop_assert_eq!(back, t, "{}", s);
+        }
+    }
+
+    /// A page has one id for as long as it is in the path of one application: over an act, and over the address of
+    /// any desk before it. No two pages of a desk have one id.
+    #[test]
+    fn a_page_keeps_its_id_in_its_path((start, _m, first, steps) in run()) {
+        let all = states(&start, first, &steps);
+        let first = print(&all[0].2);
+        for (before, _, after, _) in &all {
+            for (from, to) in [(before, after.clone()), (after, parse(&first, after))] {
+                let (from, to) = (named(from), named(&to));
+                for (id, name) in &to {
+                    prop_assert_eq!(to.iter().filter(|(other, _)| other == id).count(), 1);
+                    let stood = from.iter().find(|(_, n)| n == name);
+                    prop_assert!(stood.is_none_or(|(old, _)| old == id), "{:?}", name);
+                    prop_assert!(from.iter().all(|(old, n)| old != id || n == name), "{:?}", name);
+                }
+            }
         }
     }
 

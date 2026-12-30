@@ -110,11 +110,18 @@ impl<P: Page> Desk<P> {
         self.leaves().map(Leaf::id).find(|id| id.key() == key)
     }
 
-    /// The desk with `panes`, whose ids are from this counter on.
-    pub(crate) fn grow(&self, panes: &Tree<P>) -> Desk<P> {
+    /// The desk with `panes`. A page has the leaf that `stood` answers for it in its path, else one
+    /// whose id is from this counter on.
+    pub(crate) fn grow<'a>(
+        &self,
+        panes: &'a Tree<P>,
+        stood: &impl Fn(&'a Path<P>, &P) -> Option<Leaf<P>>,
+    ) -> Desk<P> {
         let next = Cell::new(self.next);
         Desk {
-            panes: panes.map(&|page| fresh(page, &next)),
+            panes: panes.each(&|path| {
+                path.map(&|page| stood(path, page).unwrap_or_else(|| fresh(page, &next)))
+            }),
             left: self.left.clone(),
             policy: self.policy,
             habits: self.habits.clone(),

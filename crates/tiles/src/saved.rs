@@ -45,7 +45,7 @@ pub fn load<P: Home>(saved: &Saved<P>, lineage: &Desk<P>) -> Result<Desk<P>, Unf
         &|page| page,
         lineage.policy.bound(),
     )?;
-    let mut desk = lineage.grow(&saved.panes);
+    let mut desk = lineage.grow(&saved.panes, &|_, _| None);
     desk.left = saved.left.iter().map(|path| desk.minted(path)).collect();
     desk.habits.clone_from(&saved.habits);
     Ok(desk)

@@ -141,8 +141,8 @@ fn three_panes_stack_on_a_portrait_tablet_and_two_stand_across_on_a_landscape_ph
 
 /// A todo opened from the first list in one pane, focused, and another list in a pane after it.
 fn two() -> Desk<Pg> {
-    let pages = vec![(1, list()), (1, todo())];
-    let panes = vec![(2, path(pages, 1)), (1, one(pg(Kind::List, 1)))];
+    let first = path(vec![(1, list()), (1, todo())], 1);
+    let panes = vec![(2, first), (1, one(pg(Kind::List, 1)))];
     new(Sketch::Row(panes, 0).tree(Axis::Across))
 }
 
@@ -230,9 +230,9 @@ fn a_path_goes_through_applications_and_back_leads_home() {
         let panes = start.panes().paths().len();
         let one = act(start.clone(), Act::Link(message.clone()));
         let two = act(one.clone(), Act::Link(talk.clone()));
-        let pages = two.panes().path().pages().into_iter();
-        let pages: Vec<Pg> = pages.map(|l| l.page().clone()).collect();
-        assert_eq!(pages, [list(), item.clone(), message.clone(), talk.clone()]);
+        let came = two.panes().path().pages().into_iter();
+        let came: Vec<Pg> = came.map(|l| l.page().clone()).collect();
+        assert_eq!(came, [list(), item.clone(), message.clone(), talk.clone()]);
         assert_eq!(two.panes().paths().len(), panes);
         let back = parse(&print(&one), &two);
         assert_eq!(back.focused().page(), &message);

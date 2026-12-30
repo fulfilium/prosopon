@@ -90,9 +90,14 @@ impl<L> Tree<L> {
     }
 
     pub fn map<'a, M>(&'a self, f: &impl Fn(&'a L) -> M) -> Tree<M> {
+        self.each(&|path| path.map(f))
+    }
+
+    /// With each path made by `f` from itself.
+    pub(crate) fn each<'a, M>(&'a self, f: &impl Fn(&'a Path<L>) -> Path<M>) -> Tree<M> {
         match self {
-            Tree::Path(p) => Tree::Path(p.map(f)),
-            Tree::Row(axis, row) => Tree::Row(*axis, row.map(&|p: &'a Pane<L>| p.map(f))),
+            Tree::Path(p) => Tree::Path(f(p)),
+            Tree::Row(axis, row) => Tree::Row(*axis, row.map(&|p: &'a Pane<L>| p.each(f))),
         }
     }
 
@@ -201,7 +206,7 @@ impl<L> Tree<L> {
                     flat.on(k, |child| at(child, axis.other(), inner, rest, f))
                         .pane()
                 }
-                (_, pane) => pane,
+                (None, pane @ Pane::Cross(_)) | (Some(_), pane @ Pane::Path(_)) => pane,
             }
         }
         self.on_pane(|axis, pane| at(pane, axis, Area::WHOLE, steps, f))
@@ -289,12 +294,11 @@ impl<L> Tree<L> {
         new: Path<L>,
         line: &impl Fn(Fresh<'_, L>) -> Place,
     ) -> (Tree<L>, Vec<usize>) {
-        let mut steps = spot.steps.to_vec();
-        let k = match steps.last() {
-            Some(_) if self.axis(spot.steps) == spot.axis => steps.pop().unwrap_or(0),
-            _ => 0,
+        let (row, k) = match spot.steps.split_last() {
+            Some((&k, row)) if self.axis(spot.steps) == spot.axis => (row, k),
+            Some(_) | None => (spot.steps, 0),
         };
-        steps.push(beside(k, spot.side));
+        let steps = row.iter().copied().chain([beside(k, spot.side)]).collect();
         let (axis, pane) = self.pane();
         // The whole tree has no row around it: the new row is the outermost, and runs as asked.
         let axis = if spot.steps.is_empty() {

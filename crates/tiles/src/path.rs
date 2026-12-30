@@ -36,7 +36,7 @@ impl<T> Path<T> {
     pub fn first(&self) -> &T {
         match self {
             Path::One(page) => page,
-            Path::Row(row) => row.panes().next().unwrap_or(&row.focus),
+            Path::Row(row) => row.first(),
         }
     }
 
@@ -85,7 +85,7 @@ impl<T> Path<T> {
     /// Focused on page `k`, or on the last where there are fewer.
     pub(crate) fn focus(self, k: usize) -> Path<T> {
         let mut flat = self.flat();
-        flat.at = k.min(flat.len() - 1);
+        flat.at = k;
         flat.path()
     }
 
@@ -117,6 +117,16 @@ impl<T> Path<T> {
         span: Span,
         line: &impl Fn(Fresh<'_, T>) -> Place,
     ) -> Path<T> {
+        let room = match &self {
+            Path::One(_) => span,
+            Path::Row(row) => row.room(span),
+        };
+        let place = room.clamp(line(Fresh {
+            axis: RUNS,
+            before: self.focused(),
+            after: &new,
+            span: room,
+        }));
         let mut flat = self.flat();
         let (at, next) = (flat.at, flat.at + 1);
         match (rule, flat.len() - next) {
@@ -128,14 +138,7 @@ impl<T> Path<T> {
                 flat.at = next;
             }
             (Beside::Replace | Beside::Insert, _) if flat.len() < most => {
-                let span = flat.span(at, span);
-                let place = line(Fresh {
-                    axis: RUNS,
-                    before: flat.get(at).unwrap_or(&flat.first),
-                    after: &new,
-                    span,
-                });
-                flat.insert(next, new, span.clamp(place), End::After);
+                flat.insert(next, new, place, End::After);
                 flat.at = next;
             }
             (Beside::Replace | Beside::Insert, after) => {

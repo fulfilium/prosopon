@@ -147,6 +147,20 @@ impl<T> Panes<T> {
         before.chain(after).map(|(l, _)| *l)
     }
 
+    pub(crate) fn first(&self) -> &T {
+        self.before().map_or(&self.focus, |s| {
+            s.far.last().map_or(&s.near.1, |(_, pane)| pane)
+        })
+    }
+
+    /// The part of `whole`, which the row has, that the pane in focus has.
+    pub(crate) fn room(&self, whole: Span) -> Span {
+        Span {
+            from: self.before().map_or(whole.from, |s| s.near.0),
+            to: self.after().map_or(whole.to, |s| s.near.0),
+        }
+    }
+
     pub(crate) fn last(&self) -> &T {
         self.after().map_or(&self.focus, |s| {
             s.far.last().map_or(&s.near.1, |(_, pane)| pane)
@@ -201,10 +215,10 @@ impl<T> Side<T> {
 }
 
 impl<L> Pane<L> {
-    pub(crate) fn map<'a, M>(&'a self, f: &impl Fn(&'a L) -> M) -> Pane<M> {
+    pub(crate) fn each<'a, M>(&'a self, f: &impl Fn(&'a Path<L>) -> Path<M>) -> Pane<M> {
         match self {
-            Pane::Path(p) => Pane::Path(p.map(f)),
-            Pane::Cross(row) => Pane::Cross(Box::new(row.map(&|p: &'a Pane<L>| p.map(f)))),
+            Pane::Path(p) => Pane::Path(f(p)),
+            Pane::Cross(row) => Pane::Cross(Box::new(row.map(&|p: &'a Pane<L>| p.each(f)))),
         }
     }
 
@@ -241,7 +255,7 @@ impl<L> Pane<L> {
     pub(crate) fn first_path(&self) -> &Path<L> {
         match self {
             Pane::Path(p) => p,
-            Pane::Cross(row) => row.panes().next().unwrap_or(&row.focus).first_path(),
+            Pane::Cross(row) => row.first().first_path(),
         }
     }
 

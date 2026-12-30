@@ -34,8 +34,9 @@ pub enum Fate {
     Gone,
 }
 
-/// The fate of each of `running`, in its order. Each leaf of `tiles`, then of `behind`, takes the
-/// first free mounted page that drew it last, else the first free mounted page of its page. Of
+/// The fate of each of `running`, in its order. Each leaf takes the mounted page that drew it last.
+/// Then each of `tiles` that has none, and then of `behind`, takes the first free mounted page of
+/// its page, so a new leaf never takes the page of another leaf that is there. Of
 /// the pages taken behind, the `keep` drawn last are hidden and the rest are let go.
 #[must_use]
 pub fn kept<P: PartialEq>(
@@ -44,33 +45,40 @@ pub fn kept<P: PartialEq>(
     behind: &[Wanted<P>],
     keep: usize,
 ) -> Vec<Fate> {
-    let mut fates = vec![Fate::Gone; running.len()];
-    let mut free: Vec<Option<(u64, &P, u64)>> = running
+    let wanted = || tiles.iter().chain(behind);
+    // The leaf each running page goes to, by its place in `wanted`, and when it was drawn last.
+    let mut goes: Vec<Option<(usize, u64)>> = running
         .iter()
         .map(|r| match r {
             Running::Waiting => None,
-            Running::Mounted { key, page, seen } => Some((*key, page, *seen)),
+            Running::Mounted { key, page, seen } => wanted()
+                .position(|want| want.key == *key && want.page == *page)
+                .map(|j| (j, *seen)),
         })
         .collect();
-    let mut take = |want: &Wanted<P>| -> Option<(usize, u64)> {
-        let at = |same_key: bool| {
-            free.iter().position(|f| {
-                f.is_some_and(|(key, page, _)| *page == want.page && (!same_key || key == want.key))
-            })
-        };
-        let i = at(true).or_else(|| at(false))?;
-        free[i].take().map(|(_, _, seen)| (i, seen))
-    };
-    for (j, want) in tiles.iter().enumerate() {
-        if let Some((i, _)) = take(want) {
-            fates[i] = Fate::Drawn(j);
+    for (j, want) in wanted().enumerate() {
+        if goes.iter().flatten().any(|(taken, _)| *taken == j) {
+            continue;
+        }
+        let free = running.iter().zip(&mut goes).find_map(|(r, to)| match r {
+            Running::Mounted { page, seen, .. } if to.is_none() && *page == want.page => {
+                Some((to, *seen))
+            }
+            Running::Mounted { .. } | Running::Waiting => None,
+        });
+        if let Some((to, seen)) = free {
+            *to = Some((j, seen));
         }
     }
-    let mut held: Vec<(usize, u64, usize)> = behind
-        .iter()
-        .enumerate()
-        .filter_map(|(j, want)| take(want).map(|(i, seen)| (i, seen, j)))
-        .collect();
+    let mut fates = vec![Fate::Gone; running.len()];
+    let mut held: Vec<(usize, u64, usize)> = Vec::new();
+    for (i, to) in goes.into_iter().enumerate() {
+        let Some((j, seen)) = to else { continue };
+        match j.checked_sub(tiles.len()) {
+            None => fates[i] = Fate::Drawn(j),
+            Some(j) => held.push((i, seen, j)),
+        }
+    }
     held.sort_by_key(|&(_, seen, _)| std::cmp::Reverse(seen));
     for (i, _, j) in held.into_iter().take(keep) {
         fates[i] = Fate::Hidden(j);
