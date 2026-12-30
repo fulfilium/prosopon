@@ -165,10 +165,9 @@ WebAssembly has the bits of a number and an exact product with a power of two, s
 Sines, exponentials and powers are definitions in the language, from these. The platforms do not agree on their last bits,
 and the strings write their own for that reason already.
 
-**What a fulfillment shares with this.** Its terms have no plain arithmetic: they are means, offsets, curves and deadlines.
-So it brings a set of its own, and the core does not change. A term is folded today to a number at one time, and the same
-fold can give the syntax of a circuit whose input is the time. Then one definition of each mean and offset serves the store
-and the compiled circuit, and the law is that both give the same number. This is the last step in §9.
+**A fulfillment is written with this set.** A term of the Prodrome is made of means, offsets, curves and deadlines, and each
+of these is a definition or a function over `f64` and truths. It brings no set of its own and no construct. §11 says how, and
+what it cannot say.
 
 ## 6. The hammer
 
@@ -505,7 +504,7 @@ circuit.
    them, and takes 1.04 and 1.07 times its time (§7).
 3. The looper's page: the equations of a string beside its sound and its diagram, with the signals on its wires. Nothing
    is typed in.
-4. A fulfillment and what it judges, in one arithmetic (§5). It brings a set, and no construct.
+4. A fulfillment and what it judges, in one arithmetic (§11). It brings no set and no construct.
 
 ## 10. Not taken
 
@@ -523,3 +522,60 @@ Commutative Arrows* (2011), one function and its delays as the normal form; Elli
 circuit with several readings; Swierstra, *Data types à la carte* (2008), one functor for the wiring and one for the
 operations; Hopcroft, *An n log n algorithm for minimizing states in a finite automaton* (1971), the
 classes of §8.
+
+## 11. A fulfillment beside what it judges
+
+A term of the Prodrome says how well something stands: `fulfillment(term, now, env)` is a number from 0 to 1, or nothing. The
+question is whether this language can say that too, so that one compiled module holds a thing that moves and the judgment of
+it. It can, with the numbers of §5 and the seven constructs of §1.
+
+**A term is a circuit whose input is the time.** A layer of a term reads its children at `now` or at another time that it
+works out from `now`. So a child is a function from a time signal to a value, and a layer that reads it elsewhere calls that
+function with another signal. No reading of a term needs a `delay`: a term has no state.
+
+| Construct | As a function of the time `t` | In the language |
+|---|---|---|
+| `Flat v` | `v` | a constant |
+| `Absent` | nothing | the truth `false`, beside any number |
+| `Decay` | 1 before the start, 0.98 before the window, then a line down to the deadline, then its end | three `if` on `t`, and a line |
+| `Curve` | a line between each two landmarks, level outside them | an `if` for each landmark |
+| `Conj`, `Mean` | the power mean of the children at `t` that have a value | a function, which calls `power`, or `exp` and `ln` when `p` is 0 |
+| `Least` | the least child that has a value | an `if` for each child |
+| `Offset`, `OffsetBy` | `x` times (1 less the size of `d`), plus `d` where it is above 0 | the definition `offset`. In `OffsetBy` its `d` is a signal |
+| `Gate` | the larger of the body and 1 less the gate | an `if` |
+| `Importance w` | `x` to the `w` | `power`, and 0 for 0 |
+| `Shift d` | the child at `t + d` | the child with another input, and no delay: nothing is heard early or late, because the only input is the time |
+| `Periodic` | the child at `t` folded into one period | the same, with the remainder written with `floor` |
+| `Piecewise` | the piece in force at `t` | an `if` for each knot |
+| `Within` | the mean of the child at 65 times from `t` on | 65 calls of one definition |
+| `After` | the child, moved by how late the event came; before that, another child | the same, and what happened is an input: whether the event is done or cancelled, and when |
+| `Recur` | the child, moved to the last tending; before the first, another child | the same, and the last tending is an input. See the limit below |
+
+**A window is no look ahead.** `Within` asks about times that have not come, but it asks a function of the time, and that can
+be worked out for any time. What nobody knows is what will happen, and that is not in the term: it is an input, which says
+today's knowledge. `fulfillment` does the same with what its `Env` holds.
+
+**Nothing is a truth beside the number, and not a kind.** A kind "number or nothing" would need its own `+`, `<` and `if`,
+and each of these would have to say what nothing does. The terms say it differently at each layer: a mean leaves the member
+out, an offset stays nothing, a gate that is nothing is no gate. So it is said there, with `if`.
+
+**"The same" is the same bits without a power, and a bound with one.** Times are `f64` that count whole microseconds from
+1970. They are exact up to 2^53, which is from 1684 to 2255, and so are their differences. Every operation on them and on the
+values is then one that Rust and WebAssembly round in the same way, in the order of `fulfillment`. A power is not:
+`fulfillment` takes `powf` of the platform, whose last bits the platforms do not agree on, and this language has its own
+`power`. So a term with a `Conj`, `Mean`, `Within` or `Importance` is held to a bound.
+
+**What it cannot say:**
+
+- *A signal at another time.* A term may refer to the thing it judges, by a `Ref`. Its value is known at this tick only, so
+  a `Ref` below a `Shift`, `Within`, `Periodic`, or the moved child of `After` and `Recur` is refused. Its past could be kept
+  by delays, as many as there are ticks in the longest look back. Its future could not be kept by anything. This is a limit
+  of what is judged and not of the language.
+- *A history without a bound.* `Recur` below something that moves back in time asks for the last tending before then, and
+  that is an earlier one than the last. An input has a size, so a circuit is given one tending for each `Recur`. It gives what
+  `fulfillment` gives when nothing above the `Recur` goes back, or when there was only one. The two candidates of an `After`
+  that two devices completed differently are the same limit. More tendings are more inputs, up to a number that the author
+  picks.
+- *A list as an input of a definition.* The ports of a definition are in its type, and how many members a mean has is in the
+  term. So a mean is a function of Rust that writes its equations where it stands, and calls definitions for its powers.
+- *The ends of the calendar.* `fulfillment` stops a time there. The circuit does not, and is exact in the years above only.
