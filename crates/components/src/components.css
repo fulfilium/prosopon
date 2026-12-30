@@ -253,6 +253,11 @@
   box-shadow: inset 0 0 0 1px var(--edge);
 }
 
+/* A place that is on the screen beside the one the person is in (`destinations`) has the edge without the ground. */
+.destinations > [data-shown] {
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+
 /* Under the finger an option or a chip has the ground that the press gives it. */
 .choice > :active,
 .toggle[aria-pressed="false"]:active {
@@ -276,6 +281,11 @@
 }
 
 @media (forced-colors: active) {
+  .destinations > [data-shown] {
+    outline: 1px solid;
+    outline-offset: -1px;
+  }
+
   /* A clear edge is drawn there. */
   .toggle[aria-pressed] {
     border-width: 1px;
@@ -1384,11 +1394,12 @@ body:has(#view.tiled) {
   display: inline-flex;
   align-items: center;
   min-height: var(--tap);
+  color: var(--act);
+  text-decoration: none;
 }
 
 /* The crumb of the page on screen is the one place the row does not lead to. */
 .crumbs [aria-current] {
-  text-decoration: none;
   color: inherit;
   font-weight: 600;
 }

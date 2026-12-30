@@ -1,13 +1,11 @@
-//! How a move of the tree enters a history of trees.
+//! How a move of the desk enters a history of desks.
 
-use super::Tiles;
+use super::Desk;
 use super::arrange::arrange;
 use super::leaf::Leaf;
 use super::measures::Measures;
-use super::page::Page;
+use super::page::Home;
 use super::px::Viewport;
-use super::tabs::Tabs;
-use super::tree::Tree;
 
 /// A history takes a move as a new entry or reads its current entry again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,15 +17,14 @@ pub enum Entry {
 /// `Replace` where nothing new comes into view: `to` holds the pages of `from` in the same shapes,
 /// and its focused leaf is one that `from` draws on `at`. A change of a line, of the place of a
 /// page, or of the focus among tiles that are all drawn is such a move. `Push` where a page comes
-/// or goes, and where the focus moves to a leaf that was behind: a switch of workspace, or a
-/// crumb on a narrow viewport.
+/// or goes, and where the focus moves to a leaf that was not drawn, as a crumb's was.
 #[must_use]
-pub fn entry<P: Page>(from: &Tiles<P>, to: &Tiles<P>, at: Viewport, m: &Measures) -> Entry {
-    let (before, after) = (leaves(&from.root), leaves(&to.root));
+pub fn entry<P: Home>(from: &Desk<P>, to: &Desk<P>, at: Viewport, m: &Measures) -> Entry {
+    let (before, after) = (from.panes.leaves(), to.panes.leaves());
     let drawn = arrange(from, at, m).tiles;
     let seen = counterpart(&before, &after, to.focused())
         .is_some_and(|l| drawn.iter().any(|t| t.id == l.id()));
-    if seen && alike(&from.root, &to.root) && same_pages(&before, &after) {
+    if seen && from.panes.shape() == to.panes.shape() && same_pages(&before, &after) {
         Entry::Replace
     } else {
         Entry::Push
@@ -36,7 +33,7 @@ pub fn entry<P: Page>(from: &Tiles<P>, to: &Tiles<P>, at: Viewport, m: &Measures
 
 /// The leaf of `before` that `focused` of `after` stands for: the one of its id, else the one that
 /// holds its page in the same order among the leaves of that page (a parsed tree has fresh ids).
-fn counterpart<'a, P: Page>(
+fn counterpart<'a, P: Home>(
     before: &[&'a Leaf<P>],
     after: &[&Leaf<P>],
     focused: &Leaf<P>,
@@ -59,11 +56,7 @@ fn counterpart<'a, P: Page>(
         })
 }
 
-fn alike<P>(a: &Tabs<Tree<Leaf<P>>>, b: &Tabs<Tree<Leaf<P>>>) -> bool {
-    a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| x.shape() == y.shape())
-}
-
-fn same_pages<P: Page>(a: &[&Leaf<P>], b: &[&Leaf<P>]) -> bool {
+fn same_pages<P: Home>(a: &[&Leaf<P>], b: &[&Leaf<P>]) -> bool {
     let mut rest: Vec<&P> = b.iter().map(|l| l.page()).collect();
     a.len() == rest.len()
         && a.iter().all(|l| {
@@ -72,8 +65,4 @@ fn same_pages<P: Page>(a: &[&Leaf<P>], b: &[&Leaf<P>]) -> bool {
                 .map(|i| rest.swap_remove(i))
                 .is_some()
         })
-}
-
-fn leaves<P>(root: &Tabs<Tree<Leaf<P>>>) -> Vec<&Leaf<P>> {
-    root.iter().flat_map(Tree::leaves).collect()
 }

@@ -1,216 +1,201 @@
-//! The address: the tree's print, which `parse` reads back as the same tree. It says which pages
-//! are beside which, and not where the lines between them stand: those are the reader's (`parse`).
+//! The address: the desk's print, which `parse` reads back as the same panes. It says which pages are
+//! beside which, and not where the lines between them stand, nor where you were in an application
+//! that no pane shows: those are the reader's (`parse`).
 //!
 //! ```text
-//! address := head [ "~" root ]   (head: the focused page's print)
-//! root    := "|!(" part ("," part)* ")"         (the workspaces)
-//! row     := axis "(" part ("," part)+ ")"
+//! address := head [ "~" tree ]                  (head: the focused page's print)
+//! tree    := path | row
+//! row     := axis "(" part ("," part)+ ")"      (a row in a row has the other axis)
+//! path    := page | ">" "(" [focus] page ("," [focus] page)+ ")"
 //! part    := [focus] tree
-//! tree    := "*" | leaf | row | ""              (a row in a row has the other axis)
 //! axis    := "|" (across) | "-" (down)
-//! focus   := "'"                      (a row's focused pane, off the path to "*")
-//! leaf    := the page's print, escaped (`escape`)
+//! focus   := "'"             (the part in focus of a row or a path that does not hold "*")
+//! page    := "*" | the page's print, escaped (`escape`)
 //! ```
 //!
-//! `*` is the focused leaf, whose print is the head; it appears once. On its path a row's focused
-//! pane is the part that holds it; off it, the part marked `'`, or the first. A workspace
-//! equal to its declared home, but for its lines, prints as `""`.
+//! `*` is the page in focus, whose print is the head; it appears once. The part that holds it is the
+//! one in focus; in a row or a path without it, the one marked `'`, or the first.
 
-use super::Tiles;
+use super::Desk;
 use super::escape::{escape, unescape};
 use super::form;
-use super::home::{follow, homes};
+use super::home::application;
 use super::leaf::Leaf;
+use super::open::{link, open};
 use super::opening::lined;
-use super::page::{Address, Page, Pin};
+use super::page::Address;
 use super::panes::{Axis, Pane, Panes};
+use super::path::Path;
 use super::place::Place;
-use super::switch::switch;
-use super::tabs::Tabs;
 use super::tree::Tree;
 
-/// The bare head where both `parse` and `go` read the head as these tiles: the workspace's home, or
-/// the page's `home` chain opened from it. The whole tree otherwise. A pinned page with a chain is
-/// never bare: `follow` of it opens the rest of the chain after a focused leaf that is on it, so a
-/// press of the bare page from such a focus can open more than the tree it was printed from holds.
+/// The bare head where `parse` reads it as these panes: one pane, whose path is the page's `home`
+/// chain. The whole tree otherwise.
 #[must_use]
-pub fn print<P: Address>(tiles: &Tiles<P>) -> String {
-    let page = tiles.focused().page();
-    let head = page.print();
-    if (page.pin() == Pin::Free || homes(page).is_empty())
-        && same(&parse(&head, tiles), tiles)
-        && same(&go(&head, tiles), tiles)
-    {
+pub fn print<P: Address>(desk: &Desk<P>) -> String {
+    let head = desk.focused().page().print();
+    let pages = |desk: &Desk<P>| desk.panes.map(&page).unlined();
+    if pages(&parse(&head, desk)) == pages(desk) {
         return head;
     }
-    format!("{head}~{}", root(tiles))
+    let tree = match desk.panes.map(&page) {
+        Tree::Path(path) => print_path(&path, Star::Within),
+        Tree::Row(axis, row) => print_row(&row, axis, Star::Within),
+    };
+    format!("{head}~{tree}")
 }
 
-/// Total, and the inverse of `print`: `parse(&print(&t), &t)` is `t`, its lines included. It
-/// answers only well-formed tiles (`Tiles::check`). A tree
-/// that is malformed, or not well formed, reads as the whole string's page if the page reads it,
-/// else as its head alone; a head the page cannot read gives the declared home. A head alone is
-/// its page's workspace focused, at the end of the page's `home` chain, and the page opened from
-/// it (`follow` opens the chain). Every id is minted fresh, after those of `tiles`: a host that
-/// keeps a live tile across an address matches the pages itself.
+/// Total, and the inverse of `print`: `parse(&print(&d), &d)` is `d`. A page that `desk` has in the
+/// path of the same application, on a pane or kept, has the id it has there; any other has a fresh
+/// one. It answers only well-formed desks (`Desk::check`). A tree that
+/// is malformed, or not well formed, reads as the whole string's page if the page reads it, else as
+/// its head alone. A page alone is one pane, whose path is the page's `home` chain. A string that
+/// names no page leaves the desk as it is.
 ///
-/// The lines are those of `tiles`. A row that stands where one with as many lines along the same
-/// axis stands in `tiles` has that row's; in any other, a line has the place of one that stands
-/// after the same page, else before the same page; the rest open as an act would open them. An
-/// address that leaves out a workspace's pinned end keeps the lines between the other pages, and
-/// where the pinned end's line stood is kept for the next one of its kind (`Act::Release`).
+/// The lines, and what is kept of each application that no pane shows, are those of `desk`. A row
+/// that stands where one with as many lines along the same axis stands in `desk` has that row's; in
+/// any other row, and in a path, a line has the place of one that stood between the same two, else
+/// after the same one, else before the same one; the rest open as an act would open them. An
+/// application that this takes off the panes is kept as you left it.
 #[must_use]
-pub fn parse<P: Address>(s: &str, tiles: &Tiles<P>) -> Tiles<P> {
-    let read = match read(s, tiles) {
-        Read::Tree(tiles) => tiles,
-        Read::Page(page) => alone(tiles, page),
-        Read::Nothing => tiles.grow(&tiles.home),
+pub fn parse<P: Address>(s: &str, desk: &Desk<P>) -> Desk<P> {
+    let chain = |named: P| {
+        let one = Desk::new(&named, desk.policy);
+        link(one, named).panes.map(&page)
     };
-    lined(read, tiles)
-}
-
-/// `s` asked for by a press outside every page of these tiles. A tree reads as `parse` reads it,
-/// every workspace with it. A workspace's home is a `switch` to that workspace, which puts the
-/// focused one back to its home. Any other page is followed from the focused one (`follow`): where
-/// the workspace shows it, it takes the focus, else it opens there. A string that names no page
-/// leaves the tiles as they are.
-#[must_use]
-pub fn go<P: Address>(s: &str, tiles: &Tiles<P>) -> Tiles<P> {
-    match read(s, tiles) {
-        Read::Tree(read) => lined(read, tiles),
-        Read::Page(page) => switch(tiles, &page).unwrap_or_else(|| follow(tiles.clone(), page)),
-        Read::Nothing => tiles.clone(),
+    match tree(s, desk).or_else(|| alone(s).map(chain)) {
+        Some(tree) => shown(&tree, desk),
+        None => desk.clone(),
     }
 }
 
-/// What a string says.
-enum Read<P: Page> {
-    Tree(Tiles<P>),
-    /// No tree: the page the whole string names, else its head.
-    Page(P),
-    Nothing,
+/// `s` asked for by a press outside every page of the desk. A tree reads as `parse` reads it. An
+/// application's first page opens it (`open`), and any other page is a link from the page in focus
+/// (`Act::Link`). A string that names no page leaves the desk as it is.
+#[must_use]
+pub fn go<P: Address>(s: &str, desk: &Desk<P>) -> Desk<P> {
+    if let Some(tree) = tree(s, desk) {
+        return shown(&tree, desk);
+    }
+    match alone(s) {
+        Some(first) if application(&first) == first => open(desk.clone(), &first),
+        Some(page) => link(desk.clone(), page),
+        None => desk.clone(),
+    }
 }
 
-fn read<P: Address>(s: &str, lineage: &Tiles<P>) -> Read<P> {
-    let (head, tail) = match s.rfind('~') {
-        Some(k) => (&s[..k], Some(&s[k + 1..])),
-        None => (s, None),
-    };
-    let tree = tail.and_then(|tail| {
-        let page = P::parse(head)?;
-        let mut r = Reader {
-            s: tail.as_bytes(),
-            i: 0,
-            slots: 0,
-            most: lineage.policy.bound(),
-        };
-        let (root, stars) = r.root(&page, &lineage.home)?;
-        let read_whole = r.i == r.s.len() && stars == 1;
-        let formed = form::check(&root, &lineage.home, &Page::pin, lineage.policy.bound()).is_ok();
-        (read_whole && formed).then_some(root)
+/// `desk` with the panes `tree`, whose lines say nothing.
+fn shown<P: Address>(tree: &Tree<P>, desk: &Desk<P>) -> Desk<P> {
+    let paths = || desk.panes.paths().into_iter().chain(&desk.left);
+    let read = desk.grow(tree, &|path, page| {
+        let app = application(path.first());
+        let stood = paths().find(|path| application(path.first().page()) == app)?;
+        stood
+            .pages()
+            .into_iter()
+            .find(|l| l.page() == page)
+            .cloned()
     });
-    // A tail that starts as a row does is a tree, damaged or not; any other `~` is the page's own.
-    let a_tree = tail.is_some_and(|t| t.starts_with(['|', '-']));
-    if let Some(root) = tree {
-        return Read::Tree(lineage.grow(&root));
-    }
-    let whole = if a_tree { None } else { P::parse(s) };
-    match whole.or_else(|| P::parse(head)) {
-        Some(page) => Read::Page(page),
-        None => Read::Nothing,
+    let left = desk.left.iter().chain(desk.panes.paths());
+    let left = left.filter(|path| read.shows(path.first().page()).is_none());
+    Desk {
+        left: left.cloned().collect(),
+        panes: lined(&desk.habits, read.panes, &desk.panes, &desk.left),
+        ..read
     }
 }
 
-/// A page with no tree around it: its workspace at the end of its `home` chain, every other at its
-/// declared home, and the page opened from it.
-fn alone<P: Address>(lineage: &Tiles<P>, page: P) -> Tiles<P> {
-    let tiles = lineage.grow(&lineage.home);
-    let home = homes(&page).pop().unwrap_or_else(|| page.clone());
-    let at = tiles
-        .root
-        .iter()
-        .position(|w| matches!(w, Tree::Leaf(l) if *l.page() == home));
-    let tiles = match at {
-        Some(i) => Tiles {
-            root: tiles.root.select(i),
-            ..tiles
-        },
-        None => tiles,
+/// `s` parted at its last `~`: the head, and what follows it.
+fn halves(s: &str) -> (&str, Option<&str>) {
+    match s.rsplit_once('~') {
+        Some((head, tail)) => (head, Some(tail)),
+        None => (s, None),
+    }
+}
+
+/// The tree `s` says.
+fn tree<P: Address>(s: &str, desk: &Desk<P>) -> Option<Tree<P>> {
+    let (head, tail) = halves(s);
+    let focused = P::parse(head)?;
+    let most = desk.policy.bound();
+    let mut r = Reader {
+        s: tail?.as_bytes(),
+        i: 0,
+        panes: 1,
+        most,
     };
-    follow(tiles, page)
+    let (axis, pane, stars) = r.pane(&focused, None)?;
+    let tree = Tree::of(axis, pane);
+    let read_whole = r.i == r.s.len() && stars == 1;
+    let formed = form::check(&tree, &[], &|page| page, most).is_ok();
+    (read_whole && formed).then_some(tree)
 }
 
-/// The same pages in the same rows, wherever the lines stand.
-fn same<P: Address>(a: &Tiles<P>, b: &Tiles<P>) -> bool {
-    let pages = |t: &Tiles<P>| t.root.clone().map(|_, tree| tree.map(&page).unlined());
-    pages(a) == pages(b)
+/// The page named by a string that says no tree: the whole of it, else its head.
+fn alone<P: Address>(s: &str) -> Option<P> {
+    let (head, tail) = halves(s);
+    // A tail that starts as a tree does is one, damaged; any other `~` is the page's own.
+    let damaged = tail.is_some_and(|t| t.starts_with(['|', '-', '>']));
+    let whole = if damaged { None } else { P::parse(s) };
+    whole.or_else(|| P::parse(head))
 }
 
-fn page<P: Page>(leaf: &Leaf<P>) -> P {
+fn page<P: Address>(leaf: &Leaf<P>) -> P {
     leaf.page().clone()
 }
 
+/// Whether what is printed holds the page in focus.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Path {
-    On,
-    Off,
+enum Star {
+    Within,
+    Elsewhere,
 }
 
-fn root<P: Address>(tiles: &Tiles<P>) -> String {
-    let here = tiles.root.index();
-    let workspaces = tiles.root.iter().zip(tiles.home.iter()).enumerate();
-    let parts = workspaces.map(|(i, (tree, home))| {
-        if i == here {
-            return print_tree(&tree.map(&page), Path::On);
-        }
-        let text = print_tree(&tree.map(&page), Path::Off);
-        let at_home = text == print_tree(home, Path::Off);
-        if at_home { String::new() } else { text }
-    });
-    format!("|!({})", parts.collect::<Vec<_>>().join(","))
-}
-
-fn print_tree<P: Address>(tree: &Tree<P>, path: Path) -> String {
-    match tree {
-        Tree::Leaf(p) => print_leaf(p, path),
-        Tree::Row(axis, row) => print_row(row, *axis, path),
-    }
-}
-
-fn print_leaf<P: Address>(page: &P, path: Path) -> String {
+fn print_path<P: Address>(path: &Path<P>, star: Star) -> String {
     match path {
-        Path::On => "*".to_owned(),
-        Path::Off => escape(&page.print()),
+        Path::One(page) => print_page(page, star),
+        Path::Row(row) => format!(">{}", print_parts(row, star, print_page)),
     }
 }
 
-fn print_row<P: Address>(row: &Panes<P>, axis: Axis, path: Path) -> String {
-    let parts = row.panes().enumerate().map(|(i, pane)| {
-        let focused = i == row.index();
-        let path = if focused { path } else { Path::Off };
-        let text = match pane {
-            Pane::Leaf(p) => print_leaf(p, path),
-            Pane::Cross(c) => print_row(c, axis.other(), path),
-        };
-        // The first part is the focused one where none is marked.
-        let mark = focused && path == Path::Off && i > 0;
-        format!("{}{text}", if mark { "'" } else { "" })
-    });
-    let axis = match axis {
+fn print_page<P: Address>(page: &P, star: Star) -> String {
+    match star {
+        Star::Within => "*".to_owned(),
+        Star::Elsewhere => escape(&page.print()),
+    }
+}
+
+fn print_row<P: Address>(row: &Panes<Pane<P>>, axis: Axis, star: Star) -> String {
+    let mark = match axis {
         Axis::Across => '|',
         Axis::Down => '-',
     };
-    format!("{axis}({})", parts.collect::<Vec<_>>().join(","))
+    let parts = print_parts(row, star, |pane, star| match pane {
+        Pane::Path(path) => print_path(path, star),
+        Pane::Cross(row) => print_row(row, axis.other(), star),
+    });
+    format!("{mark}{parts}")
 }
 
-/// A reader of the tree's print. `slots` is the least number of leaves the workspace being read
-/// will hold: each row holds two panes or more, so entering one adds a leaf, and so does each pane
-/// after its second. A read stops the moment it would pass `most` and one pinned leaf, so the
-/// nesting it reads is at most `most` rows deep, whatever the string.
+fn print_parts<T>(row: &Panes<T>, star: Star, print: impl Fn(&T, Star) -> String) -> String {
+    let parts = row.panes().enumerate().map(|(i, part)| {
+        let focused = i == row.index();
+        let star = if focused { star } else { Star::Elsewhere };
+        // The first part is the one in focus where none is marked.
+        let mark = focused && star == Star::Elsewhere && i > 0;
+        format!("{}{}", if mark { "'" } else { "" }, print(part, star))
+    });
+    format!("({})", parts.collect::<Vec<_>>().join(","))
+}
+
+/// A reader of the tree's print. `panes` is the least number of panes the desk being read will hold:
+/// each row holds two or more, so entering one adds a pane, and so does each part after its second.
+/// A read stops the moment it would pass `most`, so the nesting it reads is less than `most` rows
+/// deep, whatever the string.
 struct Reader<'s> {
     s: &'s [u8],
     i: usize,
-    slots: usize,
+    panes: usize,
     most: usize,
 }
 
@@ -227,18 +212,18 @@ impl Reader<'_> {
         took
     }
 
-    /// One more leaf the workspace will hold; `None` past `most` and a pinned one.
+    /// One more pane the desk will hold; `None` past `most`.
     fn slot(&mut self) -> Option<()> {
-        self.slots += 1;
-        (self.slots <= self.most.saturating_add(1)).then_some(())
+        self.panes += 1;
+        (self.panes <= self.most).then_some(())
     }
 
-    /// The parts of a list, each read by `part` from its place, which one is in focus, and how many
-    /// `*` they hold.
+    /// Two parts or more, each read by `part` from its place, and how many `*` they hold. Their lines
+    /// are all at the start: an address says nothing of them.
     fn list<T>(
         &mut self,
         mut part: impl FnMut(&mut Self, usize) -> Option<(T, usize)>,
-    ) -> Option<(Vec<T>, usize, usize)> {
+    ) -> Option<(Panes<T>, usize)> {
         if !self.take(b'(') {
             return None;
         }
@@ -267,54 +252,32 @@ impl Reader<'_> {
             ([one], []) | ([], [one]) => *one,
             _ => return None,
         };
-        Some((parts, focus, all))
-    }
-
-    /// The workspaces, no more of them than `home` has, and how many `*` they hold.
-    fn root<P: Address>(
-        &mut self,
-        head: &P,
-        home: &Tabs<Tree<P>>,
-    ) -> Option<(Tabs<Tree<P>>, usize)> {
-        if !(self.take(b'|') && self.take(b'!')) {
-            return None;
-        }
-        let (parts, focus, stars) = self.list(|r, i| {
-            let declared = home.iter().nth(i)?;
-            r.slots = 1;
-            if matches!(r.peek()?, b',' | b')') {
-                return Some((declared.clone(), 0));
-            }
-            let (axis, pane, stars) = r.pane(head, None)?;
-            Some((Tree::of(axis, pane), stars))
-        })?;
         let mut parts = parts.into_iter();
-        let first = parts.next()?;
-        Some((Tabs::new(first, parts.collect(), focus), stars))
+        let (first, second) = (parts.next()?, parts.next()?);
+        let rest = parts.map(|p| (Place::START, p)).collect();
+        Some((Panes::new(first, (Place::START, second), rest, focus), all))
     }
 
-    /// A leaf, or a row and the axis it runs along, which is not that of the row `around` it; and
-    /// how many `*` it holds. Its lines are all at the start: an address says nothing of them.
+    /// A path, or a row and the axis it runs along, which is not that of the row `around` it; and how
+    /// many `*` it holds.
     fn pane<P: Address>(
         &mut self,
         head: &P,
         around: Option<Axis>,
     ) -> Option<(Axis, Pane<P>, usize)> {
         let axis = match self.peek()? {
-            b'*' => {
+            b'>' => {
                 self.i += 1;
-                return Some((Axis::Across, Pane::Leaf(head.clone()), 1));
+                let most = self.most;
+                let (pages, stars) =
+                    self.list(|r, i| if i < most { r.page(head) } else { None })?;
+                return Some((Axis::Across, Pane::Path(Path::Row(pages)), stars));
             }
             b'|' => Axis::Across,
             b'-' => Axis::Down,
             _ => {
-                let start = self.i;
-                while !matches!(self.peek(), None | Some(b',' | b')' | b'(')) {
-                    self.i += 1;
-                }
-                let text = std::str::from_utf8(self.s.get(start..self.i)?).ok()?;
-                let page = (!text.is_empty()).then(|| unescape(text))??;
-                return Some((Axis::Across, Pane::Leaf(P::parse(&page)?), 0));
+                let (page, stars) = self.page(head)?;
+                return Some((Axis::Across, Pane::Path(Path::One(page)), stars));
             }
         };
         if around == Some(axis) {
@@ -322,17 +285,26 @@ impl Reader<'_> {
         }
         self.i += 1;
         self.slot()?;
-        let (panes, focus, stars) = self.list(|r, i| {
+        let (row, stars) = self.list(|r, i| {
             if i >= 2 {
                 r.slot()?;
             }
             let (_, pane, stars) = r.pane(head, Some(axis))?;
             Some((pane, stars))
         })?;
-        let mut panes = panes.into_iter();
-        let (first, second) = (panes.next()?, panes.next()?);
-        let rest = panes.map(|p| (Place::START, p)).collect();
-        let row = Panes::new(first, (Place::START, second), rest, focus);
         Some((axis, Pane::Cross(Box::new(row)), stars))
+    }
+
+    fn page<P: Address>(&mut self, head: &P) -> Option<(P, usize)> {
+        if self.take(b'*') {
+            return Some((head.clone(), 1));
+        }
+        let start = self.i;
+        while !matches!(self.peek(), None | Some(b',' | b')' | b'(')) {
+            self.i += 1;
+        }
+        let text = std::str::from_utf8(self.s.get(start..self.i)?).ok()?;
+        let page = (!text.is_empty()).then(|| unescape(text))??;
+        Some((P::parse(&page)?, 0))
     }
 }

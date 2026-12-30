@@ -15,7 +15,7 @@ supplies.
   `Application`, the runtime, the JSON host and `export_element!` / `export_application!`, and
   `View`, the view of a part on the event clock. It depends on `clocked`, and on `serde`,
   `serde_json`, `ts-rs` and the Prodrome's JSON crate, all behind the `host` feature.
-- **`tiles`**: one tree of pages, changed by acts and arranged for a viewport. It depends on
+- **`tiles`**: one desk of panes, each with the pages a person came through, changed by acts and arranged for a viewport. It depends on
   nothing else here.
 - **`prosopon`**: the vocabulary between a page and its host: `Effect`, `Input`, `Reply`, `Sub`
   and `Slot`, each generic over what an application adds (its context, its own effects, the
@@ -206,7 +206,7 @@ instantiates them in a few lines. `slides.ts` holds the types of the deck's own 
 The framework passes the host a table of ports: how to read, how to post, how to show a toast, and
 how long an offer stays. The application also supplies the handlers of the effects that name
 its own registers, address or tiles (`Again`, `Rendered`, `Go`, `Replace`, `Leave`, `Back`,
-`Release`, `Press`), and the listeners for sources that read its own state (`Hold`, `Watch`).
+`Press`), and the listeners for sources that read its own state (`Hold`, `Watch`).
 An effect of the application's own (the `X` of `Effect`) has an ask `Waits<A, T>`, and the page's script performs it with a
 function that answers with a `T`; `plain.mount<S, V, C, X>` takes one function for each case of `X` as `own`, and a missing one,
 one too many or one that answers with another type does not compile. The page has to name `X`: where it leaves the types out,

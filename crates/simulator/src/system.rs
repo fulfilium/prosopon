@@ -1165,8 +1165,7 @@ impl<W: World> System<W> {
             | Effect::Back { .. }
             | Effect::Toast { .. }
             | Effect::Announce { .. }
-            | Effect::Mark { .. }
-            | Effect::Release => Meant::Shown,
+            | Effect::Mark { .. } => Meant::Shown,
         }
     }
 

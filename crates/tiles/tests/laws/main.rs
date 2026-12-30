@@ -2,7 +2,6 @@
 
 mod cases;
 mod check;
-mod dock;
 mod laws;
 mod lines;
 /// The example, whose test runs its `main` and the arrangement it asserts.
@@ -14,5 +13,4 @@ mod put;
 mod running;
 mod runs;
 mod saved;
-mod switch;
 mod words;

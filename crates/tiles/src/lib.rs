@@ -1,11 +1,13 @@
-//! One tree of pages, arranged for a viewport.
+//! One desk of applications, arranged for a viewport.
 //!
-//! `Tiles` holds the tree. Its root has the workspaces, and a workspace is a page or a row of panes
-//! with a line between each two; a line has a place, and a pane has the room between its lines.
-//! `act` changes the tree and reads no viewport. `arrange` answers what is drawn where on a
-//! viewport. The page type `P` declares its kind, shape and pin through `Page`; a page with an
-//! address (`Address`) also has `print`, `parse` and `follow`. `save` and `load` keep the tree as
-//! plain values, for a host with no printed pages. Nothing here names a page.
+//! An application is a page that nothing opens, and the pages opened from it. `Desk` holds panes,
+//! side by side or one above the other, and each pane holds a path: the pages you came through, in
+//! order. It keeps the path of each application that no pane shows, so that `open` brings you back
+//! to where you were. Between each two panes, and each two pages of a path, is a line, which has a
+//! place. `act` changes the desk and reads no viewport. `arrange` answers what is drawn where on a
+//! viewport. The page type `P` declares its kind and shape through `Page`, and where it is opened
+//! from through `Home`; a page with an address (`Address`) also has `print` and `parse`. `save` and
+//! `load` keep the desk as plain values. Nothing here names a page.
 #![forbid(unsafe_code)]
 
 mod act;
@@ -23,146 +25,115 @@ mod open;
 mod opening;
 mod page;
 mod panes;
+mod path;
 mod place;
 mod policy;
 mod put;
 mod px;
 mod running;
 mod saved;
-mod switch;
-mod tabs;
 mod tree;
 mod walk;
 
 use std::cell::Cell;
-use std::rc::Rc;
 
 pub use act::{Act, Dir, act};
 pub use address::{go, parse, print};
-pub use arrange::arrange;
-pub use arranged::{Arranged, At, Crumb, Divider, Opens, Placed, Pull, Row};
+pub use arrange::{arrange, stands};
+pub use arranged::{Arranged, At, Crumb, Divider, Opens, Placed, Pull, Row, Stands};
 pub use entry::{Entry, entry};
 pub use form::Unfit;
-pub use home::follow;
+pub use home::application;
 pub use leaf::{Id, Leaf};
-pub use measures::{Measures, RootRow};
+pub use measures::Measures;
+pub use open::open;
 pub use opening::Habit;
-pub use page::{Address, Home, Page, Pin, Ratio, Shape, Share};
+pub use page::{Address, Home, Page, Ratio, Shape, Share};
 pub use panes::{Axis, Pane, Panes, Side, Sides};
+pub use path::Path;
 pub use place::Place;
 pub use policy::{Beside, Policy};
 pub use px::{Px, Rect, Viewport};
 pub use running::{Fate, Running, Wanted, kept};
 pub use saved::{Saved, load, save};
-pub use switch::switch;
-pub use tabs::Tabs;
 pub use tree::Tree;
 
-/// The workspaces, and where the person last put a line between two kinds of page.
+/// The panes, where you were in each application that no pane shows, and where the person last put a
+/// line between two kinds of page. A page is once in a path, and an application has one path, on a
+/// pane or kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Tiles<P: Page> {
-    pub(crate) root: Tabs<Tree<Leaf<P>>>,
-    pub(crate) home: Rc<Tabs<Tree<P>>>,
+pub struct Desk<P: Page> {
+    pub(crate) panes: Tree<Leaf<P>>,
+    pub(crate) left: Vec<Path<Leaf<P>>>,
     pub(crate) policy: Policy,
     pub(crate) habits: Vec<Habit<P::Kind>>,
     pub(crate) next: u64,
 }
 
-impl<P: Page> Tiles<P> {
-    /// The tiles of `home`, which is also what an address leaves out (`print`), grown by
-    /// `policy`. Refused unless `home` is well formed under it and names each workspace with its
-    /// own page (`Unfit`).
-    pub fn new(home: Tabs<Tree<P>>, policy: Policy) -> Result<Tiles<P>, Unfit> {
-        form::named_apart(&home)?;
-        form::check(&home, &home, &Page::pin, policy.bound())?;
-        let next = Cell::new(0);
-        let root = mint(&home, &next);
-        Ok(Tiles {
-            root,
-            home: Rc::new(home),
-            policy,
-            habits: Vec::new(),
-            next: next.get(),
-        })
-    }
-
-    /// Whether the tree is well formed against its home; `new`, `act` and `parse` keep it so.
-    pub fn check(&self) -> Result<(), Unfit> {
-        form::check(
-            &self.root,
-            &self.home,
-            &|l: &Leaf<P>| l.page().pin(),
-            self.policy.bound(),
-        )
-    }
-
-    /// The policy this lineage grows by, as `new` took it.
+impl<P: Page> Desk<P> {
+    /// The policy this desk grows by, as `new` took it.
     #[must_use]
     pub fn policy(&self) -> Policy {
         self.policy
     }
 
     #[must_use]
-    pub fn root(&self) -> &Tabs<Tree<Leaf<P>>> {
-        &self.root
+    pub fn panes(&self) -> &Tree<Leaf<P>> {
+        &self.panes
+    }
+
+    /// Where you were in each application that no pane shows.
+    #[must_use]
+    pub fn left(&self) -> &[Path<Leaf<P>>] {
+        &self.left
     }
 
     #[must_use]
     pub fn focused(&self) -> &Leaf<P> {
-        self.root.focus.focused()
+        self.panes.focused()
     }
 
-    /// The declared home of the focused workspace: the page the root's crumb for it names.
-    #[must_use]
-    pub fn workspace(&self) -> P {
-        let home = (*self.home).clone().select(self.root.index());
-        home.focus.focused().clone()
+    /// Every page that is on a pane or kept, those on a pane first.
+    pub fn leaves(&self) -> impl Iterator<Item = &Leaf<P>> {
+        let left = self.left.iter().flat_map(Path::pages);
+        self.panes.leaves().into_iter().chain(left)
     }
 
-    /// Each workspace's declared home, in the root's order.
-    pub(crate) fn homes(&self) -> impl Iterator<Item = &P> {
-        self.home.iter().map(Tree::focused)
-    }
-
-    /// The page of the leaf `id`; `None` where no leaf of these tiles has that id.
+    /// The page of the leaf `id`; `None` where no leaf of this desk has that id.
     pub fn page(&self, id: Id) -> Option<&P> {
-        self.root
-            .iter()
-            .flat_map(Tree::leaves)
-            .find(|l| l.id() == id)
-            .map(Leaf::page)
+        self.leaves().find(|l| l.id() == id).map(Leaf::page)
     }
 
-    /// The leaf a host's key names (`Id::key`); `None` where no leaf of these tiles has it.
+    /// The leaf a host's key names (`Id::key`); `None` where no leaf of this desk has it.
     #[must_use]
     pub fn by_key(&self, key: u64) -> Option<Id> {
-        self.root
-            .iter()
-            .flat_map(Tree::leaves)
-            .map(Leaf::id)
-            .find(|id| id.key() == key)
+        self.leaves().map(Leaf::id).find(|id| id.key() == key)
     }
 
-    /// A tree of pages as tiles of this lineage: same home and habits, ids from this counter on.
-    pub(crate) fn grow(&self, root: &Tabs<Tree<P>>) -> Tiles<P> {
+    /// The desk with `panes`. A page has the leaf that `stood` answers for it in its path, else one
+    /// whose id is from this counter on.
+    pub(crate) fn grow<'a>(
+        &self,
+        panes: &'a Tree<P>,
+        stood: &impl Fn(&'a Path<P>, &P) -> Option<Leaf<P>>,
+    ) -> Desk<P> {
         let next = Cell::new(self.next);
-        let root = mint(root, &next);
-        Tiles {
-            root,
-            home: Rc::clone(&self.home),
+        Desk {
+            panes: panes.each(&|path| {
+                path.map(&|page| stood(path, page).unwrap_or_else(|| fresh(page, &next)))
+            }),
+            left: self.left.clone(),
             policy: self.policy,
             habits: self.habits.clone(),
             next: next.get(),
         }
     }
 
-    /// The tiles with the focused workspace made by `f` from itself and the habits.
-    pub(crate) fn on_workspace(
-        self,
-        f: impl FnOnce(Tree<Leaf<P>>, &[Habit<P::Kind>]) -> Tree<Leaf<P>>,
-    ) -> Tiles<P> {
-        let root = self.root.on_focus(|tree| f(tree, &self.habits));
-        Tiles { root, ..self }
+    pub(crate) fn minted(&mut self, path: &Path<P>) -> Path<Leaf<P>> {
+        let next = Cell::new(self.next);
+        let path = path.map(&|page| fresh(page, &next));
+        self.next = next.get();
+        path
     }
 
     pub(crate) fn mint(&mut self, page: P) -> Leaf<P> {
@@ -170,31 +141,91 @@ impl<P: Page> Tiles<P> {
         self.next = self.next.saturating_add(1);
         leaf
     }
+
+    /// The desk with `panes`, which an act made of its own. A path that this gives other room keeps
+    /// each line of it that is still inside, and the rest open anew (`settled`).
+    pub(crate) fn with(self, panes: Tree<Leaf<P>>) -> Desk<P>
+    where
+        P: Home,
+    {
+        Desk {
+            panes: opening::settled(&self.habits, panes, &self.panes),
+            ..self
+        }
+    }
+
+    /// The desk with the pane at `steps` in focus.
+    pub(crate) fn focus(self, steps: &[usize]) -> Desk<P> {
+        Desk {
+            panes: self.panes.focus(steps),
+            ..self
+        }
+    }
 }
 
-fn mint<P: Clone>(root: &Tabs<Tree<P>>, next: &Cell<u64>) -> Tabs<Tree<Leaf<P>>> {
-    let leaf = |p: &P| {
-        let id = next.get();
-        next.set(id.saturating_add(1));
-        Leaf::new(id, p.clone())
-    };
-    root.clone().map(|_, tree| tree.map(&leaf))
+impl<P: Home> Desk<P> {
+    /// One pane, with the first page of the application of `page`.
+    #[must_use]
+    pub fn new(page: &P, policy: Policy) -> Desk<P> {
+        Desk {
+            panes: Tree::Path(Path::One(Leaf::new(0, application(page)))),
+            left: Vec::new(),
+            policy,
+            habits: Vec::new(),
+            next: 1,
+        }
+    }
+
+    /// Whether the desk is well formed; `new`, `act`, `open`, `parse` and `load` keep it so.
+    pub fn check(&self) -> Result<(), Unfit> {
+        form::check(&self.panes, &self.left, &Leaf::page, self.policy.bound())
+    }
+
+    /// The steps to the pane that shows the application of `page`.
+    pub(crate) fn shows(&self, page: &P) -> Option<Vec<usize>> {
+        let app = application(page);
+        self.panes
+            .runs()
+            .into_iter()
+            .find_map(|run| match run.parts {
+                tree::Parts::Panes(_) => None,
+                tree::Parts::Pages(path) => {
+                    (application(path.first().page()) == app).then_some(run.steps)
+                }
+            })
+    }
+
+    /// The path of the application of `page` as you left it, which goes from what is kept; its first
+    /// page where nothing is.
+    pub(crate) fn recalled(mut self, page: &P) -> (Desk<P>, Path<Leaf<P>>) {
+        let app = application(page);
+        let kept = self.left.iter();
+        let mut firsts = kept.map(|path| application(path.first().page()));
+        let path = if let Some(i) = firsts.position(|first| first == app) {
+            self.left.remove(i)
+        } else {
+            Path::One(self.mint(app))
+        };
+        (self, path)
+    }
 }
 
-/// What the walk, the open rule and the arrangement read of a leaf.
+fn fresh<P: Clone>(page: &P, next: &Cell<u64>) -> Leaf<P> {
+    let id = next.get();
+    next.set(id.saturating_add(1));
+    Leaf::new(id, page.clone())
+}
+
+/// What the walk reads of a leaf.
 pub(crate) trait Tile {
     /// `None` for the ghost a probe opens.
     fn id(&self) -> Option<Id>;
-    fn pin(&self) -> Pin;
     fn shape(&self) -> Shape;
 }
 
 impl<P: Page> Tile for Leaf<P> {
     fn id(&self) -> Option<Id> {
         Some(Leaf::id(self))
-    }
-    fn pin(&self) -> Pin {
-        self.page().pin()
     }
     fn shape(&self) -> Shape {
         self.page().shape()

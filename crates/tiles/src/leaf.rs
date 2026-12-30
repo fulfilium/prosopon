@@ -1,11 +1,11 @@
 //! A tile: a page and the identity its running program is kept by.
 
-/// Fresh for each page opened and never reused within one lineage of `Tiles`, so a host never
+/// Fresh for each page opened and never reused within one lineage of `Desk`, so a host never
 /// feeds a program that was closed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Id(u64);
 
-/// Only `Tiles` makes one, from its counter.
+/// Only `Desk` makes one, from its counter.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Leaf<P> {
     id: Id,

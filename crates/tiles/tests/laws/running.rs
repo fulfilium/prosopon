@@ -124,6 +124,14 @@ fn of_two_leaves_of_one_page_each_running_page_goes_to_the_leaf_it_drew_last() {
 }
 
 #[test]
+fn a_new_leaf_takes_no_page_from_the_leaf_that_drew_it_last() {
+    let fates = kept(&[mounted(3, 0, 1)], &[want(4, 0), want(3, 0)], &[], 10);
+    assert_eq!(fates, [Fate::Drawn(1)]);
+    let fates = kept(&[mounted(3, 0, 1)], &[want(4, 0)], &[want(3, 0)], 10);
+    assert_eq!(fates, [Fate::Hidden(0)]);
+}
+
+#[test]
 fn a_page_never_mounted_is_let_go_so_it_is_made_again() {
     let waiting = [Running::Waiting];
     assert_eq!(kept(&waiting, &[], &[want(1, 0)], 10), [Fate::Gone]);

@@ -1,12 +1,12 @@
-//! Generated well-formed homes, runs of acts, measures (zeros and `u32::MAX` among them), and
+//! Generated well-formed desks, runs of acts, measures (zeros and `u32::MAX` among them), and
 //! viewports from 0 px to a 2,560 px desktop.
 
 use std::num::NonZeroU8;
 
 use proptest::prelude::*;
 use tiles::{
-    Act, Axis, Beside, Dir, Id, Leaf, Measures, Pane, Panes, Place, Policy, Pull, Px, RootRow,
-    Tabs, Tiles, Tree, Viewport, act, arrange, follow,
+    Act, Axis, Beside, Desk, Dir, Id, Leaf, Measures, Pane, Panes, Path, Place, Policy, Pull, Px,
+    Saved, Tree, Viewport, act, arrange, load,
 };
 
 use super::check::other;
@@ -25,72 +25,110 @@ pub fn page() -> impl Strategy<Value = Pg> {
         .prop_map(|(k, n)| pg(k, n))
 }
 
-fn free() -> impl Strategy<Value = Pg> {
-    (
-        prop_oneof![Just(Kind::List), Just(Kind::Column), Just(Kind::Slide)],
-        0u8..4,
-    )
-        .prop_map(|(k, n)| pg(k, n))
-}
-
 fn axis() -> impl Strategy<Value = Axis> {
     prop_oneof![Just(Axis::Across), Just(Axis::Down)]
 }
 
-/// A pane before its lines are placed: each pane of a row has a part of the row as large as its
-/// number beside the others', none where that is zero.
+/// A pane before its lines are placed: each pane of a row, and each page of a path, has a part of
+/// it as large as its number beside the others', none where that is zero.
 #[derive(Debug, Clone)]
 pub enum Sketch {
-    Leaf(Pg),
+    Path(Vec<(u16, Pg)>, usize),
     Row(Vec<(u16, Sketch)>, usize),
 }
 
 /// The part of the whole a pane has: from and to, in parts.
 type Room = (u16, u16);
 
+/// The room of each of `parts` in `along`, and the line before it.
+fn rooms<T>(parts: Vec<(u16, T)>, along: Room) -> Vec<(Place, Room, T)> {
+    let total: u32 = parts.iter().map(|(w, _)| u32::from(*w)).sum();
+    let (mut before, mut from) = (0, along.0);
+    let mut out = Vec::new();
+    for (weight, part) in parts {
+        before += u32::from(weight);
+        let length = u32::from(along.1 - along.0) * before / total.max(1);
+        let to = along.0 + u16::try_from(length).expect("a part of the room");
+        let line = Place::at(from).expect("inside the whole");
+        out.push((line, (from, to), part));
+        from = to;
+    }
+    out
+}
+
+fn panes<T>(parts: Vec<(Place, T)>, at: usize) -> Panes<T> {
+    let mut parts = parts.into_iter();
+    let (_, first) = parts.next().expect("a row is sketched with panes");
+    let second = parts.next().expect("a row is sketched with two panes");
+    Panes::new(first, second, parts.collect(), at)
+}
+
 impl Sketch {
     pub fn tree(self, axis: Axis) -> Tree<Pg> {
         let whole = (0, Place::PARTS);
         match self.pane(axis, whole, whole) {
-            Pane::Leaf(p) => Tree::Leaf(p),
+            Pane::Path(p) => Tree::Path(p),
             Pane::Cross(row) => Tree::Row(axis, *row),
         }
     }
 
     /// `along` is the room on `axis`, the one its row runs along, and `cross` on the other.
     fn pane(self, axis: Axis, along: Room, cross: Room) -> Pane<Pg> {
-        let (panes, at) = match self {
-            Sketch::Leaf(p) => return Pane::Leaf(p),
-            Sketch::Row(panes, at) => (panes, at),
-        };
-        let total: u32 = panes.iter().map(|(w, _)| u32::from(*w)).sum();
-        let (mut before, mut from) = (0, along.0);
-        let mut placed = Vec::new();
-        for (weight, sketch) in panes {
-            before += u32::from(weight);
-            let length = u32::from(along.1 - along.0) * before / total.max(1);
-            let to = along.0 + u16::try_from(length).expect("a part of the room");
-            let line = Place::at(from).expect("inside the whole");
-            placed.push((line, sketch.pane(other(axis), cross, (from, to))));
-            from = to;
-        }
-        let mut placed = placed.into_iter();
-        let (_, first) = placed.next().expect("a row is sketched with panes");
-        let second = placed.next().expect("a row is sketched with two panes");
-        Pane::Cross(Box::new(Panes::new(first, second, placed.collect(), at)))
-    }
-
-    /// The sketch with its end, the last leaf through the last panes, made pinned.
-    fn pinned_end(self, n: u8) -> Sketch {
         match self {
-            Sketch::Leaf(_) => Sketch::Leaf(pg(Kind::Side, n)),
-            Sketch::Row(mut panes, at) => {
-                let (weight, end) = panes.pop().expect("a row is sketched with panes");
-                panes.push((weight, end.pinned_end(n)));
-                Sketch::Row(panes, at)
+            Sketch::Path(pages, at) => {
+                let across = match axis {
+                    Axis::Across => along,
+                    Axis::Down => cross,
+                };
+                Pane::Path(path(pages, at, across))
+            }
+            Sketch::Row(parts, at) => {
+                let placed = rooms(parts, along)
+                    .into_iter()
+                    .map(|(line, room, sketch)| (line, sketch.pane(other(axis), cross, room)))
+                    .collect();
+                Pane::Cross(Box::new(panes(placed, at)))
             }
         }
     }
+
+    /// The sketch with the first page of each path the next of `apps`.
+    fn named(self, apps: &mut impl Iterator<Item = Pg>) -> Sketch {
+        match self {
+            Sketch::Path(pages, at) => {
+                let app = apps.next().expect("an application for each pane");
+                let (pages, at) = from(&app, pages, at);
+                Sketch::Path(pages, at)
+            }
+            Sketch::Row(parts, at) => {
+                let named = parts.into_iter().map(|(w, part)| (w, part.named(apps)));
+                Sketch::Row(named.collect(), at)
+            }
+        }
+    }
+}
+
+fn path(pages: Vec<(u16, Pg)>, at: usize, across: Room) -> Path<Pg> {
+    if let [(_, page)] = pages.as_slice() {
+        return Path::One(page.clone());
+    }
+    let placed = rooms(pages, across).into_iter();
+    let placed = placed.map(|(line, _, page)| (line, page));
+    Path::Row(panes(placed.collect(), at))
+}
+
+/// The path of `app` through `pages`, each once; the first of them gives its weight to `app`.
+fn from(app: &Pg, pages: Vec<(u16, Pg)>, at: usize) -> (Vec<(u16, Pg)>, usize) {
+    let mut out: Vec<(u16, Pg)> = Vec::new();
+    let pages = pages.into_iter().enumerate();
+    for (i, (weight, page)) in pages {
+        let page = if i == 0 { app.clone() } else { page };
+        if out.iter().all(|(_, p)| *p != page) {
+            out.push((weight, page));
+        }
+    }
+    let at = at.min(out.len() - 1);
+    (out, at)
 }
 
 /// How large a pane is beside the others: one to twelve mostly, nothing sometimes.
@@ -98,77 +136,91 @@ fn weight() -> impl Strategy<Value = u16> {
     prop_oneof![8 => 1u16..=12, 1 => Just(0), 1 => 13u16..=2000]
 }
 
-/// A workspace of at most `budget` free leaves, rows of two panes or more, any depth that allows.
-fn workspace(budget: usize) -> BoxedStrategy<Sketch> {
-    let leaf = free().prop_map(Sketch::Leaf);
-    if budget < 2 {
-        return leaf.boxed();
-    }
-    let row = (2..=budget).prop_flat_map(move |k| {
-        let panes: Vec<_> = (0..k)
-            .map(|i| budget / k + usize::from(i < budget % k))
-            .map(|b| (weight(), workspace(b)))
-            .collect();
-        (panes, 0..k).prop_map(|(panes, at)| Sketch::Row(panes, at))
-    });
-    prop_oneof![1 => leaf, 2 => row].boxed()
+/// The pages of a path of `most` or fewer.
+fn pages(most: usize) -> impl Strategy<Value = (Vec<(u16, Pg)>, usize)> {
+    (1..=most).prop_flat_map(|n| (prop::collection::vec((weight(), page()), n), 0..n))
 }
 
-/// The default policy mostly; a bound of one to eight and either rule beside it otherwise.
+/// At most `budget` panes, rows of two panes or more, any depth that allows, each with a path of at
+/// most `most` pages.
+fn sketch(budget: usize, most: usize) -> BoxedStrategy<Sketch> {
+    let path = pages(most).prop_map(|(pages, at)| Sketch::Path(pages, at));
+    if budget < 2 {
+        return path.boxed();
+    }
+    let row = (2..=budget).prop_flat_map(move |k| {
+        let parts: Vec<_> = (0..k)
+            .map(|i| budget / k + usize::from(i < budget % k))
+            .map(|b| (weight(), sketch(b, most)))
+            .collect();
+        (parts, 0..k).prop_map(|(parts, at)| Sketch::Row(parts, at))
+    });
+    prop_oneof![1 => path, 2 => row].boxed()
+}
+
+/// The default policy mostly; a bound of one to six and either rule beside it otherwise.
 pub fn policy() -> impl Strategy<Value = Policy> {
     let beside = prop_oneof![Just(Beside::Replace), Just(Beside::Insert)];
-    let most = (1u8..=8).prop_map(|n| NonZeroU8::new(n).expect("one to eight"));
+    let more = (1u8..=6).prop_map(|n| NonZeroU8::new(n).expect("one to six"));
     prop_oneof![
         1 => Just(Policy::default()),
-        2 => (most, beside).prop_map(|(most, beside)| {
-            Policy::default().with_most(most).with_beside(beside)
+        2 => (more, beside).prop_map(|(more, beside)| {
+            Policy::default().with_more(more).with_beside(beside)
         }),
     ]
 }
 
-/// A home and the policy its tiles grow by.
-pub type Home = (Tabs<Tree<Pg>>, Policy);
+/// The most pages a path holds under the policy, and the most panes a desk holds.
+pub fn bound(policy: Policy) -> usize {
+    1 + usize::from(policy.more().get())
+}
 
-/// One to six workspaces of at most the policy's `most` tiles, a pinned end in some.
-pub fn home() -> impl Strategy<Value = Home> {
-    policy().prop_flat_map(move |policy| {
-        let one = (
+/// Every application there is: each of the pages that nothing opens.
+fn applications() -> Vec<Pg> {
+    let lists = (0..6).map(|n| pg(Kind::List, n));
+    lists
+        .chain([pg(Kind::Side, 0), pg(Kind::Slide, 0)])
+        .collect()
+}
+
+/// What a run starts from: a desk kept as data, and the policy it grows by.
+pub type Start = (Saved<Pg>, Policy);
+
+/// A desk of any panes and any paths the policy allows, and up to three applications kept that no
+/// pane shows.
+pub fn start() -> impl Strategy<Value = Start> {
+    policy().prop_flat_map(|policy| {
+        let most = bound(policy);
+        (
             axis(),
-            workspace(usize::from(policy.most().get())),
-            proptest::option::weighted(0.3, 0u8..4),
+            sketch(most.min(5), most),
+            Just(applications()).prop_shuffle(),
+            prop::collection::vec(pages(most), 0..=3),
         )
-            .prop_map(|(axis, sketch, pin)| {
-                let sketch = match pin {
-                    Some(n) => sketch.pinned_end(n),
-                    None => sketch,
+            .prop_map(move |(axis, sketch, apps, kept)| {
+                let mut apps = apps.into_iter();
+                let panes = sketch.named(&mut apps).tree(axis);
+                let left = kept.into_iter().zip(apps).map(|((through, at), app)| {
+                    let (through, at) = from(&app, through, at);
+                    path(through, at, (0, Place::PARTS))
+                });
+                let saved = Saved {
+                    panes,
+                    left: left.collect(),
+                    habits: Vec::new(),
                 };
-                sketch.tree(axis)
-            });
-        let all = prop::collection::vec(one, 1..7).prop_map(named_apart);
-        (all, any::<prop::sample::Index>())
-            .prop_map(move |(all, at)| (tabs(all, |n| at.index(n)), policy))
+                (saved, policy)
+            })
     })
 }
 
-/// The workspaces, focused on the one `at` picks of their number.
-pub fn tabs<T>(all: Vec<T>, at: impl FnOnce(usize) -> usize) -> Tabs<T> {
-    let at = at(all.len());
-    let mut all = all.into_iter();
-    let first = all.next().expect("a home has a workspace");
-    Tabs::new(first, all.collect(), at)
+/// A new desk with nothing on it but the first page of `list/0`.
+pub fn bare(policy: Policy) -> Desk<Pg> {
+    Desk::new(&pg(Kind::List, 0), policy)
 }
 
-/// The workspaces but for each one declared with a page an earlier one has.
-pub fn named_apart(all: Vec<Tree<Pg>>) -> Vec<Tree<Pg>> {
-    let mut names = Vec::new();
-    all.into_iter()
-        .filter(|tree| {
-            let name = tree.focused().clone();
-            let new = !names.contains(&name);
-            names.push(name);
-            new
-        })
-        .collect()
+pub fn desk((saved, policy): &Start) -> Desk<Pg> {
+    load(saved, &bare(*policy)).expect("the generated desk is well formed")
 }
 
 pub fn viewport() -> impl Strategy<Value = Viewport> {
@@ -189,37 +241,29 @@ pub fn measures() -> impl Strategy<Value = Measures> {
         |usual: u32| prop_oneof![8 => Just(Px(usual)), 1 => Just(Px(0)), 1 => Just(Px(u32::MAX))];
     prop_oneof![
         3 => Just(MEASURES),
-        1 => (one(24), one(44), one(72), one(320), root_row()).prop_map(|(divider, row, crumb, tall, root_row)| {
-            Measures { divider, row, crumb, tall, root_row }
+        1 => (one(24), one(44), one(72), one(320)).prop_map(|(divider, row, crumb, tall)| {
+            Measures { divider, row, crumb, tall }
         }),
     ]
 }
 
-fn root_row() -> impl Strategy<Value = RootRow> {
-    prop_oneof![
-        1 => Just(RootRow::Top),
-        4 => prop_oneof![8 => Just(Px(992)), 1 => Just(Px(0)), 1 => Just(Px(u32::MAX))].prop_map(RootRow::FootUnder),
-    ]
-}
-
-/// An act, with `Focus` naming a leaf by its place among the tree's leaves.
+/// An act, with `Focus`, `Leave` and `Put` naming a page by its place among those on the panes.
 #[derive(Debug, Clone)]
 pub enum Step {
+    Link(Pg),
     Open(Pg),
-    Follow(Pg),
-    Below(Pg),
+    Beside(Pg),
     Close,
+    Leave(prop::sample::Index),
     Focus(prop::sample::Index),
     Move(Dir),
-    /// The leaf at the first index put beside the leaf at the second.
+    /// The pane of the page at the first index put beside that of the page at the second.
     Put(prop::sample::Index, prop::sample::Index, Dir),
-    /// The line between the leaf at the index and the one after it in the tree's order, put at a
-    /// place; between two workspaces there is none, and nothing changes.
+    /// The line between the page at the index and the one after it, put at a place; after the last
+    /// there is none, and nothing changes.
     Slide(prop::sample::Index, Place),
     /// What a person does with a divider of the last picture.
     Pull(prop::sample::Index, Pull),
-    Hold(Pg),
-    Release,
 }
 
 pub fn dir() -> impl Strategy<Value = Dir> + Clone {
@@ -249,101 +293,65 @@ pub fn pull() -> impl Strategy<Value = Pull> {
 
 pub fn step() -> BoxedStrategy<Step> {
     prop_oneof![
+        4 => page().prop_map(Step::Link),
         2 => page().prop_map(Step::Open),
-        2 => page().prop_map(Step::Follow),
-        1 => page().prop_map(Step::Below),
-        2 => Just(Step::Close),
+        2 => page().prop_map(Step::Beside),
+        1 => Just(Step::Close),
+        1 => any::<prop::sample::Index>().prop_map(Step::Leave),
         2 => any::<prop::sample::Index>().prop_map(Step::Focus),
         2 => dir().prop_map(Step::Move),
         2 => (any::<prop::sample::Index>(), any::<prop::sample::Index>(), dir()).prop_map(|(i, j, d)| Step::Put(i, j, d)),
         1 => (any::<prop::sample::Index>(), place()).prop_map(|(i, p)| Step::Slide(i, p)),
         3 => (any::<prop::sample::Index>(), pull()).prop_map(|(i, p)| Step::Pull(i, p)),
-        1 => page().prop_map(Step::Hold),
-        1 => Just(Step::Release),
     ].boxed()
 }
 
-pub fn ids(tiles: &Tiles<Pg>) -> Vec<tiles::Id> {
-    tiles
-        .root()
-        .iter()
-        .flat_map(Tree::leaves)
-        .map(Leaf::id)
-        .collect()
+/// The pages on the panes, in order.
+pub fn ids(desk: &Desk<Pg>) -> Vec<Id> {
+    desk.panes().leaves().into_iter().map(Leaf::id).collect()
 }
 
-/// What a run applies: an act, or a page followed, which `follow` opens with its chain.
-#[derive(Debug, Clone)]
-pub enum Made {
-    Act(Act<Pg>),
-    Follow(Pg),
-}
-
-/// What `step` is on `tiles` seen at `at`; none where it pulls a divider that is not there, or
-/// leaves it where it is.
-pub fn made(tiles: &Tiles<Pg>, at: Viewport, step: &Step) -> Option<Made> {
+/// The act that `step` is on `desk` seen at `at`; none where it pulls a divider that is not there,
+/// or leaves it where it is.
+pub fn made(desk: &Desk<Pg>, at: Viewport, step: &Step) -> Option<Act<Pg>> {
+    let ids = ids(desk);
+    let id = |i: &prop::sample::Index| ids[i.index(ids.len())];
     Some(match step {
-        Step::Follow(p) => Made::Follow(p.clone()),
-        Step::Pull(i, pull) => {
-            let dividers = arrange(tiles, at, &MEASURES).dividers;
-            let divider = dividers.get(i.index(dividers.len().max(1)))?;
-            Made::Act(divider.pulled(*pull)?)
+        Step::Link(p) => Act::Link(p.clone()),
+        Step::Open(p) => Act::Open(p.clone()),
+        Step::Beside(p) => Act::Beside(p.clone()),
+        Step::Close => Act::Close,
+        Step::Leave(i) => Act::Leave(id(i)),
+        Step::Focus(i) => Act::Focus(id(i)),
+        Step::Move(d) => Act::Move(*d),
+        Step::Put(i, j, edge) => Act::Put {
+            leaf: id(i),
+            beside: id(j),
+            edge: *edge,
+        },
+        Step::Slide(i, to) => {
+            let k = i.index(ids.len());
+            Act::Slide {
+                before: ids[k],
+                after: ids[(k + 1) % ids.len()],
+                to: *to,
+                others: Vec::new(),
+            }
         }
-        _ => Made::Act(the_act(tiles, step)),
+        Step::Pull(i, pull) => {
+            let dividers = arrange(desk, at, &MEASURES).dividers;
+            let divider = dividers.get(i.index(dividers.len().max(1)))?;
+            divider.pulled(*pull)?
+        }
     })
 }
 
-/// The line at an index among the leaves but `docked`, put at `to`.
-pub fn slide(tiles: &Tiles<Pg>, i: prop::sample::Index, to: Place, docked: Option<Id>) -> Act<Pg> {
-    let mut ids = ids(tiles);
-    ids.retain(|id| Some(*id) != docked);
-    let k = i.index(ids.len());
-    Act::Slide {
-        before: ids[k],
-        after: ids[(k + 1) % ids.len()],
-        to,
-        others: Vec::new(),
-    }
-}
-
-fn the_act(tiles: &Tiles<Pg>, step: &Step) -> Act<Pg> {
-    match step {
-        Step::Open(p) | Step::Follow(p) => Act::Open(p.clone()),
-        Step::Below(p) => Act::Below(p.clone()),
-        Step::Close => Act::Close,
-        Step::Focus(i) => {
-            let ids = ids(tiles);
-            Act::Focus(ids[i.index(ids.len())])
-        }
-        Step::Move(d) => Act::Move(*d),
-        Step::Put(i, j, edge) => {
-            let ids = ids(tiles);
-            Act::Put {
-                leaf: ids[i.index(ids.len())],
-                beside: ids[j.index(ids.len())],
-                edge: *edge,
-            }
-        }
-        Step::Slide(i, to) => slide(tiles, *i, *to, None),
-        Step::Pull(..) => unreachable!("a pull is read from a picture"),
-        Step::Hold(p) => Act::Hold(p.clone()),
-        Step::Release => Act::Release,
-    }
-}
-
-pub fn apply(t: Tiles<Pg>, m: Made) -> Tiles<Pg> {
-    match m {
-        Made::Act(a) => act(t, a),
-        Made::Follow(p) => follow(t, p),
-    }
-}
-
-/// A run: a home, the measures, then acts, each with the viewport the person saw after it.
-pub type Run = (Home, Measures, Viewport, Vec<(Step, Viewport)>);
+/// A run: a desk, the measures, then acts, each with the viewport the person saw after it.
+pub type Run = (Start, Measures, Viewport, Vec<(Step, Viewport)>);
 
 pub fn run() -> impl Strategy<Value = Run> {
     (
-        home(),
+        start(),
         measures(),
         viewport(),
         prop::collection::vec((step(), viewport()), 0..14),
@@ -351,18 +359,18 @@ pub fn run() -> impl Strategy<Value = Run> {
 }
 
 /// A state before an act, the act, the state after it, and the viewport it was seen on.
-pub type State = (Tiles<Pg>, Option<Made>, Tiles<Pg>, Viewport);
+pub type State = (Desk<Pg>, Option<Act<Pg>>, Desk<Pg>, Viewport);
 
 /// Every state of the run with the viewport it was seen on, and the act that led to it.
-pub fn states((home, policy): Home, first: Viewport, steps: &[(Step, Viewport)]) -> Vec<State> {
-    let start = Tiles::new(home, policy).expect("the generated home is well formed");
+pub fn states(start: &Start, first: Viewport, steps: &[(Step, Viewport)]) -> Vec<State> {
+    let start = desk(start);
     let mut out = vec![(start.clone(), None, start.clone(), first)];
     let mut now = start;
     let mut seen = first;
     for (s, at) in steps {
         let a = made(&now, seen, s);
         let next = match &a {
-            Some(a) => apply(now.clone(), a.clone()),
+            Some(a) => act(now.clone(), a.clone()),
             None => now.clone(),
         };
         out.push((now, a, next.clone(), *at));
