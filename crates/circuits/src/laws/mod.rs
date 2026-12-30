@@ -22,7 +22,7 @@ use self::grow::{
 };
 use self::meaning::Meaning;
 use self::texts::Texts;
-use crate::circuit::{Circuit, ClockName, Definition, Node, Table, Values};
+use crate::circuit::{Circuit, ClockName, Definition, Faces, Node, Table, Values};
 use crate::layer::{At, Id, Layer, Shape};
 use crate::numbers::Numbers;
 use crate::set::{Ask, Question, Set};

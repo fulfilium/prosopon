@@ -21,6 +21,23 @@ impl<S: Set> Store<S> {
         }
     }
 
+    /// Room for a row of each of `layers` layers, in any order: each has no places until it is [given](Self::give) some.
+    #[must_use]
+    pub fn bare(layers: usize) -> Self {
+        Store {
+            ranges: vec![0..0; layers],
+            rows: S::Rows::default(),
+        }
+    }
+
+    /// The row of the layer `at` of a [bare](Self::bare) store.
+    pub fn give<K: Member<S>>(&mut self, at: Id, row: impl IntoIterator<Item = K>) {
+        let values = K::rows_mut(&mut self.rows);
+        let begins = values.len();
+        values.extend(row);
+        self.ranges[at.0] = begins..values.len();
+    }
+
     /// Adds the row of the next layer.
     pub fn push<K: Member<S>>(&mut self, row: impl IntoIterator<Item = K>) {
         let values = K::rows_mut(&mut self.rows);

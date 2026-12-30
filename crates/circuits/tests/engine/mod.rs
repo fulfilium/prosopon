@@ -2,23 +2,23 @@
 
 use wasmi::{Engine, Instance, Linker, Memory, Module, Store};
 
-use super::Compiled;
+use super::{Compiled, Faces, Set};
 
-pub struct Plays<'a> {
-    compiled: &'a Compiled,
+pub struct Plays<'a, S: Set, F: Faces<S>> {
+    compiled: &'a Compiled<S, F>,
     module: Module,
     store: Store<()>,
     instance: Instance,
     memory: Memory,
 }
 
-impl<'a> Plays<'a> {
-    pub fn new(compiled: &'a Compiled) -> Self {
+impl<'a, S: Set, F: Faces<S>> Plays<'a, S, F> {
+    pub fn new(compiled: &'a Compiled<S, F>) -> Self {
         let module = Module::new(&Engine::default(), &compiled.bytes);
         Self::instance(compiled, module.expect("the module is valid"))
     }
 
-    fn instance(compiled: &'a Compiled, module: Module) -> Self {
+    fn instance(compiled: &'a Compiled<S, F>, module: Module) -> Self {
         let mut store = Store::new(module.engine(), ());
         let instance = Linker::new(module.engine())
             .instantiate_and_start(&mut store, &module)

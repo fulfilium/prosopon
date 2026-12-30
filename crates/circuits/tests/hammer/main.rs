@@ -6,7 +6,7 @@ mod rust;
 
 use circuits::numbers::{Circuit, Sheet, Signal};
 use circuits::wasm::Compiled;
-use circuits::{On, Same, choose, define, delay, named};
+use circuits::{Faces, On, Same, Set, choose, define, delay, named};
 use clocked::wiring::Delay;
 use clocked::{Clock, Runner};
 use sha2::{Digest, Sha256};
@@ -92,19 +92,6 @@ fn circuit() -> Circuit<Key> {
     )
 }
 
-/// The records of the key for what [`given`] gives, as a circuit's module takes them.
-fn records(ticks: std::ops::Range<usize>) -> Vec<u8> {
-    let record = |t| {
-        let (cos, sin, touch, (mass, root, half, give, second), strike) = given(t);
-        let banks = [cos, sin, touch].concat();
-        let numbers = [mass, root, half, give, second, strike];
-        let mut record: Vec<_> = banks.iter().flat_map(|x| x.to_le_bytes()).collect();
-        record.extend(numbers.iter().flat_map(|x| x.to_le_bytes()));
-        record
-    };
-    ticks.flat_map(record).collect()
-}
-
 /// What goes into the key at the sample `t` of the fixture.
 fn given(t: usize) -> Given {
     let [cos, sin, touch] =
@@ -150,11 +137,16 @@ fn the_compiled_hammer_gives_the_samples_of_the_rust() {
         if t == MOVES {
             plays = plays.moved();
         }
-        heard.extend(plays.block(0, &records(t..t + BLOCK), BLOCK));
+        let size = compiled.clocks[0].inputs.size;
+        let mut inputs = vec![0; size * BLOCK];
+        for (t, tick) in (t..).zip(inputs.chunks_mut(size)) {
+            compiled.write::<Sound, _>(given(t), tick);
+        }
+        let gave = plays.block(0, &inputs, BLOCK);
+        let ticks = gave.chunks(compiled.clocks[0].outputs.size);
+        heard.extend(ticks.map(|tick| compiled.read::<Sound, _>(tick).to_bits()));
     }
-    let samples = heard.chunks(4);
-    let samples = samples.map(|sample| u32::from_le_bytes(sample.try_into().expect("four bytes")));
-    is_what_the_rust_gave(&samples.collect::<Vec<_>>());
+    is_what_the_rust_gave(&heard);
     // What the key costs: the bytes of its state, and those of its module.
     assert_eq!((compiled.state.len(), compiled.bytes.len()), (96, 3_164));
 }
