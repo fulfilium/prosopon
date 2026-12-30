@@ -298,7 +298,7 @@ impl<'a, S: Writes> Text<'a, S> {
     }
 
     /// The layers without a name that need one, in the order of the table: those that are used more than once by what the
-    /// text shows, each with places that a call hears or gives, and each that is used of a call with several outputs.
+    /// text shows, each with places that one copy of a definition hears or gives, and each that is used of a call with several outputs.
     fn shared(&self) -> Vec<Id> {
         let mut uses = BTreeMap::<Id, usize>::new();
         let mut open: Vec<Id> = self.names.keys().copied().collect();
@@ -311,9 +311,11 @@ impl<'a, S: Writes> Text<'a, S> {
                 if !called.insert(call) {
                     continue;
                 }
-                let inputs = &self.table.calls[call].inputs;
-                let inputs = inputs.iter().map(|input| self.seen(*input));
-                whole.extend(inputs.filter(|input| many(*input)));
+                let call = &self.table.calls[call];
+                if call.places == 1 {
+                    let inputs = call.inputs.iter().map(|input| self.seen(*input));
+                    whole.extend(inputs.filter(|input| many(*input)));
+                }
             }
             for part in self.table.parts(id) {
                 let part = self.seen(part);
@@ -327,7 +329,9 @@ impl<'a, S: Writes> Text<'a, S> {
         let needs = |id: Id, uses: usize| match self.table.node(id).shape() {
             Shape::Is => false,
             Shape::Output { call, output: _ } => {
-                uses > 1 || whole.contains(&id) || many(id) || self.outputs_of(call) > 1
+                let call = &self.table.calls[call];
+                let gives_whole = call.places == 1 && many(id);
+                uses > 1 || whole.contains(&id) || gives_whole || call.definition.outputs.len() > 1
             }
             Shape::Input
             | Shape::Choose { .. }
@@ -339,10 +343,6 @@ impl<'a, S: Writes> Text<'a, S> {
             .filter(|(id, uses)| !self.names.contains_key(id) && needs(*id, *uses))
             .map(|(id, _)| id)
             .collect()
-    }
-
-    fn outputs_of(&self, call: usize) -> usize {
-        self.table.calls[call].definition.outputs.len()
     }
 
     /// The layer that the text shows for `id`: one value for each place is written as that value.
@@ -393,10 +393,11 @@ impl<'a, S: Writes> Text<'a, S> {
         S::answer(&node.layer, define)
     }
 
-    /// A call: `f(a, b)`, with each of `a` and `b` in all its places.
+    /// A call: `f(a, b)`, with each of `a` and `b` in all its places, or `f(a[n], b[n])` for the copy in the place `n`.
     fn call(&self, call: usize) -> Piece {
         let Call {
             definition,
+            places,
             first: _,
             inputs,
         } = &self.table.calls[call];
@@ -406,10 +407,9 @@ impl<'a, S: Writes> Text<'a, S> {
             .name(definition, &word(&definition.name));
         let given: Vec<_> = inputs
             .iter()
-            .map(|input| {
-                let input = self.seen(*input);
-                let name = self.names.get(&input).cloned();
-                name.unwrap_or_else(|| self.definition(input).1)
+            .map(|input| match (places, self.names.get(&self.seen(*input))) {
+                (1, Some(whole)) => whole.clone(),
+                _ => self.part(*input, Close::Open),
             })
             .collect();
         (Close::Atom, format!("{name}({})", given.join(", ")))
@@ -421,10 +421,11 @@ impl<'a, S: Writes> Text<'a, S> {
         match self.table.node(id).shape() {
             Shape::Output { call, output: _ } => {
                 let call = &self.table.calls[call];
+                let place = |id| if call.places == 1 { "" } else { self.place(id) };
                 let mut named = call.outputs().filter(|id| self.names.contains_key(id));
                 (named.next() == Some(id)).then(|| {
                     let name = |id: Id| match self.names.get(&id) {
-                        Some(name) => format!("{name}{}", self.clock(id)),
+                        Some(name) => format!("{name}{}{}", place(id), self.clock(id)),
                         None => "_".to_owned(),
                     };
                     call.outputs().map(name).collect::<Vec<_>>().join(", ")

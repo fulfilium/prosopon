@@ -33,7 +33,7 @@ mod store;
 mod text;
 pub mod wasm;
 
-pub use circuit::{Call, Circuit, ClockName, Definition, Face, Faces, Node, On, Values};
+pub use circuit::{Call, Circuit, ClockName, Definition, Face, Faces, Node, On, Single, Values};
 pub use layer::{All, At, Id};
 pub use readings::{Counted, Counts, Same};
 pub use rewrite::TwoClocks;

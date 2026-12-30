@@ -65,6 +65,13 @@ pub type Port<S> = (
     [bool; PLACES],
     [<S as Grows>::Value; 1],
 );
+/// The ports of a definition that is used at many places.
+type Single<S> = (
+    [<S as Grows>::Value; 1],
+    [<S as Grows>::Other; 1],
+    [bool; 1],
+    [<S as Grows>::Value; 1],
+);
 type Ports<'p, S, C> = <Port<S> as Values<S>>::Signals<'p, C>;
 type Names = (Name, Name, Name, Name, Name, Name, Name);
 type Name = &'static str;
@@ -408,12 +415,16 @@ impl<'p, S: Grows, C: Clock, const N: usize> Shelves<'p, S, C, N> {
 /// How a circuit has the random definitions that it calls. One tape grows the same circuit each way but for that.
 #[derive(Clone, Copy)]
 pub enum Calls {
-    /// The function of Rust that writes a definition writes its equations at each call, and the circuit has no calls.
+    /// The function of Rust that writes a definition writes its equations at each call, and the only calls are those at many
+    /// places.
     Copied,
     Kept,
     /// As `Kept`, but this definition has something else in the place of one of its equations.
     Changed(usize),
 }
+
+/// The names of what a random definition gives of one place of each kind.
+const SINGLES: [Name; 2] = ["one_f", "one_g"];
 
 /// The names of the random definitions. Each may call those before it, more than once.
 pub const DEFINITIONS: [Name; 3] = ["f", "g", "h"];
@@ -557,7 +568,8 @@ impl<'t, 'c> Growth<'t, 'c> {
                 2 => self.feedback::<S, C, F, bool, S::Value, 1>(sheet, pools, one, one),
                 _ => self.feedback::<S, C, F, S::Value, S::Other, PLACES>(sheet, pools, many, many),
             },
-            _ => self.call(sheet, C::pool(pools)),
+            12 | 13 => self.call(sheet, C::pool(pools)),
+            _ => self.call_each(sheet, C::pool(pools)),
         }
     }
 
@@ -587,6 +599,42 @@ impl<'t, 'c> Growth<'t, 'c> {
                 }
             }
         }
+    }
+
+    /// A definition in each of the places, with places of its own inside: what a random definition gives of one place of
+    /// each kind.
+    fn call_each<'p, S: Grows, C: Side>(&mut self, sheet: Sheet<'p, S>, pool: &mut Pool<'p, S, C>) {
+        // Now and then one that has a call at many places itself, and seldom, because its places are 11 times as many.
+        let which = usize::from(self.callable > 1 && self.tape.below(8) == 0);
+        let (choices, how) = (self.tape.choices, (self.clocks, self.calls));
+        let names = (("a", "b", "c", "a2"), ("u", "v", "w", "u2"));
+        let single = Circuit::<S, On<C, Single<S>, Single<S>>>::new(
+            SINGLES[which],
+            names,
+            |sheet, inputs| {
+                let (a, b, c, second) = inputs;
+                let inputs = (a, b, c, a.each(), b.each(), c.each(), second);
+                let (value, other, truth, .., second) = match self.calls {
+                    Calls::Copied => body(choices, how, which, sheet, inputs),
+                    Calls::Kept | Calls::Changed(_) => {
+                        sheet.call(&definition::<S, C>(choices, how, which), inputs)
+                    }
+                };
+                (value, other, truth, second)
+            },
+        );
+        let many = &mut pool.many;
+        let inputs = (
+            many.pick(sheet, self.tape),
+            many.pick(sheet, self.tape),
+            many.pick(sheet, self.tape),
+            many.pick(sheet, self.tape),
+        );
+        let (values, others, truths, second) = sheet.call_each(&single, inputs);
+        many.put(second);
+        many.put(values);
+        many.put(others);
+        many.put(truths);
     }
 
     fn earlier<'p, S: Grows, C: Side, F: Side, K: Drawn<S>, const N: usize>(

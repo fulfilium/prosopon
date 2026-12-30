@@ -252,21 +252,20 @@ fn is_the_same_with_copies<S: Grows>(
     Ok(())
 }
 
-/// The meaning of a circuit without calls that hears `input` of an input at a tick of the order.
-fn meaning<'a, 'h, S: Grows>(
+/// The meaning of a circuit whose input `id` hears what `input` gives for it and for a tick of the order.
+fn meaning<'a, S: Grows>(
     circuit: &'a Circuit<S, Two<S>>,
     clocks: &'a [ClockName],
-    input: impl Fn(Id, usize) -> &'h [S::Layers],
-) -> Meaning<'a, S>
-where
-    S::Layers: 'h,
-{
-    Meaning::new(&circuit.definition.table, clocks, |id, place, tick| {
+    input: impl Fn(Id, usize) -> &'a [S::Layers] + 'a,
+) -> Meaning<'a, S> {
+    let table = &circuit.definition.table;
+    Meaning::new(table, clocks, move |id, place, tick| {
         let mut ticks = ticks(clocks, circuit.layer(id).clock);
         input(id, ticks.nth(tick).expect("a tick of the order"))[place].clone()
     })
 }
 
+/// The calls at one place are written by hand here, and the meaning of one at many places is that of each place alone.
 fn a_run_gives_the_meaning<S: Grows>(
     tape: &[u32],
     order: &[bool],
@@ -278,12 +277,13 @@ fn a_run_gives_the_meaning<S: Grows>(
         ports,
     );
     let circuit = grow::two::<S>(&mut Tape::new(tape), Calls::Copied);
+    let (_, went) = circuit.definition.written_out_from();
     let clocks = clocks(order);
     let meaning = meaning(&circuit, &clocks, |id, at| heard[at].given(id));
     for (id, node) in circuit.layers() {
         for (tick, at) in ticks(&clocks, node.clock).enumerate() {
             prop_assert_eq!(
-                &heard[at].rows[id.0],
+                &heard[at].rows[went[id.0].0],
                 &told::<S>(&meaning.row(id, tick)),
                 "{:?} at its tick {} of {}",
                 id,
@@ -332,6 +332,8 @@ fn a_shared_value_is_its_definition_at_each_use<S: Grows>(
 /// A circuit beside itself with some inputs changed from some tick on.
 struct Change<'a, S: Grows> {
     circuit: &'a Circuit<S, Two<S>>,
+    /// Where each of its layers went when it was written out.
+    went: Vec<Id>,
     clocks: &'a [ClockName],
     heard: &'a [Heard<S>],
     meaning: Meaning<'a, S>,
@@ -342,16 +344,18 @@ impl<'a, S: Grows> Change<'a, S> {
         circuit: &'a Circuit<S, Two<S>>,
         clocks: &'a [ClockName],
         (heard, other): (&'a [Heard<S>], &'a [Heard<S>]),
-        inputs: &[Id],
+        inputs: &'a [Id],
         from: usize,
     ) -> Self {
-        let meaning = meaning(circuit, clocks, |id, at| {
+        let (_, went) = circuit.definition.written_out_from();
+        let meaning = meaning(circuit, clocks, move |id, at| {
             let changed = inputs.contains(&id) && at >= from;
             let heard = if changed { other } else { heard };
             heard[at].given(id)
         });
         Change {
             circuit,
+            went,
             clocks,
             heard,
             meaning,
@@ -363,7 +367,7 @@ impl<'a, S: Grows> Change<'a, S> {
         let ticks = ticks(self.clocks, self.circuit.layer(id).clock).enumerate();
         ticks
             .filter(move |(tick, at)| {
-                self.heard[*at].rows[id.0] != told::<S>(&self.meaning.row(id, *tick))
+                self.heard[*at].rows[self.went[id.0].0] != told::<S>(&self.meaning.row(id, *tick))
             })
             .map(|(_, at)| at)
     }
@@ -382,15 +386,14 @@ fn a_change_is_not_heard_before_its_delay<S: Grows>(
         history(&circuit, order, ports),
         history(&circuit, order, others),
     );
-    let written = circuit.written_out();
-    let (_, went) = circuit.definition.written_out_from();
     let clocks = clocks(order);
     let inputs: Vec<Id> = circuit.inputs().map(|(id, _)| id).collect();
     let input = *which.get(&inputs);
-    let change = Change::new(&written, &clocks, (&heard, &other), &[input], from);
+    let changed = [input];
+    let change = Change::new(&circuit, &clocks, (&heard, &other), &changed, from);
     for (id, _) in circuit.layers() {
         let delay = circuit.delay(input, id);
-        if let Some(at) = change.heard(went[id.0]).next() {
+        if let Some(at) = change.heard(id).next() {
             prop_assert!(
                 Delay::After(at as u64) >= Delay::After(from as u64) + delay,
                 "{:?} hears {:?} at {} and not after {:?} in {}",
@@ -448,17 +451,14 @@ fn the_work_is_what_the_meaning_does<S: Grows>(
     let sound = (ClockName::of::<Sound>(), called.work::<Sound, _>());
     let frame = (ClockName::of::<Frame>(), called.work::<Frame, _>());
     for (clock, work) in [sound, frame] {
-        let ticks = 0..ticks(&clocks, clock).count();
-        let layers = circuit.layers().filter(|(_, node)| node.clock == clock);
-        let did = layers.map(|(id, _)| {
-            for tick in ticks.clone() {
-                meaning.row(id, tick);
-            }
-            id
-        });
-        let layers: Vec<Id> = did.collect();
-        let did: usize = layers.into_iter().map(|id| meaning.did(id)).sum();
-        prop_assert_eq!(did, work * ticks.len(), "on {:?} of {}", clock, circuit);
+        let ticks = ticks(&clocks, clock).count();
+        prop_assert_eq!(
+            meaning.did(clock),
+            work * ticks,
+            "on {:?} of {}",
+            clock,
+            circuit
+        );
     }
     Ok(())
 }
@@ -533,7 +533,7 @@ fn a_circuit_started_again_is_a_new_one<S: Grows>(
     Ok(())
 }
 
-/// A call is the equations that the function of Rust writes, also when the circuit is started again. And a definition that is
+/// A call at one place is the equations that the function of Rust writes, also when the circuit is started again. And a definition that is
 /// replaced from outside is the one that Rust would have written.
 fn a_call_is_its_equations<S: Grows>(tape: &[u32], which: usize) -> Result<(), TestCaseError> {
     let two = |calls| grow::two::<S>(&mut Tape::new(tape), calls);
@@ -541,7 +541,7 @@ fn a_call_is_its_equations<S: Grows>(tape: &[u32], which: usize) -> Result<(), T
     let (called, copied) = (two(Calls::Kept), two(Calls::Copied));
     let outputs =
         |circuit: &Circuit<S, Two<S>>| -> Vec<Id> { circuit.outputs().map(|(id, _)| id).collect() };
-    let written = called.written_out();
+    let (written, copied) = (called.written_out(), copied.written_out());
     prop_assert_eq!(
         &written.definition.table.nodes,
         &copied.definition.table.nodes
@@ -560,7 +560,12 @@ fn a_call_is_its_equations<S: Grows>(tape: &[u32], which: usize) -> Result<(), T
             .definition
             .table
             .nodes,
-        &copied.expect("one clock").definition.table.nodes
+        &copied
+            .expect("one clock")
+            .written_out()
+            .definition
+            .table
+            .nodes
     );
 
     let changed = Calls::Changed(which);
@@ -600,10 +605,11 @@ fn changed<S: Grows>(tape: &[u32]) -> (Circuit<S, Two<S>>, Circuit<S, Two<S>>) {
 /// How many of 500 circuits do what the laws are about: a choice goes both ways, a crossing brings a value and then
 /// another, a loop comes back to itself with a value that changes, one change leaves a delay the same and not another, a
 /// change of the inputs is heard in a delay or a crossing as soon as its delay says, and a definition with a state is called
-/// more than once.
+/// more than once, and is called at many places.
 fn the_random_circuits_branch_cross_loop_and_call<S: Grows>() {
     let mut runner = TestRunner::deterministic();
-    let (mut branch, mut cross, mut back, mut split, mut late, mut twice) = (0, 0, 0, 0, 0, 0);
+    let (mut branch, mut cross, mut back, mut split) = (0, 0, 0, 0);
+    let (mut late, mut twice, mut many) = (0, 0, 0);
     for _ in 0..500 {
         let mut sample = |strategy: BoxedStrategy<Vec<u32>>| {
             strategy
@@ -626,10 +632,21 @@ fn the_random_circuits_branch_cross_loop_and_call<S: Grows>() {
                 .enumerate()
                 .any(|(at, one)| one.holds() && called[..at].contains(one)),
         );
+        let mut calls = called.iter().flat_map(|one| &one.table.calls);
+        many += usize::from(calls.any(|call| call.places > 1 && call.definition.holds()));
         let heard = history(&circuit, &order, &ports);
         let other = history(&circuit, &order, &others);
-        let circuit = circuit.written_out();
         let clocks = clocks(&order);
+        let from = TICKS / 3;
+        let inputs: Vec<Id> = circuit.inputs().map(|(id, _)| id).collect();
+        let change = Change::new(&circuit, &clocks, (&heard, &other), &inputs, from);
+        late += usize::from(circuit.layers().any(|(id, node)| {
+            let soonest = || change.heard(id).next();
+            let delay = || inputs.iter().map(|input| circuit.delay(*input, id)).min();
+            node.is_cut()
+                && soonest().is_some_and(|at| delay() == Some(Delay::After((at - from) as u64)))
+        }));
+        let circuit = circuit.written_out();
         let changes = |id: Id| {
             let clock = circuit.layer(id).clock;
             let mut values = heard
@@ -666,22 +683,15 @@ fn the_random_circuits_branch_cross_loop_and_call<S: Grows>() {
         split += usize::from(!kept.is_empty() && !lost.is_empty());
         back +=
             some(&|id, shape| matches!(shape, Shape::Earlier(_)) && comes_back(id) && changes(id));
-        let from = TICKS / 3;
-        let inputs: Vec<Id> = circuit.inputs().map(|(id, _)| id).collect();
-        let change = Change::new(&circuit, &clocks, (&heard, &other), &inputs, from);
-        late += some(&|id, shape| {
-            let soonest = || change.heard(id).next();
-            let delay = || inputs.iter().map(|input| circuit.delay(*input, id)).min();
-            matches!(shape, Shape::Earlier(_))
-                && soonest().is_some_and(|at| delay() == Some(Delay::After((at - from) as u64)))
-        });
     }
     let counts = format!(
-        "of 500 circuits {branch} branch, {cross} cross, {back} loop, {split} split, {late} hear late and {twice} call twice"
+        "of 500 circuits {branch} branch, {cross} cross, {back} loop, {split} split, {late} hear late, {twice} call twice and {many} call at many places"
     );
     println!("{counts}");
     assert!(
-        branch.min(cross).min(back).min(split).min(late).min(twice) > 150,
+        [branch, cross, back, split, late, twice, many]
+            .iter()
+            .all(|count| *count > 150),
         "{counts}"
     );
 }
