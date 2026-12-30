@@ -383,7 +383,7 @@ is 1.00 at rest and in contact.
 **The time of 1,293 groups of strings**, the circuit of §4, was measured in the same way, against the `step` of all 88 keys
 of the looper (at 750ab83) while their hammers rest. That turns the modes of all strings and adds them, without body and
 dampers. The compiled circuit has a module of 1,250 bytes and a state of 248,272. Its largest function has 54 local
-variables.
+variables. With 80,816 groups the module has 1,280 bytes, because only the digits of its numbers grow.
 
 | | The Rust, µs a tick | The compiled circuit, µs a tick | Circuit / Rust |
 |---|---|---|---|
@@ -489,12 +489,14 @@ hears another in runs. Where each run begins and ends, and which run a place bel
 module. Where all runs end at a multiple of eight, one value is loaded for eight places that hear their run.
 
 A `sum`, or another operation that hears nothing but runs of one map, is worked out in the loop over the places that it
-joins, when each of these runs is whole eights and none is empty. A place has the same lane in its run as in the row then,
-so the eight places of a round go to the eight lanes, and the bits are those of §5. The loop goes from one end of a run to
-the next, and at an end the lanes are joined across and begin again. It does so for each map whose runs it joins, however
-they lie, and a loop that joins nothing, or all its places, has no ends inside. What hears the sum comes after the loop.
-Other runs are joined after the loop that works out their places: a run is loaded eight places at a time, and what is left
-of it one place after another, and so are runs of one length of at most eight.
+joins, when each of these runs is whole eights and none is empty. A place has the same lane in its run as in the row
+then, so the eight places of a round go to the eight lanes, and the bits are those of §5. The loop goes from one end of
+a run to the next, and at an end the lanes are joined across and begin again. It does so for each map whose runs it
+joins, however they lie, and a loop that joins nothing, or all its places, has no ends inside. What hears the sum comes
+after the loop. What a delay keeps stands in memory once, so its new value is written there in a loop only when no later
+loop, and no later round of the same one, hears the old one, and else at the end of the tick. Other runs are joined
+after the loop that works out their places: a run is loaded eight places at a time, and what is left of it one place
+after another, and so are runs of one length of at most eight.
 
 Calls that are written one beside the other are still copies. One function for each definition would make those
 smaller, and the times of §7 say when to weigh it: with one key they do not ask for it, and with 88 the time of a key at
@@ -512,21 +514,23 @@ Each delay and each crossing takes its new value at the end of the round, all at
 them, in the order of the circuit written out, and `Compiled::kept` says where. A program can read it there and set it in
 another module.
 
-A layer that is heard only through one side of a choice is worked out only when the choice hears that side. This changes no
-value, because an operation has no state. In a loop the side is worked out when one of the eight places of the round hears
-it, and the choice takes nothing of it for the others. A test that the processor guesses wrong costs about as much as eight
-vectors of arithmetic, so a loop tests only for a side that has as many of its own. So a definition that rests behind an
-`if` saves its work in a call at many places too, where eight that stand together rest. Each output of the hammer is
-`if flies then … else …`, so a key at rest takes a fifteenth of its time in contact. `exp`, `ln` and `power` have no case of their own in the compiler.
+A layer that is heard only through one side of a choice is worked out only when the choice hears that side. This changes
+no value, because an operation has no state. A side of several places is worked out when one of them hears it, or in a
+loop one of the eight of the round, and the choice takes nothing of it for the others. A test that the processor guesses
+wrong costs about as much as eight vectors of arithmetic, so a truth of several places is tested only for a side that
+has as many of its own. A side that is tested in a loop waits for its truth, also when that comes from a later loop. So
+a definition that rests behind an `if` saves its work in a call at many places too, where eight that stand together
+rest. Each output of the hammer is `if flies then … else …`, so a key at rest takes a fifteenth of its time in contact.
+`exp`, `ln` and `power` have no case of their own in the compiler.
 
-`Compiled` has what a circuit costs in memory and in bytes: the length of its state, `free` with the rows of its loops, and
-the length of its module. `crates/circuits` writes the bytes of the module itself, because the compiler needs few
-instructions and seven sections. The core has the instructions of the wiring, and a set has its own. The tests run a module in
-`wasmi`, an engine in Rust, so `cargo test` needs no browser. Two things limit a large circuit. Each layer has local
-variables of its own, for eight places at most, and more where one hears another in runs of its places, and
-V8 refuses a function with more than 50,000: 220 keys that are called one by one load there, and 300 do not. And the time to
-compile grows with the cube of the number of choices inside each other: 1,000 took 15 seconds, and the 88 keys above less
-than a tenth of one.
+`Compiled` has what a circuit costs in memory and in bytes: the length of its state, `free` with the rows of its loops,
+and the length of its module. `crates/circuits` writes the bytes of the module itself, because the compiler needs few
+instructions and seven sections. The core has the instructions of the wiring, and a set has its own. The tests run a
+module in `wasmi`, an engine in Rust, so `cargo test` needs no browser. Two things limit a large circuit. Each layer has
+local variables of its own, for eight places at most, and more where one hears another in runs of its places, and V8
+refuses a function with more than 50,000: 220 keys that are called one by one load there, and 300 do not. And the time
+to compile grows with the cube of the number of choices inside each other, at one place or at many: 1,000 took 15
+seconds, and the 88 keys above less than a tenth of one.
 
 The delay and the work of a definition could be found once and used at each call. They are not, because that would be a
 second account of a call beside `written_out`. The price is that each question writes the circuit out, and a definition that
