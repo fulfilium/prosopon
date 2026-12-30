@@ -397,16 +397,20 @@ impl<'a, S: Writes> Text<'a, S> {
 
     /// A use of the layer `id`, where a piece as close as `needed` can stand.
     fn part(&self, id: Id, needed: Close) -> String {
-        let id = self.seen(id);
-        if let Some(name) = self.names.get(&id) {
-            format!("{name}{}", self.place(id))
+        let (close, text) = self.piece(id);
+        if close < needed {
+            format!("({text})")
         } else {
-            let (close, text) = self.definition(id);
-            if close < needed {
-                format!("({text})")
-            } else {
-                text
-            }
+            text
+        }
+    }
+
+    /// The name of the layer `id` with its place, or its definition when it has none.
+    fn piece(&self, id: Id) -> Piece {
+        let id = self.seen(id);
+        match self.names.get(&id) {
+            Some(name) => (Close::Atom, format!("{name}{}", self.place(id))),
+            None => self.definition(id),
         }
     }
 
@@ -429,7 +433,7 @@ impl<'a, S: Writes> Text<'a, S> {
                 Some(name) if !runs.is_one() && !self.place(self.seen(one)).is_empty() => {
                     (Close::Atom, format!("{name}[{}[n]]", self.map(runs)))
                 }
-                _ => (Close::Open, self.part(one, Close::Open)),
+                _ => self.piece(one),
             },
             since: &|of| {
                 let from = self.table.node(of).clock;
