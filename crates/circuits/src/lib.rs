@@ -8,7 +8,7 @@
 //! - [`numbers`] is the set of the circuits for sound, with the operators.
 //! - [`kinds!`] lists the kinds of another set. [`Signal::with`] and its neighbours write the operations of any set.
 //! - [`define`] makes the body of a function a definition of the circuit, and each use of the function a call.
-//!   [`Sheet::call`] calls a circuit that is there already.
+//!   [`Sheet::call`] calls a circuit that is there already, and [`Sheet::call_each`] calls it at each of many places.
 //! - [`Circuit::written_out`] is the circuit with the equations of each definition in the place of its calls.
 //!   [`Circuit::replace`] puts another definition in the place of one.
 //! - [`Circuit::start`] runs a circuit, one tick at a time.
