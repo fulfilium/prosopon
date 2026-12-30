@@ -23,10 +23,12 @@ supplies.
   (`Device`, `Thing`, `Root`, `Keeping`).
 - **`circuits`**: the language of [circuit-language.md](circuit-language.md): signals in Rust that write a circuit as a table of
   equations and calls over a set of operations, of which `circuits::numbers` is one, and the readings of that table: its run,
-  its text, its delays, its work and its classes. It depends on `clocked` alone, and nothing here depends on it.
+  its text, its delays, its work and its classes. It depends on `clocked` alone, and only the tests of `prosopon-balancingpole`
+  depend on it.
 - **`prosopon-counter`**: a counter, the smallest page and the README's first command.
 - **`prosopon-balancingpole`**: a toy pole on a cart, whose four parts run on clocks that drift apart. It depends on
   `clocked` and `scene` for the toy, and on `viewtree` and `components` for its page ([balancingpole.md](balancingpole.md)).
+  Its tests write the pole and a Prodrome term that judges it as one circuit, with `circuits` and the Prodrome.
 - **`prosopon-example`**: a counter, a feed a clock adds to, a keyed list with a field per row, a Typst block, and tasks kept in a store,
   and beside it a page that only reads (`about`) and a list that keeps its place in the address (`lines`).
   It depends on `viewtree`, `prosopon` and the Prodrome's JSON crate alone. Its scene test

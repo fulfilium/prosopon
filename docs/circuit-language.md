@@ -163,12 +163,11 @@ place `n` is in lane `n mod 8`, and each lane and the sum of the lanes begin at 
 WebAssembly has the bits of a number and an exact product with a power of two, so a function there gives the same.
 
 Sines, exponentials and powers are definitions in the language, from these. The platforms do not agree on their last bits,
-and the strings write their own for that reason already.
+and the strings write their own for that reason already. `exp`, `ln` and `power` stand in `circuits::numbers`.
 
-**What a fulfillment shares with this.** Its terms have no plain arithmetic: they are means, offsets, curves and deadlines.
-So it brings a set of its own, and the core does not change. A term is folded today to a number at one time, and the same
-fold can give the syntax of a circuit whose input is the time. Then one definition of each mean and offset serves the store
-and the compiled circuit, and the law is that both give the same number. This is the last step in §9.
+**A fulfillment is written with this set.** A term of the Prodrome is made of means, offsets, curves and deadlines, and each
+of these is a definition or a function over `f64` and truths. It brings no set of its own and no construct. §11 says how, and
+what it cannot say.
 
 ## 6. The hammer
 
@@ -227,14 +226,14 @@ ln(x: f64) -> out: f64
   out    = whole * 0.6931471805599453 + 2 * part * series
 ```
 
-In Rust it is a function for the key, which has the string, and one each for `hammer`, `power`, `exp` and `ln`, with the
-operations of §5. The body of each of these four is a `define` (§8), so the text has it as a definition, after the
-circuit that calls it. `positive` is a function without a `define`, and leaves its `if wind > 0` in `winding`. The two
-series are written by a `fold`. The string of the key is eight modes at once and calls one hammer for all of them, so no
-definition here is on one place and called with eight.
+In Rust it is a function for the key, which has the string, and one for `hammer`, with the operations of §5. `power`, `exp`
+and `ln` are methods of `circuits::numbers`, because a mean (§11) needs them too. The body of each of these four is a
+`define` (§8), so the text has it as a definition, after the circuit that calls it. `positive` is a function without a
+`define`, and leaves its `if wind > 0` in `winding`. The two series are written by a `fold`. The string of the key is eight
+modes at once and calls one hammer for all of them, so no definition here is on one place and called with eight.
 
-Another series can be put into `exp` from outside, with `Circuit::replace`. With three terms the key gives other samples,
-and a count of the ticks that stands beside the key keeps its class.
+Another `power` can be put in from outside, with `Circuit::replace`. With a square root in its place the key gives other
+samples, and a count of the ticks that stands beside the key keeps its class.
 
 `strike` is heard in `out` after one tick, and `cos` in the same tick, by `Definition::delay`. A tick takes 237 operations, by
 `Circuit::work`. A bank of eight counts eight for each of its equations, and both sides of an `if` count.
@@ -286,7 +285,7 @@ two ways: with its calls, and with the function of Rust that writes a definition
 | a circuit in which a shared value is written out at each use has the run of the one that shares it, and each copy is in the class of its original by `Circuit::same` | the same kind of circuits |
 | a circuit started again is a new one that hears its inputs from there, also in what it calls | 500 random circuits on one clock |
 | the circuit of §6 is the looper's hammer on a group of eight modes, and its text is the one above | 48,000 samples |
-| another series in `exp` is heard in the key, and a count beside the key keeps its class | the circuit of §6 with a count beside it |
+| another `power` is heard in the key, and a count beside the key keeps its class | the circuit of §6 with a count beside it |
 | a change of one input from some tick on is not heard in a layer before that tick and the layer's delay from the input | the circuits on two clocks |
 | what `Circuit::same` pairs has the same value at each tick, also within one circuit | the circuits on two clocks, each beside itself with one equation changed, of its own or of a definition: a constant, another first value, the other way of a choice, or another operation |
 | the work of a tick is how many operations the meaning of §1 does for it, worked out on the circuit that has no calls | the circuits on two clocks |
@@ -464,8 +463,8 @@ What follows:
   it. `calls` gives each `Call` with its `definition`, the layers that its `inputs` hear and those that are its `outputs`,
   so a reading that goes on into what a circuit calls is one function of a definition. `names` gives the layers that the
   text names, and `equations` the text of one definition, without those that it calls (the law is in §7).
-- **A call is a call of a function in Rust.** `power(middle, half)` is written so. The body of the function says
-  `define("power", (("x", "y"), "out"), (x, y), |_, (x, y)| exp(y * ln(x)))`, and Rust refuses a body that uses a signal of
+- **A call is a call of a function in Rust.** `middle.power(half)` is written so. The body of the function says
+  `define("power", (("x", "y"), "out"), (x, y), |_, (x, y)| (y * x.ln()).exp())`, and Rust refuses a body that uses a signal of
   the caller. The body runs at each call, and what it gives is compared. So when one function gives other equations at its
   second call, because of a number it was given, that is a second definition, and the text calls it `power2`. Two functions
   that give one name to other equations are two definitions for the same reason. A function without `define` leaves its
@@ -505,7 +504,7 @@ circuit.
    them, and takes 1.04 and 1.07 times its time (§7).
 3. The looper's page: the equations of a string beside its sound and its diagram, with the signals on its wires. Nothing
    is typed in.
-4. A fulfillment and what it judges, in one arithmetic (§5). It brings a set, and no construct.
+4. Done: a fulfillment and what it judges, in one arithmetic (§11). It brought no set and no construct.
 
 ## 10. Not taken
 
@@ -523,3 +522,110 @@ Commutative Arrows* (2011), one function and its delays as the normal form; Elli
 circuit with several readings; Swierstra, *Data types à la carte* (2008), one functor for the wiring and one for the
 operations; Hopcroft, *An n log n algorithm for minimizing states in a finite automaton* (1971), the
 classes of §8.
+
+## 11. A fulfillment beside what it judges
+
+A term of the Prodrome says how well something stands: `fulfillment(term, now, env)` is a number from 0 to 1, or nothing. The
+question is whether this language can say that too, so that one compiled module holds a thing that moves and the judgment of
+it. It can, with the numbers of §5 and the seven constructs of §1.
+
+**A term is a circuit whose input is the time.** A layer of a term reads its children at `now` or at another time that it
+works out from `now`. So a child is a function from a time signal to a value, and a layer that reads it elsewhere calls that
+function with another signal. No reading of a term needs a `delay`: a term has no state.
+
+| Construct | As a function of the time `t` | In the language |
+|---|---|---|
+| `Flat v` | `v` | a constant |
+| `Absent` | nothing | the truth `false`, beside any number |
+| `Decay` | 1 before the start, 0.98 before the window, then a line down to the deadline, then its end | three `if` on `t`, and a line |
+| `Curve` | a line between each two landmarks, level outside them | an `if` for each landmark |
+| `Conj`, `Mean` | the power mean of the children at `t` that have a value, each taken as at least 0.001. A `Conj` of no children is 0.5 | a function, which calls `power`, or `exp` and `ln` when `p` is 0 |
+| `Least` | the least child that has a value | an `if` for each child |
+| `Offset`, `OffsetBy` | `x` times (1 less the size of `d`), plus `d` where it is above 0 | the definition `offset`. In `OffsetBy` its `d` is a signal |
+| `Gate` | the larger of the body and 1 less the gate | an `if` |
+| `Importance w` | `x` to the `w` | `power`, and 0 for 0 |
+| `Shift d` | the child at `t + d` | the child with another input, and no delay: nothing is heard early or late, because the only input is the time |
+| `Periodic` | the child at `t` folded into one period | the same, with the remainder written with `floor` |
+| `Piecewise` | the piece in force at `t` | an `if` for each knot |
+| `Within` | the power mean, as above, of the child at 65 times from `t` on | 65 calls of one definition |
+| `After` | the child, moved by how late the event came; before that, another child; 1 when it was cancelled; the least of these when devices disagree. What it needs says nothing about the value | the same, and what happened is an input: whether the event is done or cancelled, and when |
+| `Recur` | the child, moved to the last tending; before the first, another child | the same, and the last tending is an input. See the limit below |
+
+**A window is no look ahead.** `Within` asks about times that have not come, but it asks a function of the time, and that can
+be worked out for any time. What nobody knows is what will happen, and that is not in the term: it is an input, which says
+today's knowledge. `fulfillment` does the same with what its `Env` holds.
+
+**Nothing is a truth beside the number, and not a kind.** A kind "number or nothing" would need its own `+`, `<` and `if`,
+and each of these would have to say what nothing does. The terms say it differently at each layer: a mean leaves the member
+out, an offset stays nothing, a gate that is nothing is no gate. So it is said there, with `if`.
+
+**"The same" is an equal number without a power, and a bound with one.** Times are `f64` that count whole microseconds from
+1970. They are exact up to 2^53, so each time that a term is read at has to be from 1684 to 2255, and no two times that it
+compares may be more than 285 years apart. Every operation on them and on the values is then one that Rust and WebAssembly
+round in the same way, in the order of `fulfillment`, and the bits are the same but for the sign of a 0: where `fulfillment`
+keeps a `-0`, the circuit may say `0`. A power is not such an operation: `fulfillment` takes `powf` of the platform, whose
+last bits the platforms do not agree on, and this language has its own `power`. So a term with a `Conj`, `Mean`, `Within` or
+`Importance` is held to a bound. The last step of a mean takes the power `1/p` and makes an error in its sum so many times
+larger, and `Importance w` makes an error below it up to `w` times larger. The bound therefore belongs to a range of terms,
+and grows with the layers. The law draws terms of up to three layers over a leaf, with a `p` of 0 or of 1/16 to 32 in size,
+weights from 0.1 to 5 and `w` from 1/4 to 8, and holds them to 1e-12. `Importance 8` twice over a `Conj` with a `p` of -1/16
+is 1e-13 away. Outside this range nothing is promised: with a weight of 1e300 and a `p` of -32 the sum is infinite, and the
+circuit gives no number where `fulfillment` gives 0. Nor is it promised for an `Importance` below 1 of a number that is
+almost 0, because a root makes a small error there large. Whether there is a value has no bound: it is the same.
+
+**The judgment stands in the module of the thing.** `crates/prosopon-balancingpole/tests/judged` has the fold, its laws, and
+this circuit: the pole of `balancingpole` on its cart, pushed by a motor but without the finger and the brake, and a term that
+says how well it stands. The term is a mean
+of how upright the pole is, with the weight 3, and how far the cart is from the ends of the rail, with the weight 1, and it
+is lenient for the first second. The pole keeps its state in delays and the judgment keeps nothing. The run gives what
+`fulfillment` gives at each tick, within the bound, and the compiled module gives the bits of the run. The definitions
+that it calls stand after it in its text, and are left out here:
+
+```text
+judged(newtons: f64, now: f64) -> place: f64, lean: f64, upright: f64, centred: f64, good: f64, judged: truth
+  speed    = delay 0 moves
+  x        = delay 0 lean
+  spin     = delay 0 (if lies then 0 else turns)
+  sin, cos = turned(x)
+  free     = 1.5 * (9.81 * sin)
+  push     = newtons + 0.1 * spin * spin * sin
+  driven   = speed + 0.001 * (push - 0.1 * free * cos) / (0.8 - 0.15000000000000002 * cos * cos)
+  ahead    = delay 0 place + driven * 0.001
+  stops    = if ahead > 1.2 then true else ahead < -1.2
+  moves    = if stops then 0 else driven
+  turns    = spin + free * 0.001 - 1.5 * cos * (moves - speed)
+  leans    = x + turns * 0.001
+  lies     = if leans > 1.5707963267948966 then true else leans < -1.5707963267948966
+  place    = if ahead > 1.2 then 1.2 else if ahead < -1.2 then -1.2 else ahead
+  lean     = if leans > 1.5707963267948966 then 1.5707963267948966 else if leans < -1.5707963267948966 then -1.5707963267948966 else leans
+  upright  = 1 - (if lean > 0 then lean else 0 - lean) / 1.5707963267948966
+  centred  = 1 - (if place > 0 then place else 0 - place) / 1.2
+  out      = offset(centred, 0.5)
+  judged   = if true then true else if true then true else false
+  out2     = power((0 + (if true then 3 * power(if upright > 0.001 then upright else 0.001, -2) else 0) + (if true then 1 * power(if out > 0.001 then out else 0.001, -2) else 0)) / (0 + (if true then 3 else 0) + (if true then 1 else 0)), -0.5)
+  good     = if true then offset(out2, if now > 1772323200000000 then (if now > 1772323201000000 then 0 else 0.3 + (-0.3) * ((now - 1772323200000000) / 1000000)) else 0.3) else out2
+```
+
+`if true` stands there because the pole always has both values and this language does not work out what is constant.
+
+**What it cannot say:**
+
+- *A signal at another time.* A term may refer to the thing it judges, by a `Ref`. Its value is known at this tick only, so
+  a `Ref` below a `Shift`, `Within`, `Periodic`, or the moved child of `After` and `Recur` says what it says now: the term is
+  read with each `Ref` replaced with its present value. The past of a signal could be kept by delays, as many as there are
+  ticks in the longest look back. Its future could not be kept by anything. This is a limit of what is judged and not of the
+  language.
+- *A history without a bound.* `Recur` below something that moves back in time asks for the last tending before then, and
+  that is an earlier one than the last. An input has a size, so a circuit is given one tending. It gives what `fulfillment`
+  gives when nothing above the `Recur` moves the time, or when there was only one. An `After` is given one completion and
+  one cancellation. Two devices that completed an event at different times are the same limit, and so is one device that has
+  it open while another completed it, where `fulfillment` also reads the child for an open event. More of them are more
+  inputs, up to a number that the author picks.
+- *A window over a large term, compiled.* The compiler writes out each call, so a window has 65 copies of its term. A
+  `Decay` without a start has 30 layers. A window over it has 6,525 with a `p` of 0 and 11,595 with another, and a window
+  over a mean of three of them, both with a `p` of -1, has 53,650. V8 refuses a function with more than 50,000 local
+  variables (§8), and `wasmi`, the engine of the tests, more than 30,000. The run has no such limit. This is a limit of the
+  compiler, and a function of the module for each definition would lift it. The language does not change.
+- *A list as an input of a definition.* The ports of a definition are in its type, and how many members a mean has is in the
+  term. So a mean is a function of Rust that writes its equations where it stands, and calls definitions for its powers.
+- *The ends of the calendar.* `fulfillment` stops a time there. The circuit does not, and is exact in the years above only.
