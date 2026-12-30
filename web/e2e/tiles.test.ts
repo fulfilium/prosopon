@@ -14,10 +14,11 @@ const WIDE: readonly [number, number] = [1280, 800];
 const app = await suite("tiles", WIDE);
 const BASE = await serve("tiles");
 
-// A new document on a device that keeps no desk: where only the fragment differs, the document and its desk would stay.
+// A new document on a device that keeps no desk. The desk is forgotten while no document runs: one that still runs would
+// keep it again.
 const open = async (address: string): Promise<void> => {
-  await app.page.evaluate(`location.protocol === "about:" || localStorage.clear(); true`);
   await app.page.navigate("about:blank");
+  await app.page.forget(new URL(BASE).origin);
   await app.page.navigate(`${BASE}#${encodeURIComponent(address)}`);
   await app.page.waitFor(`document.querySelector(".prosopon-tile h1") !== null`);
 };
