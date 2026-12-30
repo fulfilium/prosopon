@@ -1,12 +1,13 @@
 //! The function that takes a block of ticks of one clock.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ops::Range;
 
-use super::bytes::{self, Function, Lane, Local, Width};
+use super::bytes::{self, EIGHT, Function, Lane, Local, Width};
 use super::order::{self, Step};
 use super::{
-    Address, Before, Begins, Blocks, Code, Compiles, Holds, Row, Tables, locals, row, width,
+    Address, Before, Begins, Blocks, Code, Compiles, Holds, Joining, Row, Stage, Tables, ends,
+    locals, row, width,
 };
 use crate::circuit::Table;
 use crate::layer::{Id, Shape};
@@ -29,6 +30,9 @@ struct Cut {
     takes: Option<Id>,
 }
 
+/// The lanes of each layer that joins the places of a loop.
+type Lanes = BTreeMap<Id, VecDeque<Vec<Local>>>;
+
 /// In which of the steps outside loops each layer is worked out and heard.
 struct Times {
     worked: BTreeMap<Id, usize>,
@@ -43,7 +47,7 @@ impl Times {
             for step in steps {
                 match step {
                     Step::When(_, _, steps) => number(steps, worked, at),
-                    Step::Layer(id) => {
+                    Step::Layer(id) | Step::Joins(id) => {
                         worked.insert(*id, *at);
                         *at += 1;
                     }
@@ -56,12 +60,14 @@ impl Times {
         }
         let mut worked = BTreeMap::new();
         number(steps, &mut worked, &mut 0);
+        let joins = order::joins(steps);
         let mut last_heard = BTreeMap::new();
         let mut across = BTreeSet::new();
         for (id, at) in &worked {
             for (part, runs) in table.hears(*id) {
                 // What a later round hears in runs may not be gone after this one.
-                let until = if runs.is_some() { at + 1 } else { *at };
+                let ends = runs.is_none() || joins.contains(id);
+                let until = if ends { *at } else { at + 1 };
                 let last = last_heard.entry(part).or_insert(until);
                 *last = until.max(*last);
                 if worked.get(&part) != Some(at) {
@@ -132,7 +138,7 @@ pub(super) fn block<S: Compiles>(
     let (goes, end) = tick.hold(&mut function, &times, now, &last, after);
 
     function.repeat(ticks, |function| {
-        tick.steps(function, &goes, &steps, tick.state);
+        tick.steps(function, &goes, &steps, tick.state, &mut BTreeMap::new());
         for Leaves { of, to, .. } in &outputs {
             tick.rows[of].store(function, *to);
         }
@@ -294,12 +300,13 @@ impl<S: Compiles> Tick<'_, S> {
         goes: &BTreeMap<Id, Vec<Address>>,
         steps: &[Step],
         first: Local,
+        lanes: &mut Lanes,
     ) {
         for step in steps {
             match step {
                 Step::When(truth, holds, steps) => {
                     self.rows[truth].some(function, *holds);
-                    function.when(|function| self.steps(function, goes, steps, first));
+                    function.when(|function| self.steps(function, goes, steps, first, lanes));
                 }
                 Step::Layer(id) => {
                     self.layer(function, *id, first);
@@ -308,18 +315,135 @@ impl<S: Compiles> Tick<'_, S> {
                         self.rows[id].store(function, to);
                     }
                 }
-                Step::Loop(places, steps) => function.over(*places, |function, place| {
-                    let layers = order::layers(steps);
-                    let parts = layers.iter().flat_map(|id| self.table.hears(*id));
-                    let parts = parts.filter(|(_, runs)| runs.is_none());
-                    let own = parts.map(|(part, _)| part).chain(order::tested(steps));
-                    let before = own.filter(|part| !layers.contains(part));
-                    for part in before.collect::<BTreeSet<_>>() {
-                        self.rows[&part].load_at(function, place);
-                    }
-                    self.steps(function, goes, steps, place);
-                }),
+                Step::Joins(id) => {
+                    self.join(function, *id, first, Stage::Round, lanes);
+                    function.write(bytes::DROP);
+                }
+                Step::Loop(places, steps) => self.over(function, goes, *places, steps),
             }
+        }
+    }
+
+    /// The instructions of a loop over so many places.
+    fn over(
+        &self,
+        function: &mut Function,
+        goes: &BTreeMap<Id, Vec<Address>>,
+        places: usize,
+        steps: &[Step],
+    ) {
+        let layers = order::layers(steps);
+        let joins = order::joins(steps);
+        let heard = layers.iter().flat_map(|id| {
+            let hears = self.table.hears(*id).into_iter();
+            let hears = hears.filter(|(_, runs)| runs.is_none() || joins.contains(id));
+            hears.map(|(part, _)| part)
+        });
+        let heard = heard.chain(order::tested(steps));
+        let before: BTreeSet<_> = heard.filter(|part| !layers.contains(part)).collect();
+
+        let mut lanes = Lanes::new();
+        // Those with the same runs, by the table of where these end, with the run that the loop is in. The loop is one run
+        // for a layer of one place.
+        let mut runs = BTreeMap::<Vec<usize>, (Local, Vec<Id>)>::new();
+        let mut whole = vec![];
+        for id in &joins {
+            self.join(function, *id, self.state, Stage::Begin, &mut lanes);
+            function.write(bytes::DROP);
+            let places = self.table.node(*id).places;
+            let mut of = self.table.hears(*id).into_iter();
+            match of.find_map(|(_, runs)| runs) {
+                Some(of) if places > 1 => {
+                    let run = runs.entry(ends(&of, places));
+                    let (_, joins) = run.or_insert_with(|| (function.zero(), vec![]));
+                    joins.push(*id);
+                }
+                Some(_) | None => whole.push(*id),
+            }
+        }
+        let round = |function: &mut Function, place, lanes: &mut Lanes| {
+            for part in &before {
+                self.rows[part].load_at(function, place);
+            }
+            self.steps(function, goes, steps, place, lanes);
+        };
+        if runs.is_empty() {
+            function.over(places, |function, place| {
+                round(function, place, &mut lanes);
+            });
+        } else {
+            let place = function.zero();
+            function.until(place, places, |function| {
+                let ends = runs.keys().zip(runs.values());
+                let ends = ends.map(|(table, (run, _))| {
+                    let from = function.address(self.state, *run, Lane::Truth);
+                    let end = function.local(Lane::Truth, Width::One);
+                    function.load(Lane::Truth, Width::One, from, self.tables[table]);
+                    function.set(end);
+                    end
+                });
+                let ends: Vec<_> = ends.collect();
+                let first = function.least(&ends);
+                function.until(place, first, |function| {
+                    round(function, place, &mut lanes);
+                    function.further(place, EIGHT);
+                });
+                for ((run, joins), end) in runs.values().zip(ends) {
+                    function.get(end);
+                    function.get(place);
+                    function.write(bytes::I32_EQUAL);
+                    function.when(|function| {
+                        for id in joins {
+                            self.end(function, goes, *id, *run, &mut lanes);
+                        }
+                        function.further(*run, 1);
+                    });
+                }
+            });
+        }
+        for id in whole {
+            self.end(function, goes, id, self.state, &mut lanes);
+        }
+    }
+
+    /// The instructions of a layer that joins the places of a loop, for one stage of the loop.
+    fn join(&self, function: &mut Function, id: Id, first: Local, stage: Stage, lanes: &mut Lanes) {
+        let mut code = Code {
+            function,
+            rows: &self.rows,
+            tables: self.tables,
+            width: Width::One,
+            places: self.table.node(id).places,
+            first,
+            vector: 0,
+            joining: Joining::Loop(stage, lanes.entry(id).or_default()),
+        };
+        S::answer(&self.table.node(id).layer, &mut code);
+    }
+
+    /// Gives such a layer its value for a run whose places have all been in the loop.
+    fn end(
+        &self,
+        function: &mut Function,
+        goes: &BTreeMap<Id, Vec<Address>>,
+        id: Id,
+        run: Local,
+        lanes: &mut Lanes,
+    ) {
+        self.join(function, id, run, Stage::End, lanes);
+        let row = &self.rows[&id];
+        let value = function.local(row.lane, Width::One);
+        function.set(value);
+        for to in goes.get(&id).into_iter().flatten() {
+            let to = to.at(function, run, row.lane);
+            function.store(row.lane, Width::One, to.base, to.offset, |function| {
+                function.get(value);
+            });
+        }
+        // A row of several places is heard from memory alone, because all that hear it are in other loops.
+        if let (Holds::Locals(locals), Width::One) = (&row.held, width(row.places)) {
+            function.get(value);
+            function.set(locals[0]);
         }
     }
 
@@ -349,6 +473,7 @@ impl<S: Compiles> Tick<'_, S> {
                 places: row.places,
                 first,
                 vector,
+                joining: Joining::Itself,
             };
             S::answer(&node.layer, &mut code);
             function.set(*local);

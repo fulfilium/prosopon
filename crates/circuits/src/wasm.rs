@@ -15,10 +15,10 @@
 
 mod block;
 pub(crate) mod bytes;
-mod order;
+pub(crate) mod order;
 
 use std::collections::btree_map::Entry;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::iter;
 use std::ops::Range;
 
@@ -302,6 +302,11 @@ fn begins(runs: &Lengths, places: usize) -> Vec<usize> {
         .collect()
 }
 
+/// Where the run of each of `places` places ends.
+fn ends(runs: &Lengths, places: usize) -> Vec<usize> {
+    (0..places).map(|run| runs.run(run).end).collect()
+}
+
 /// How many places at a time, up to eight, belong to one run wherever a loop is, and the run of each so many. The places
 /// after the last belong to the last run.
 fn owners(runs: &Lengths, places: usize) -> (usize, Vec<usize>) {
@@ -313,7 +318,7 @@ fn owners(runs: &Lengths, places: usize) -> (usize, Vec<usize>) {
 }
 
 /// The tables that the instructions look up, from `after` on, and where they end.
-fn tables<S: Set>(table: &Table<S>, after: usize) -> (Tables, usize) {
+fn tables<S: Set>(table: &Table<S>, sizes: &BTreeSet<usize>, after: usize) -> (Tables, usize) {
     let (mut tables, mut end) = (Tables::new(), after);
     for (at, node) in table.nodes.iter().enumerate() {
         let id = Id(at);
@@ -321,8 +326,10 @@ fn tables<S: Set>(table: &Table<S>, after: usize) -> (Tables, usize) {
         if node.places == 1 || order::spread(table, id) {
             continue;
         }
+        let joined = order::joined(table, sizes, id).is_some();
         for runs in table.hears(id).into_iter().filter_map(|(_, runs)| runs) {
             let rows = match node.shape() {
+                Shape::Operation if joined => ends(&runs, node.places),
                 Shape::Each(..) => owners(&runs, node.places).1,
                 Shape::Is
                 | Shape::Input
@@ -418,6 +425,47 @@ pub struct Code<'a> {
     first: Local,
     /// Which vector of the eight, or which place when the instructions are for one.
     vector: usize,
+    joining: Joining<'a>,
+}
+
+/// Who goes over the places that [`Code::all`] joins.
+enum Joining<'a> {
+    Itself,
+    /// A loop does, and the instructions are for one stage of it. The lanes are those of each `all` of the operation, the next
+    /// one first. An `all` puts its lanes last again, so they are in order for the next stage.
+    Loop(Stage, &'a mut VecDeque<Vec<Local>>),
+}
+
+#[derive(Clone, Copy)]
+enum Stage {
+    Begin,
+    /// The eight places of a round come to the lanes. The value of the operation says nothing.
+    Round,
+    /// The operation has its value for a run, and the lanes begin again.
+    End,
+}
+
+/// Sets each lane of these vectors to a value.
+fn set_each<K: Held>(function: &mut Function, lanes: &[Local], value: &K) {
+    for lane in lanes {
+        function.constant(K::LANE, Width::Lanes, &value.bytes());
+        function.set(*lane);
+    }
+}
+
+/// Joins eight places, which `vector` gives, to eight lanes.
+fn join_eight(
+    function: &mut Function,
+    lanes: &[Local],
+    join: Both,
+    vector: impl Fn(&mut Function, usize),
+) {
+    for (at, lane) in lanes.iter().enumerate() {
+        function.get(*lane);
+        vector(function, at);
+        function.write(join.lanes);
+        function.set(*lane);
+    }
 }
 
 /// The high halves of two vectors.
@@ -458,6 +506,7 @@ impl Code<'_> {
                     code(&mut Code {
                         function: self.function,
                         vector,
+                        joining: Joining::Itself,
                         ..*self
                     });
                 }
@@ -476,9 +525,33 @@ impl Code<'_> {
     /// `n % 8`, and then the lanes are joined from the first on. `nothing` is the value that joined to another leaves it.
     pub fn all<K: Held>(&mut self, part: &All<K>, nothing: &K, join: Both) {
         if part.runs().are_single() {
-            self.row(part, self.vector);
-        } else {
-            self.lanes(K::LANE, |code| code.joined(part, nothing, join));
+            return self.row(part, self.vector);
+        }
+        let Joining::Loop(stage, lanes) = &mut self.joining else {
+            return self.lanes(K::LANE, |code| code.joined(part, nothing, join));
+        };
+        let (stage, next) = (*stage, lanes.pop_front());
+        let lanes = next.unwrap_or_else(|| locals(self.function, K::LANE, EIGHT));
+        match stage {
+            Stage::Begin => {
+                set_each(self.function, &lanes, nothing);
+                self.constant(nothing);
+            }
+            Stage::Round => {
+                let row = &self.rows[&part.id()];
+                join_eight(self.function, &lanes, join, |function, vector| {
+                    row.get(function, vector);
+                });
+                self.constant(nothing);
+            }
+            Stage::End => {
+                let row = Value::Lanes(lanes.clone());
+                self.equal(&row, EIGHT, nothing, join);
+                set_each(self.function, &lanes, nothing);
+            }
+        }
+        if let Joining::Loop(_, all) = &mut self.joining {
+            all.push_back(lanes);
         }
     }
 
@@ -544,12 +617,8 @@ impl Code<'_> {
         if longest >= EIGHT {
             let whole = self.masked(length, !7);
             lanes = self.whole(from, whole, nothing, join);
-            let some = !runs.lengths().all(|length| length.is_multiple_of(EIGHT));
-            left = (
-                self.masked(length, 7),
-                from.at(self.function, whole, K::LANE),
-                if some { EIGHT - 1 } else { 0 },
-            );
+            let from = from.at(self.function, whole, K::LANE);
+            left = (self.masked(length, 7), from, EIGHT - 1);
         }
         let (left, from, most) = left;
         for at in 0..longest.min(EIGHT) {
@@ -588,20 +657,13 @@ impl Code<'_> {
         nothing: &K,
         join: Both,
     ) -> Value {
-        let mut lanes = vec![];
-        for _ in 0..EIGHT / K::LANE.count() {
-            self.function
-                .constant(K::LANE, Width::Lanes, &nothing.bytes());
-            lanes.push(self.keep(K::LANE, Width::Lanes));
-        }
+        let lanes = locals(self.function, K::LANE, EIGHT);
+        set_each(self.function, &lanes, nothing);
         self.function.over(places, |function, place| {
             let from = from.at(function, place, K::LANE);
-            for (vector, lane) in lanes.iter().enumerate() {
-                function.get(*lane);
+            join_eight(function, &lanes, join, |function, vector| {
                 from.eight(function, K::LANE, vector);
-                function.write(join.lanes);
-                function.set(*lane);
-            }
+            });
         });
         Value::Lanes(lanes)
     }
@@ -677,6 +739,7 @@ impl Code<'_> {
                         places,
                         first,
                         vector: vector + at,
+                        joining: Joining::Itself,
                     });
                 });
             }
@@ -846,7 +909,7 @@ impl<S: Compiles, F: Faces<S>> Circuit<S, F> {
                 }
             })
             .collect();
-        let (tables, after) = tables(table, state.len());
+        let (tables, after) = tables(table, &sizes, state.len());
         // Each function begins its rows after the tables, because no function needs them after a tick.
         let mut free = after;
         let mut functions = vec![];
@@ -867,7 +930,7 @@ impl<S: Compiles, F: Faces<S>> Circuit<S, F> {
 
 /// The numbers of places whose rows a loop works out and memory keeps: those above eight, and those of a row that hears
 /// another in runs, and of that other.
-fn sizes<S: Set>(table: &Table<S>) -> BTreeSet<usize> {
+pub(crate) fn sizes<S: Set>(table: &Table<S>) -> BTreeSet<usize> {
     let places = |id: Id| table.node(id).places;
     let mut sizes = BTreeSet::new();
     for id in (0..table.nodes.len()).map(Id) {

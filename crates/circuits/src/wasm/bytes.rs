@@ -32,6 +32,8 @@ impl Both {
 pub const SELECT: Both = Both::new(0x1b, 0x52);
 
 pub const I32_IS_ZERO: Instruction = Instruction::Plain(0x45);
+pub const DROP: Instruction = Instruction::Plain(0x1a);
+pub const I32_EQUAL: Instruction = Instruction::Plain(0x46);
 pub const I32_ADD: Instruction = Instruction::Plain(0x6a);
 pub const I32_SUBTRACT: Instruction = Instruction::Plain(0x6b);
 pub const I32_MULTIPLY: Instruction = Instruction::Plain(0x6c);
@@ -328,44 +330,89 @@ impl Function {
     pub fn repeat(&mut self, times: Local, body: impl FnOnce(&mut Self)) {
         self.get(times);
         self.when(|function| {
-            function.code.extend([0x03, 0x40]);
-            body(function);
-            function.get(times);
-            function.i32(-1);
-            function.write(I32_ADD);
-            function.tee(times);
-            function.code.extend([0x0d, 0]);
-            function.close();
+            function.again(|function| {
+                body(function);
+                function.get(times);
+                function.i32(-1);
+                function.write(I32_ADD);
+                function.tee(times);
+            });
         });
+    }
+
+    /// `body`, and once more as long as the truth that it leaves holds.
+    fn again(&mut self, body: impl FnOnce(&mut Self)) {
+        self.code.extend([0x03, 0x40]);
+        body(self);
+        self.code.extend([0x0d, 0]);
+        self.close();
+    }
+
+    /// `body`, and once more as long as `place` has not come to `end`.
+    pub fn until(&mut self, place: Local, end: impl Into<Count>, body: impl FnOnce(&mut Self)) {
+        self.again(|function| {
+            body(function);
+            function.get(place);
+            match end.into() {
+                Count::Is(end) => function.size(end),
+                Count::In(end) => function.get(end),
+            }
+            function.write(I32_BELOW);
+        });
+    }
+
+    /// Adds so many places to `place`.
+    pub fn further(&mut self, place: Local, places: usize) {
+        self.get(place);
+        self.size(places);
+        self.write(I32_ADD);
+        self.set(place);
+    }
+
+    /// The least of these numbers.
+    pub fn least(&mut self, of: &[Local]) -> Local {
+        let mut least = of[0];
+        for next in &of[1..] {
+            let less = self.local(Lane::Truth, Width::One);
+            self.get(least);
+            self.get(*next);
+            self.get(least);
+            self.get(*next);
+            self.write(I32_BELOW);
+            self.write(SELECT.one);
+            self.set(less);
+            least = less;
+        }
+        least
+    }
+
+    /// A local for a whole number, which is 0 whenever the function comes here.
+    pub fn zero(&mut self) -> Local {
+        let local = self.local(Lane::Truth, Width::One);
+        self.i32(0);
+        self.set(local);
+        local
     }
 
     /// `body` for each eight of so many places, with the first of the eight.
     pub fn over(&mut self, places: impl Into<Count>, body: impl FnOnce(&mut Self, Local)) {
         match places.into() {
             Count::Is(0) => {}
-            Count::Is(places) => self.rounds(|function| function.size(places), body),
+            Count::Is(places) => self.rounds(places, body),
             Count::In(places) => {
                 self.get(places);
-                self.when(|function| function.rounds(|function| function.get(places), body));
+                self.when(|function| function.rounds(places, body));
             }
         }
     }
 
-    /// One round at least, and another while `end` gives more places than there were.
-    fn rounds(&mut self, end: impl FnOnce(&mut Self), body: impl FnOnce(&mut Self, Local)) {
-        let place = self.local(Lane::Truth, Width::One);
-        self.i32(0);
-        self.set(place);
-        self.code.extend([0x03, 0x40]);
-        body(self, place);
-        self.get(place);
-        self.size(EIGHT);
-        self.write(I32_ADD);
-        self.tee(place);
-        end(self);
-        self.write(I32_BELOW);
-        self.code.extend([0x0d, 0]);
-        self.close();
+    /// One round at least, and another while there are places left.
+    fn rounds(&mut self, places: impl Into<Count>, body: impl FnOnce(&mut Self, Local)) {
+        let place = self.zero();
+        self.until(place, places, |function| {
+            body(function, place);
+            function.further(place, EIGHT);
+        });
     }
 
     fn encoded(&self) -> Vec<u8> {
