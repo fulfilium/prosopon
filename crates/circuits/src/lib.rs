@@ -5,6 +5,7 @@
 //! The core knows how a circuit is wired. What its wires carry, and the operations on that, come from a [`Set`].
 //!
 //! - [`choose`], [`delay`], [`latest`], [`Sheet::feedback`] and [`Signal::each`] wire a circuit, whatever its set.
+//! - [`Spans`] says which place of one signal each place of another belongs to, when each has several of its own.
 //! - [`numbers`] is the set of the circuits for sound, with the operators.
 //! - [`kinds!`] lists the kinds of another set. [`Signal::with`] and its neighbours write the operations of any set.
 //! - [`define`] makes the body of a function a definition of the circuit, and each use of the function a call.
@@ -29,18 +30,20 @@ mod rewrite;
 mod run;
 mod set;
 mod signal;
+mod spans;
 mod store;
 mod text;
 pub mod wasm;
 
 pub use circuit::{Call, Circuit, ClockName, Definition, Face, Faces, Node, On, Single, Values};
-pub use layer::{All, At, Id};
+pub use layer::{All, At, Id, To};
 pub use readings::{Counted, Counts, Same};
 pub use rewrite::TwoClocks;
 pub use run::{Does, Here, Run, Runs};
 pub use set::{Kind, Operation, Set};
 pub use signal::{Cuts, Earlier, Given, Sheet, Signal, Signals, choose, define, delay, latest};
-pub use text::{Close, Constant, Piece, Writes, Written};
+pub use spans::Spans;
+pub use text::{Close, Constant, Parts, Piece, Writes, Written};
 
 /// What [`kinds!`] writes names of.
 #[doc(hidden)]

@@ -3,7 +3,7 @@
 use std::iter;
 
 use crate::circuit::{Circuit, ClockName, Face, Faces, Table, Values};
-use crate::layer::{All, At, Id, Layer, first_heard};
+use crate::layer::{All, At, Id, Layer};
 use crate::set::{Answers, Ask, Kind, Question, Set};
 use crate::store::Store;
 
@@ -16,24 +16,19 @@ pub trait Does<S: Set, K> {
 pub struct Here<'a, S: Set> {
     now: &'a Store<S>,
     place: usize,
-    /// How many places the operation has.
-    places: usize,
 }
 
 impl<S: Set> Here<'_, S> {
     /// The value of a part in this place.
     #[must_use]
     pub fn at<K: Kind<S>>(&self, part: At<K>) -> &K {
-        &self.now.row(part)[self.place]
+        &self.now.row(&part)[self.place]
     }
 
-    /// The values of a part in all its places. When the operation is in a definition that is used at many places, they are
-    /// those of its own copy.
+    /// The values of a part in the run of this place.
     #[must_use]
-    pub fn all<K: Kind<S>>(&self, part: All<K>) -> &[K] {
-        let row = self.now.row(part);
-        let first = first_heard(self.place, self.places, row.len());
-        &row[first..][..row.len() / self.places]
+    pub fn all<K: Kind<S>>(&self, part: &All<K>) -> &[K] {
+        &self.now.row(part)[part.runs().run(self.place)]
     }
 }
 
@@ -147,7 +142,7 @@ impl<S: Set, K: Kind<S> + Default> Ask<S, K> for Begin<'_, S> {
             Layer::Is(_)
             | Layer::Input
             | Layer::Choose { .. }
-            | Layer::Each(_)
+            | Layer::Each(..)
             | Layer::Operation(_)
             | Layer::Output { .. } => self.kept.push(iter::empty::<K>()),
         }
@@ -176,7 +171,6 @@ where
             let here = Here {
                 now: self.now,
                 place,
-                places: self.places,
             };
             let value = match layer {
                 Layer::Is(value) => value.clone(),
@@ -188,11 +182,8 @@ where
                 } => here
                     .at(if *here.at(*when) { *then } else { *otherwise })
                     .clone(),
-                Layer::Earlier { .. } => self.kept.row(itself)[place].clone(),
-                Layer::Each(one) => {
-                    let row = self.now.row(*one);
-                    row[first_heard(place, self.places, row.len())].clone()
-                }
+                Layer::Earlier { .. } => self.kept.row(&itself)[place].clone(),
+                Layer::Each(one, runs) => self.now.row(one)[runs.owner(place)].clone(),
                 Layer::Operation(operation) => operation.run(&here),
             };
             self.now.row_mut(itself)[place] = value;
@@ -218,13 +209,13 @@ impl<S: Set, K: Kind<S>> Ask<S, K> for Keep<'_, S> {
         match layer {
             Layer::Earlier { first: _, of } if self.table.node(of.id()).clock == self.clock => {
                 let kept = self.kept.row_mut(At::new(self.id));
-                kept.clone_from_slice(self.now.row(*of));
+                kept.clone_from_slice(self.now.row(of));
             }
             Layer::Earlier { .. }
             | Layer::Is(_)
             | Layer::Input
             | Layer::Choose { .. }
-            | Layer::Each(_)
+            | Layer::Each(..)
             | Layer::Operation(_)
             | Layer::Output { .. } => {}
         }

@@ -9,9 +9,10 @@ use std::sync::Arc;
 use clocked::Clock;
 use clocked::wiring::short;
 
-use crate::layer::{At, Id, Shape, listed};
+use crate::layer::{At, Id, Shape, To};
 use crate::set::{Kind, Set};
 use crate::signal::{Sheet, Signal, Source};
+use crate::spans::Runs;
 use crate::store::Store;
 
 /// Which clock a layer is on.
@@ -45,7 +46,7 @@ pub struct Node<S: Set> {
 
 impl<S: Set> Node<S> {
     /// Its construct, with its parts when they are wiring.
-    pub(crate) fn shape(&self) -> Shape {
+    pub(crate) fn shape(&self) -> Shape<'_> {
         S::shape(&self.layer)
     }
 
@@ -56,7 +57,7 @@ impl<S: Set> Node<S> {
     /// The node of a table in which each part stands where `to` puts it.
     pub(crate) fn moved(&self, to: &dyn Fn(Id) -> Id) -> Self {
         Node {
-            layer: S::moved(&self.layer, to),
+            layer: S::moved(&self.layer, &To(&|part, _| to(part))),
             ..*self
         }
     }
@@ -111,17 +112,35 @@ impl<S: Set> Table<S> {
     /// The layers that `id` has as its parts, one for each place where it has one. An output of a call has what the call
     /// hears.
     pub fn parts(&self, id: Id) -> Vec<Id> {
+        self.hears(id).into_iter().map(|(part, _)| part).collect()
+    }
+
+    /// The [parts](Self::parts) of a layer, each with the runs in which it is heard, when a place of the layer hears others
+    /// than its own.
+    pub fn hears(&self, id: Id) -> Vec<(Id, Option<Runs>)> {
         let layer = &self.node(id).layer;
         match S::shape(layer) {
-            Shape::Output { call, output: _ } => self.calls[call].inputs.clone(),
+            Shape::Output { call, output: _ } => {
+                let inputs = self.calls[call].inputs.iter();
+                inputs.map(|input| (*input, None)).collect()
+            }
             Shape::Is
             | Shape::Input
             | Shape::Choose { .. }
             | Shape::Earlier(_)
-            | Shape::Each(_)
-            | Shape::Operation => listed(|to| {
-                S::moved(layer, to);
-            }),
+            | Shape::Each(..)
+            | Shape::Operation => {
+                let hears = RefCell::new(vec![]);
+                S::moved(
+                    layer,
+                    &To(&|part, runs| {
+                        let runs = runs.filter(|runs| !runs.are_single()).cloned();
+                        hears.borrow_mut().push((part, runs));
+                        part
+                    }),
+                );
+                hears.into_inner()
+            }
         }
     }
 }
@@ -394,7 +413,7 @@ impl<S: Set, K: Kind<S>, const N: usize> Values<S> for [K; N] {
     }
 
     fn get(at: &At<K>, store: &Store<S>) -> Self {
-        std::array::from_fn(|place| store.row(*at)[place].clone())
+        std::array::from_fn(|place| store.row(at)[place].clone())
     }
 }
 

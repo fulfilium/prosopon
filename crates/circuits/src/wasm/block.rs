@@ -5,7 +5,9 @@ use std::ops::Range;
 
 use super::bytes::{self, Function, Lane, Local, Width};
 use super::order::{self, Step};
-use super::{Address, Before, Begins, Blocks, Code, Compiles, Holds, Row, locals, row, width};
+use super::{
+    Address, Before, Begins, Blocks, Code, Compiles, Holds, Row, Tables, locals, row, width,
+};
 use crate::circuit::Table;
 use crate::layer::{Id, Shape};
 
@@ -48,9 +50,11 @@ impl Times {
         let mut last_heard = BTreeMap::new();
         let mut across = BTreeSet::new();
         for (id, at) in &worked {
-            for part in table.parts(*id) {
-                let last = last_heard.entry(part).or_insert(*at);
-                *last = *at.max(last);
+            for (part, runs) in table.hears(*id) {
+                // What a later round hears in runs may not be gone after this one.
+                let until = if runs.is_some() { at + 1 } else { *at };
+                let last = last_heard.entry(part).or_insert(until);
+                *last = until.max(*last);
                 if worked.get(&part) != Some(at) {
                     across.insert(part);
                 }
@@ -69,6 +73,7 @@ struct Tick<'a, S: Compiles> {
     table: &'a Table<S>,
     /// The numbers of places whose rows loops work out.
     sizes: &'a BTreeSet<usize>,
+    tables: &'a Tables,
     blocks: &'a Blocks,
     /// Where the state begins, and the records of this tick.
     state: Local,
@@ -81,6 +86,7 @@ struct Tick<'a, S: Compiles> {
 pub(super) fn block<S: Compiles>(
     table: &Table<S>,
     sizes: &BTreeSet<usize>,
+    tables: &Tables,
     kept: &[(Id, Range<usize>)],
     after: usize,
     blocks: &Blocks,
@@ -89,6 +95,7 @@ pub(super) fn block<S: Compiles>(
     let mut tick = Tick {
         table,
         sizes,
+        tables,
         blocks,
         // It is never set, and a local begins with 0, which is where the state is.
         state: function.local(Lane::Truth, Width::One),
@@ -236,10 +243,10 @@ impl<S: Compiles> Tick<'_, S> {
                     Holds::Memory(Address { base, offset }, locals(function, lane, places))
                 }
                 (_, Before::Nothing) if !times.worked.contains_key(&id) => continue,
-                (Shape::Each(one), Before::Nothing) if self.rows[&one].is_each(places) => {
+                (Shape::Each(one, _), Before::Nothing) if self.rows[&one].is_each(places) => {
                     self.rows[&one].held.clone()
                 }
-                (Shape::Each(_), Before::Nothing) if order::spread(self.table, id) => {
+                (Shape::Each(..), Before::Nothing) if order::spread(self.table, id) => {
                     Holds::Each(function.local(lane, Width::Lanes))
                 }
                 (
@@ -247,7 +254,7 @@ impl<S: Compiles> Tick<'_, S> {
                     | Shape::Input
                     | Shape::Choose { .. }
                     | Shape::Earlier(_)
-                    | Shape::Each(_)
+                    | Shape::Each(..)
                     | Shape::Operation
                     | Shape::Output { .. },
                     Before::Nothing,
@@ -289,11 +296,12 @@ impl<S: Compiles> Tick<'_, S> {
             Step::Close => function.close(),
             Step::Layer(id) => self.layer(function, *id, self.state),
             Step::Loop(places, layers) => function.over(*places, |function, place| {
-                let parts = layers.iter().flat_map(|id| self.table.parts(*id));
-                let before = parts.filter(|part| {
-                    self.table.node(*part).places == *places && times.worked.get(part) != Some(&at)
+                let parts = layers.iter().flat_map(|id| self.table.hears(*id));
+                let before = parts.filter(|(part, runs)| {
+                    let own = runs.is_none() && self.table.node(*part).places == *places;
+                    own && times.worked.get(part) != Some(&at)
                 });
-                for part in before.collect::<BTreeSet<_>>() {
+                for part in before.map(|(part, _)| part).collect::<BTreeSet<_>>() {
                     self.rows[&part].load_at(function, place);
                 }
                 for id in layers {
@@ -314,7 +322,7 @@ impl<S: Compiles> Tick<'_, S> {
         let locals: &[Local] = match (&row.held, node.shape()) {
             // What it holds is a constant, or the value of its one part.
             (Holds::Constant(_), _) => &[],
-            (_, Shape::Each(one)) if self.rows[&one].is_each(row.places) => &[],
+            (_, Shape::Each(one, _)) if self.rows[&one].is_each(row.places) => &[],
             (Holds::Each(local), _) => std::slice::from_ref(local),
             (Holds::Locals(locals) | Holds::Memory(_, locals), _) => locals,
         };
@@ -328,6 +336,7 @@ impl<S: Compiles> Tick<'_, S> {
             let mut code = Code {
                 function,
                 rows: &self.rows,
+                tables: self.tables,
                 width: width(row.places),
                 places: row.places,
                 first,

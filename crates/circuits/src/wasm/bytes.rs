@@ -1,6 +1,8 @@
 //! The bytes of a WebAssembly module: the instructions that the compiler uses, and the sections of a module with a memory
 //! and some functions. The numbers are those of the WebAssembly specification, "Binary Format".
 
+use std::collections::BTreeMap;
+
 /// An instruction that says nothing beside itself.
 #[derive(Clone, Copy)]
 pub enum Instruction {
@@ -31,10 +33,11 @@ pub const SELECT: Both = Both::new(0x1b, 0x52);
 
 pub const I32_IS_ZERO: Instruction = Instruction::Plain(0x45);
 pub const I32_ADD: Instruction = Instruction::Plain(0x6a);
+pub const I32_SUBTRACT: Instruction = Instruction::Plain(0x6b);
 pub const I32_MULTIPLY: Instruction = Instruction::Plain(0x6c);
 pub const I32_DIVIDE: Instruction = Instruction::Plain(0x6e);
 pub const I32_BELOW: Instruction = Instruction::Plain(0x49);
-const I32_AND: Instruction = Instruction::Plain(0x71);
+pub const I32_AND: Instruction = Instruction::Plain(0x71);
 const I32X4_NEGATE: Instruction = Instruction::Vector(0xa1);
 /// Each of the two low lanes in twice as many bits.
 pub const I64X2_OF_I32X4: Instruction = Instruction::Vector(0xc7);
@@ -96,6 +99,24 @@ pub struct Local(u32);
 
 /// How many places a round of a loop over the places of a row has.
 pub const EIGHT: usize = 8;
+
+/// How many places a loop goes over, a multiple of eight or up to the next one.
+pub enum Count {
+    Is(usize),
+    In(Local),
+}
+
+impl From<usize> for Count {
+    fn from(count: usize) -> Self {
+        Count::Is(count)
+    }
+}
+
+impl From<Local> for Count {
+    fn from(count: Local) -> Self {
+        Count::In(count)
+    }
+}
 
 /// The body of a function while it is written.
 pub struct Function {
@@ -315,10 +336,19 @@ impl Function {
     }
 
     /// `body` for each eight of so many places, with the first of the eight.
-    pub fn over(&mut self, places: usize, body: impl FnOnce(&mut Self, Local)) {
-        if places == 0 {
-            return;
+    pub fn over(&mut self, places: impl Into<Count>, body: impl FnOnce(&mut Self, Local)) {
+        match places.into() {
+            Count::Is(0) => {}
+            Count::Is(places) => self.rounds(|function| function.size(places), body),
+            Count::In(places) => {
+                self.get(places);
+                self.when(|function| function.rounds(|function| function.get(places), body));
+            }
         }
+    }
+
+    /// One round at least, and another while `end` gives more places than there were.
+    fn rounds(&mut self, end: impl FnOnce(&mut Self), body: impl FnOnce(&mut Self, Local)) {
         let place = self.local(Lane::Truth, Width::One);
         self.i32(0);
         self.set(place);
@@ -328,7 +358,7 @@ impl Function {
         self.size(EIGHT);
         self.write(I32_ADD);
         self.tee(place);
-        self.size(places);
+        end(self);
         self.write(I32_BELOW);
         self.code.extend([0x0d, 0]);
         self.close();
@@ -347,8 +377,14 @@ impl Function {
     }
 }
 
-/// A module with a memory of so many bytes, exported as `memory`, that `begin` fills. It exports each function by its name.
-pub fn module(memory: usize, begin: Function, functions: Vec<(String, Function)>) -> Vec<u8> {
+/// A module with a memory of so many bytes, exported as `memory`, that has the tables and that `begin` fills. It exports
+/// each function by its name.
+pub fn module(
+    memory: usize,
+    begin: Function,
+    functions: Vec<(String, Function)>,
+    tables: &BTreeMap<Vec<usize>, usize>,
+) -> Vec<u8> {
     const PAGE: usize = 1 << 16;
     let mut module = b"\0asm\x01\0\0\0".to_vec();
     let mut section = |id: u8, content: &dyn Fn(&mut Vec<u8>)| {
@@ -395,6 +431,15 @@ pub fn module(memory: usize, begin: Function, functions: Vec<(String, Function)>
     section(10, &|bytes| {
         list(bytes, &functions, |bytes, function| {
             sized(bytes, &function.encoded());
+        });
+    });
+    section(11, &|bytes| {
+        list(bytes, tables, |bytes, (table, at)| {
+            bytes.extend([0, 0x41]);
+            signed(bytes, whole(*at).into());
+            bytes.push(0x0b);
+            let rows = table.iter().map(|value| whole(*value).to_le_bytes());
+            sized(bytes, &rows.flatten().collect::<Vec<_>>());
         });
     });
     module

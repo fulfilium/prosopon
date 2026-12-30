@@ -68,7 +68,7 @@ impl<S: Set> Question<S> for Row<'_, S> {
 
 impl<S: Grows, K: Drawn<S>> Ask<S, K> for Row<'_, S> {
     fn ask(self, _: &Layer<S, K>) -> Vec<Told> {
-        let values = self.store.row::<K, _>(At::new(self.id));
+        let values = self.store.row::<K, _>(&At::new(self.id));
         values.iter().map(K::told).collect()
     }
 }
@@ -667,7 +667,7 @@ fn the_random_circuits_branch_cross_loop_and_call<S: Grows>() {
             }
             seen.contains(&id)
         };
-        let some = |does: &dyn Fn(Id, Shape) -> bool| {
+        let some = |does: &dyn Fn(Id, Shape<'_>) -> bool| {
             usize::from(circuit.layers().any(|(id, node)| does(id, node.shape())))
         };
         branch += some(&|_, shape| matches!(shape, Shape::Choose { when, .. } if changes(when)));

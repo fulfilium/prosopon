@@ -8,6 +8,9 @@
 //! through a name: the layer where one enters it is used from outside and from the loop. A call with several outputs is one
 //! equation for all of them, so each that is used has a name. A call hears and gives all places of a signal at once, so
 //! a signal with places has a name on both sides of a call, and stands there without its `[n]`.
+//!
+//! `x[key[n]]` is `x` for the run of the map `key` that has the place `n`, and `sum n in key: x[n]` has in its place `n` the
+//! sum over that run. Each map that the equations name has a last line with the length of each run.
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -15,8 +18,9 @@ use std::collections::btree_map::{BTreeMap, Entry};
 use std::fmt;
 
 use crate::circuit::{Call, Circuit, ClockName, Definition, Faces, Table};
-use crate::layer::{Id, Layer, Shape};
+use crate::layer::{All, At, Id, Layer, Shape};
 use crate::set::{Answers, Ask, Kind, Question, Set};
+use crate::spans::Runs;
 
 /// How closely a piece of text holds together. A piece stands in parentheses where a closer one is needed.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -36,8 +40,29 @@ pub type Piece = (Close, String);
 
 /// What the text asks of an operation.
 pub trait Written {
-    /// `part` writes a part, where a piece as close as it says can stand.
-    fn write(&self, part: &dyn Fn(Id, Close) -> String) -> Piece;
+    fn write(&self, parts: &Parts<'_>) -> Piece;
+}
+
+/// Writes the parts of an operation, each where a piece as close as it says can stand.
+pub struct Parts<'a> {
+    at: &'a dyn Fn(Id, Close) -> String,
+    /// Which places a run has.
+    run: &'a dyn Fn(&Runs) -> String,
+}
+
+impl Parts<'_> {
+    /// A part in the place `n`.
+    #[must_use]
+    pub fn at<K>(&self, part: At<K>, close: Close) -> String {
+        (self.at)(part.id(), close)
+    }
+
+    /// A part in the places of a run: `n: x[n]`, or `n in key: x[n]` when there are several runs.
+    #[must_use]
+    pub fn all<K>(&self, part: &All<K>, close: Close) -> String {
+        let run = (self.run)(part.runs());
+        format!("{run}: {}", (self.at)(part.id(), close))
+    }
 }
 
 /// What the text asks of a kind.
@@ -64,8 +89,8 @@ pub trait Writes: for<'a> Answers<Define<'a>> + Answers<KindName> {
 }
 
 /// The words of the core.
-const WORDS: [&str; 9] = [
-    "if", "then", "else", "n", "delay", "latest", "on", "true", "false",
+const WORDS: [&str; 11] = [
+    "if", "then", "else", "n", "in", "runs", "delay", "latest", "on", "true", "false",
 ];
 
 /// Things that get a name where the text first says them, in that order.
@@ -74,7 +99,7 @@ struct Said<T> {
     names: RefCell<Vec<(T, String)>>,
 }
 
-impl<T: Copy + PartialEq> Said<T> {
+impl<T: Clone + PartialEq> Said<T> {
     fn new(taken: Taken) -> Self {
         Said {
             taken: RefCell::new(taken),
@@ -135,13 +160,16 @@ struct Text<'a, S: Set> {
     /// Each later name of a layer that has one.
     others: Vec<(Id, String)>,
     outputs: Vec<(Id, String)>,
+    maps: Said<Runs>,
 }
 
 /// The definition of a layer.
 pub struct Define<'a> {
     id: Id,
     names: &'a BTreeMap<Id, String>,
-    part: &'a dyn Fn(Id, Close) -> String,
+    parts: Parts<'a>,
+    /// The part of an `each`, in the place that has the run of this one.
+    along: &'a dyn Fn(Id, &Runs) -> Piece,
     /// `delay`, or `latest` with the clock of a part.
     since: &'a dyn Fn(Id) -> String,
     call: &'a dyn Fn(usize) -> Piece,
@@ -156,7 +184,7 @@ where
     K::Operation: Written,
 {
     fn ask(self, layer: &Layer<S, K>) -> Piece {
-        let part = self.part;
+        let part = self.parts.at;
         match layer {
             Layer::Is(value) => value.constant(),
             Layer::Input => (Close::Atom, self.names[&self.id].clone()),
@@ -186,8 +214,8 @@ where
                 let (since, of) = ((self.since)(of.id()), part(of.id(), Close::Atom));
                 (Close::Applied, format!("{since} {first} {of}"))
             }
-            Layer::Each(one) => (Close::Open, part(one.id(), Close::Open)),
-            Layer::Operation(operation) => operation.write(part),
+            Layer::Each(one, runs) => (self.along)(one.id(), runs),
+            Layer::Operation(operation) => operation.write(&self.parts),
             Layer::Output { call, output: _ } => (self.call)(*call),
         }
     }
@@ -249,22 +277,22 @@ impl<'a, S: Writes> Text<'a, S> {
             names: BTreeMap::new(),
             others: vec![],
             outputs: vec![],
+            maps: Said::new(words::<S>()),
         };
-        let mut taken = words::<S>();
         let mut inner = vec![];
         for (id, name) in &table.names {
             if table.is_input(*id) && !text.names.contains_key(id) {
-                text.name(*id, name, &mut taken);
+                text.name(*id, name);
             } else {
                 inner.push((id, name));
             }
         }
         for (id, name) in &definition.outputs {
-            let name = text.name(*id, name, &mut taken);
+            let name = text.name(*id, name);
             text.outputs.push((*id, name));
         }
         for (id, name) in inner {
-            text.name(*id, name, &mut taken);
+            text.name(*id, name);
         }
         for id in text.shared() {
             let name = match table.node(id).shape() {
@@ -273,21 +301,22 @@ impl<'a, S: Writes> Text<'a, S> {
                 | Shape::Input
                 | Shape::Choose { .. }
                 | Shape::Earlier(_)
-                | Shape::Each(_)
+                | Shape::Each(..)
                 | Shape::Operation => "x",
             };
-            text.names.insert(id, taken.free(&word(name)));
+            let name = text.maps.taken.get_mut().free(&word(name));
+            text.names.insert(id, name);
         }
         text
     }
 
     /// Calls the layer `id` by `name`, or by the next free one, and gives that.
-    fn name(&mut self, id: Id, name: &str, taken: &mut Taken) -> String {
+    fn name(&mut self, id: Id, name: &str) -> String {
         let name = word(name);
         if self.names.get(&id) == Some(&name) {
             return name;
         }
-        let name = taken.free(&name);
+        let name = self.maps.taken.get_mut().free(&name);
         match self.names.entry(id) {
             Entry::Vacant(first) => {
                 first.insert(name.clone());
@@ -298,7 +327,8 @@ impl<'a, S: Writes> Text<'a, S> {
     }
 
     /// The layers without a name that need one, in the order of the table: those that are used more than once by what the
-    /// text shows, each with places that one copy of a definition hears or gives, and each that is used of a call with several outputs.
+    /// text shows, each with places that one copy of a definition hears or gives or that is read along a map, and each that is
+    /// used of a call with several outputs.
     fn shared(&self) -> Vec<Id> {
         let mut uses = BTreeMap::<Id, usize>::new();
         let mut open: Vec<Id> = self.names.keys().copied().collect();
@@ -306,7 +336,11 @@ impl<'a, S: Writes> Text<'a, S> {
         let many = |id: Id| self.table.node(id).places > 1;
         let mut whole = BTreeSet::new();
         while let Some(id) = open.pop() {
-            if let Shape::Output { call, output: _ } = self.table.node(id).shape() {
+            let shape = self.table.node(id).shape();
+            if let Shape::Each(one, _) = shape {
+                whole.extend(Some(self.seen(one)).filter(|one| many(*one)));
+            }
+            if let Shape::Output { call, output: _ } = shape {
                 // The text says once what a call hears, however many of its outputs are used.
                 if !called.insert(call) {
                     continue;
@@ -336,7 +370,7 @@ impl<'a, S: Writes> Text<'a, S> {
             Shape::Input
             | Shape::Choose { .. }
             | Shape::Earlier(_)
-            | Shape::Each(_)
+            | Shape::Each(..)
             | Shape::Operation => uses > 1 || whole.contains(&id),
         };
         uses.into_iter()
@@ -348,8 +382,10 @@ impl<'a, S: Writes> Text<'a, S> {
     /// The layer that the text shows for `id`: one value for each place is written as that value.
     fn seen(&self, id: Id) -> Id {
         match self.table.node(id).shape() {
-            Shape::Each(one) if !self.names.contains_key(&id) => self.seen(one),
-            Shape::Each(_)
+            Shape::Each(one, runs) if runs.is_one() && !self.names.contains_key(&id) => {
+                self.seen(one)
+            }
+            Shape::Each(..)
             | Shape::Is
             | Shape::Input
             | Shape::Choose { .. }
@@ -379,7 +415,22 @@ impl<'a, S: Writes> Text<'a, S> {
         let define = Define {
             id,
             names: &self.names,
-            part: &|part, needed| self.part(part, needed),
+            parts: Parts {
+                at: &|part, needed| self.part(part, needed),
+                run: &|runs| {
+                    if runs.is_one() {
+                        "n".to_owned()
+                    } else {
+                        format!("n in {}", self.map(runs))
+                    }
+                },
+            },
+            along: &|one, runs| match self.names.get(&self.seen(one)) {
+                Some(name) if !runs.is_one() && !self.place(self.seen(one)).is_empty() => {
+                    (Close::Atom, format!("{name}[{}[n]]", self.map(runs)))
+                }
+                _ => (Close::Open, self.part(one, Close::Open)),
+            },
             since: &|of| {
                 let from = self.table.node(of).clock;
                 if from == node.clock {
@@ -391,6 +442,11 @@ impl<'a, S: Writes> Text<'a, S> {
             call: &|call| self.call(call),
         };
         S::answer(&node.layer, define)
+    }
+
+    /// The name of a map.
+    fn map(&self, runs: &Runs) -> String {
+        self.maps.name(runs.clone(), &word(runs.name))
     }
 
     /// A call: `f(a, b)`, with each of `a` and `b` in all its places, or `f(a[n], b[n])` for the copy in the place `n`.
@@ -435,7 +491,7 @@ impl<'a, S: Writes> Text<'a, S> {
             | Shape::Input
             | Shape::Choose { .. }
             | Shape::Earlier(_)
-            | Shape::Each(_)
+            | Shape::Each(..)
             | Shape::Operation => Some(format!("{name}{}{}", self.place(id), self.clock(id))),
         }
     }
@@ -538,7 +594,17 @@ impl<S: Writes> Text<'_, S> {
             let left = format!("{name}{}{}", self.place(*id), self.clock(*id));
             (left, self.part(*id, Close::Open))
         });
-        let equations: Vec<_> = equations.chain(again).collect();
+        let mut equations: Vec<_> = equations.chain(again).collect();
+        // The equations are written, so each map that they name has its name.
+        for (runs, name) in &*self.maps.names.borrow() {
+            let lengths: Vec<_> = runs.lengths().collect();
+            let alike = lengths.chunk_by(PartialEq::eq).map(|alike| match alike {
+                [length] => length.to_string(),
+                alike => format!("{} ({})", alike[0], alike.len()),
+            });
+            let alike = alike.collect::<Vec<_>>().join(", ");
+            equations.push((name.clone(), format!("runs {alike}")));
+        }
         let widest = equations.iter().map(|(name, _)| name.len()).max();
         let widest = widest.unwrap_or(0);
         equations

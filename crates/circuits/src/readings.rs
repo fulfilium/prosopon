@@ -40,26 +40,26 @@ where
 
 /// What the work asks of an operation.
 pub trait Counted {
-    /// How many operations one place of it takes. `places` is how many places of a part there are for each of its own.
-    fn count(&self, places: &dyn Fn(Id) -> usize) -> usize;
+    /// How many operations it takes in all of its places, which are `places`.
+    fn count(&self, places: usize) -> usize;
 }
 
 /// A set whose circuits have their work counted: each operation is [`Counted`].
-pub trait Counts: for<'a> Answers<Count<'a>> {}
+pub trait Counts: Answers<Count> {}
 
-impl<S: for<'a> Answers<Count<'a>>> Counts for S {}
+impl<S: Answers<Count>> Counts for S {}
 
-/// The operations of one place of a layer.
+/// The operations of a layer in all of its places.
 #[derive(Clone, Copy)]
-pub struct Count<'a> {
-    places: &'a dyn Fn(Id) -> usize,
+pub struct Count {
+    places: usize,
 }
 
-impl<S: Set> Question<S> for Count<'_> {
+impl<S: Set> Question<S> for Count {
     type Answer = usize;
 }
 
-impl<S: Set, K: Kind<S>> Ask<S, K> for Count<'_>
+impl<S: Set, K: Kind<S>> Ask<S, K> for Count
 where
     K::Operation: Counted,
 {
@@ -68,9 +68,9 @@ where
             Layer::Is(_)
             | Layer::Input
             | Layer::Earlier { .. }
-            | Layer::Each(_)
+            | Layer::Each(..)
             | Layer::Output { .. } => 0,
-            Layer::Choose { .. } => 1,
+            Layer::Choose { .. } => self.places,
             Layer::Operation(operation) => operation.count(self.places),
         }
     }
@@ -189,14 +189,8 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
         let nodes = circuit.layers().filter(|(_, node)| node.clock == clock);
         nodes
             .map(|(_, node)| {
-                let places = |part| {
-                    circuit
-                        .layer(part)
-                        .places
-                        .checked_div(node.places)
-                        .unwrap_or(0)
-                };
-                node.places * S::answer(&node.layer, Count { places: &places })
+                let places = node.places;
+                S::answer(&node.layer, Count { places })
             })
             .sum()
     }

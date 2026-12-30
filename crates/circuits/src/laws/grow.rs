@@ -8,16 +8,17 @@ use clocked::Clock;
 use super::Row;
 use super::meaning::{Value, WorkedOut, constant};
 use crate::circuit::{Circuit, Faces, On, Values};
-use crate::layer::{Id, Layer, Shape};
+use crate::layer::{All, At, Id, Layer, Shape};
 use crate::readings::Counts;
-use crate::run::Runs;
+use crate::run;
 use crate::set::{Answers, Ask, Kind, Question, Set};
 use crate::signal::{Sheet, Signal, choose, latest};
+use crate::spans::{Runs, Spans};
 use crate::text::{Constant, Writes};
 
 /// A set with random circuits.
 pub trait Grows:
-    Runs
+    run::Runs
     + Writes
     + Counts
     + for<'a> Answers<Row<'a, Self>>
@@ -36,10 +37,11 @@ pub trait Grows:
         sheet: Sheet<'p, Self>,
         tape: &mut Tape<'_>,
     );
-    /// The same, with an operation on all places.
-    fn across<'p, C: Clock, const N: usize>(
-        one: &mut Shelves<'p, Self, C, 1>,
-        many: &mut Shelves<'p, Self, C, N>,
+    /// The same, with an operation on each run of places.
+    fn across<'p, C: Clock, const MANY: usize, const FEW: usize>(
+        few: &mut Shelves<'p, Self, C, FEW>,
+        many: &mut Shelves<'p, Self, C, MANY>,
+        runs: &Spans<MANY, FEW>,
         sheet: Sheet<'p, Self>,
         tape: &mut Tape<'_>,
     );
@@ -222,6 +224,28 @@ pub trait Another {
     fn another(&self) -> Self;
 }
 
+impl Another for Runs {
+    /// The first run that can has one place less, and the next one more.
+    fn another(&self) -> Self {
+        let mut ends = self.ends.to_vec();
+        let (_, before) = ends.split_last_mut().expect("there is a run");
+        match before.iter_mut().find(|end| **end > 0) {
+            Some(end) => *end -= 1,
+            None => before.iter_mut().for_each(|end| *end = self.places()),
+        }
+        Runs {
+            ends: ends.into(),
+            ..self.clone()
+        }
+    }
+}
+
+impl<K> Another for All<K> {
+    fn another(&self) -> Self {
+        At::new(self.id()).all(self.runs().another())
+    }
+}
+
 /// Puts something else in the place of one of the equations of a circuit itself, and not of the definitions that it calls.
 pub fn change<S: Grows, F: Faces<S>>(circuit: &mut Circuit<S, F>, tape: &mut Tape<'_>) {
     let nodes = &mut Arc::make_mut(&mut circuit.definition).table.nodes;
@@ -236,7 +260,7 @@ pub fn change<S: Grows, F: Faces<S>>(circuit: &mut Circuit<S, F>, tape: &mut Tap
 }
 
 /// Something else in the place of a layer: a constant, or 3 times of 4 a delay or a crossing that begins with another value,
-/// a choice the other way, and another operation.
+/// a choice the other way, other runs, and another operation.
 pub struct Changed<'t, 'c>(pub &'t mut Tape<'c>);
 
 impl<S: Set> Question<S> for Changed<'_, '_> {
@@ -267,7 +291,8 @@ where
                 otherwise: *then,
             },
             Layer::Operation(operation) => Layer::Operation(operation.another()),
-            Layer::Is(_) | Layer::Input | Layer::Each(_) => Layer::Is(tape.value()),
+            Layer::Each(one, runs) => Layer::Each(*one, runs.another()),
+            Layer::Is(_) | Layer::Input => Layer::Is(tape.value()),
             Layer::Output { .. } => unreachable!("an output stays with its call"),
         })
     }
@@ -557,7 +582,7 @@ impl<'t, 'c> Growth<'t, 'c> {
                     0 => many.put(one.pick::<S::Value>(sheet, self.tape).each()),
                     1 => many.put(one.pick::<S::Other>(sheet, self.tape).each()),
                     2 => many.put(one.pick::<bool>(sheet, self.tape).each()),
-                    _ => S::across(one, many, sheet, self.tape),
+                    _ => S::across(one, many, &Spans::whole(), sheet, self.tape),
                 }
             }
             7 => match self.tape.below(5) {
@@ -625,7 +650,7 @@ impl<'t, 'c> Growth<'t, 'c> {
         many.choice::<S::Value>(sheet, self.tape);
         self.call_each(sheet, &mut many);
         many.choice::<S::Value>(sheet, self.tape);
-        S::across(one, &mut many, sheet, self.tape);
+        S::across(one, &mut many, &Spans::whole(), sheet, self.tape);
     }
 
     /// A definition in each of the places, with places of its own inside: what a random definition gives of one place of
