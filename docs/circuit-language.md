@@ -374,15 +374,15 @@ blocks of 128 ticks, and both gave the samples of the test above.
 | the hammer flies at each tick, and its felt presses in 98% of them | 193.7 (192.5 to 202.2) | 207.4 (205.8 to 215.2) | 1.07 (1.06 to 1.08) |
 
 These are medians of 400 runs of 32 blocks, with the quartiles. The last column is of the ratios of runs that were next to
-each other. The key has a module of 3,161 bytes and a state of 96. A circuit that calls it 88 times has a module of 292,880
+each other. The key has a module of 3,164 bytes and a state of 96. A circuit that calls it 88 times has a module of 292,883
 bytes. With the compiler of that time it took 27 ns a tick for each key at rest, twice as much as one key alone. The Rust
 was timed with one key only. The compiler has changed since, and the key's module takes the same time as before: the ratio
 is 1.00 at rest and in contact.
 
 **The time of 1,293 groups of strings**, the circuit of §4, was measured in the same way, against the part of the looper (at
 c49c066) that turns the modes of all its strings and adds them, without hammers, body and dampers. The compiled circuit has
-a module of 1,281 bytes and a state of 248,272. Its largest function has 58 local variables. With 80,816 groups the module
-has 1,319 bytes, because only the digits of its numbers grow.
+a module of 1,284 bytes and a state of 248,272. Its largest function has 58 local variables. With 80,816 groups the module
+has 1,322 bytes, because only the digits of its numbers grow.
 
 | | The Rust, µs a tick | The compiled circuit, µs a tick | Circuit / Rust |
 |---|---|---|---|
@@ -615,7 +615,7 @@ circuit.
    is typed in.
 4. Done: a fulfillment and what it judges, in one arithmetic (§11). It brought no set and no construct.
 5. Done: a definition called at each of many places, each with its own state, compiled as one loop (§4, §8). It brought one
-   function, `Sheet::call_each`, and no construct. The 1,293 groups of the looper's strings are a module of 1,281 bytes and
+   function, `Sheet::call_each`, and no construct. The 1,293 groups of the looper's strings are a module of 1,284 bytes and
    take 1.6 times the time of the Rust (§7).
 6. Done: a hammer for each key, which hears the partials of its key alone, where keys have different numbers of partials (§4).
    It brought one type, `Spans`, and no construct: one value in each place became the value of the run that a place belongs
