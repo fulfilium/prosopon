@@ -523,6 +523,20 @@ a definition that rests behind an `if` saves its work in a call at many places t
 rest. Each output of the hammer is `if flies then … else …`, so a key at rest takes a fifteenth of its time in contact.
 `exp`, `ln` and `power` have no case of their own in the compiler.
 
+**The bytes have the types of the circuit.** `Compiled<S, F>` keeps the faces of its circuit. For the face at a clock,
+`write` puts an input into the bytes of one tick, and `read` takes an output from them, both by the walk over arrays and
+tuples that `step` takes. So, for each history of ticks of the clocks of a circuit,
+
+```text
+read(play(compile(c), write(x))) = step(start(c), x)
+```
+
+at each tick, bit for bit, where `play` is the module, which keeps its state as the run keeps its own. `write` goes from
+an input to bytes and `read` from bytes to an output, so they are not inverses of each other. Of one row they are: a
+kind reads back the bytes that it wrote, and what lies between the rows of a record says nothing. A block of many ticks
+is one tick after another, each `inputs.size` or `outputs.size` further. A program that goes over the rows as numbers
+finds the lane of each in its `Record`, and its name and places in the circuit.
+
 `Compiled` has what a circuit costs in memory and in bytes: the length of its state, `free` with the rows of its loops,
 and the length of its module. `crates/circuits` writes the bytes of the module itself, because the compiler needs few
 instructions and seven sections. The core has the instructions of the wiring, and a set has its own. The tests run a
