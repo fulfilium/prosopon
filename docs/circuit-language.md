@@ -543,8 +543,8 @@ instructions and seven sections. The core has the instructions of the wiring, an
 module in `wasmi`, an engine in Rust, so `cargo test` needs no browser. Two things limit a large circuit. Each layer has
 local variables of its own, for eight places at most, and more where one hears another in runs of its places, and V8
 refuses a function with more than 50,000: 220 keys that are called one by one load there, and 300 do not. And the time
-to compile grows with the cube of the number of choices inside each other, at one place or at many: 1,000 took 15
-seconds, and the 88 keys above less than a tenth of one.
+to compile grows with the cube of the number of choices inside each other, at one place or at many: in a release build,
+1,000 took 0.7 seconds at one place and 1.4 at 48, and the 88 keys above less than a tenth of one.
 
 The delay and the work of a definition could be found once and used at each call. They are not, because that would be a
 second account of a call beside `written_out`. The price is that each question writes the circuit out, and a definition that
