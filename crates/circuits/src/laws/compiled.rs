@@ -85,10 +85,6 @@ fn a_compiled_circuit_gives_the_bits_of_the_run(
     lengths: &[u32],
 ) -> Result<(), TestCaseError> {
     let circuit = grow::two::<Numbers>(&mut Tape::new(tape), Calls::Kept);
-    let definitions = circuit.definition.all();
-    let mut calls = definitions.iter().flat_map(|one| one.calls());
-    // The compiler does not read these yet.
-    prop_assume!(calls.all(|call| call.places == 1));
     let (heard, clocks) = (history(&circuit, order, ports), clocks(order));
     let (compiled, circuit) = (circuit.compile(), circuit.written_out());
     let row = |id: Id, memory: &[u8]| row(lane(&circuit, id), circuit.layer(id).places, memory);
@@ -99,6 +95,7 @@ fn a_compiled_circuit_gives_the_bits_of_the_run(
             Played::Blocks | Played::Moved => 1 + lengths.below(9),
         });
         let mut plays = Plays::new(&compiled);
+        prop_assert_eq!(plays.state(), &compiled.state[..]);
         for block in blocks {
             if let Played::Moved = played {
                 plays = plays.moved();

@@ -4,8 +4,13 @@
 //! its row, unless that is a constant or a copy. A tick is one round of a loop: each layer after its parts, and then each
 //! delay and each crossing takes the value of its part, all at once.
 //!
+//! A row of more than eight places is worked out in a loop over its places, eight in a round, and so is a row that another
+//! one hears in runs of its places. Such layers with one number of places share a loop where they can, so the locals hold
+//! eight places of each. What another loop hears goes through memory.
+//!
 //! A layer that is heard only through one side of a choice is worked out only when the choice hears that side.
 
+mod block;
 pub(crate) mod bytes;
 mod order;
 
@@ -13,12 +18,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 pub use bytes::{Both, Instruction, Lane, Local, Width};
-use bytes::{Function, VECTOR};
+use bytes::{EIGHT, Function, VECTOR};
 
 use crate::circuit::{Circuit, ClockName, Faces, Table};
-use crate::layer::{At, Id, Layer, Shape};
+use crate::layer::{All, At, Id, Layer};
 use crate::set::{Answers, Ask, Kind, Question, Set};
-use order::Step;
 
 /// What the compiler asks of a kind: which value of WebAssembly it is. It is a truth, an `f32` or an `f64`, because these
 /// are the lanes that there are.
@@ -55,12 +59,14 @@ impl<S: Answers<Begins> + for<'a, 'b> Answers<&'b mut Code<'a>>> Compiles for S 
 /// function takes the address of a block of inputs, that of a block of outputs, and a number of ticks of its clock. A block
 /// has a record for each tick, and a [`Record`] says what stands in one.
 ///
-/// The memory begins with the state. A caller puts its blocks after that, at multiples of 16, and makes the memory larger
-/// for them.
+/// The memory begins with the state, and then come the rows that a tick keeps for itself. A caller puts its blocks after
+/// them, from `free` on, at multiples of 16, and makes the memory larger for them.
 pub struct Compiled {
     pub bytes: Vec<u8>,
     /// The state before the first tick, with which the memory begins.
     pub state: Vec<u8>,
+    /// Where the blocks of a caller may begin.
+    pub free: usize,
     /// Where the row of each delay and each crossing stands in the state, in the order of the circuit
     /// [written out](Circuit::written_out). What one call keeps stands together.
     pub kept: Vec<(Id, Range<usize>)>,
@@ -76,8 +82,8 @@ pub struct Blocks {
 }
 
 /// The rows of a tick, one after another. A truth is 0 or 1 in four bytes and another value is as Rust has it, the lowest
-/// byte first. A row of several places begins at a multiple of 16 and has whole vectors, so it may end with places that
-/// say nothing.
+/// byte first. A row of several places begins at a multiple of 16 and has whole vectors, and a row of more than eight has
+/// whole groups of eight places, so it may end with places that say nothing.
 #[derive(Default)]
 pub struct Record {
     /// Each layer of the circuit [written out](Circuit::written_out) with the byte at which its row begins, in the order of
@@ -112,7 +118,11 @@ fn alignment(lane: Lane, places: usize) -> usize {
 /// Where a row stands in memory when the one before it ends at `after`.
 fn row(lane: Lane, places: usize, after: usize) -> Range<usize> {
     let start = after.next_multiple_of(alignment(lane, places));
-    start..start + vectors(lane, places) * alignment(lane, places)
+    let filled = match places {
+        0..=EIGHT => places,
+        _ => places.next_multiple_of(EIGHT),
+    };
+    start..start + vectors(lane, filled) * alignment(lane, places)
 }
 
 fn width(places: usize) -> Width {
@@ -170,6 +180,7 @@ struct Row {
     held: Holds,
 }
 
+/// The locals of a row have all its places, or eight of them while a loop goes over the row.
 #[derive(Clone)]
 enum Holds {
     /// The same bytes in each place.
@@ -177,10 +188,19 @@ enum Holds {
     /// The same vector for each of its vectors.
     Each(Local),
     Locals(Vec<Local>),
+    /// All its places stand in memory too.
+    Memory(Address, Vec<Local>),
 }
 
+#[derive(Clone, Copy)]
+struct Address {
+    base: Local,
+    offset: usize,
+}
+
+/// One value for each vector of a row, but for those of eight places alone.
 fn locals(function: &mut Function, lane: Lane, places: usize) -> Vec<Local> {
-    let locals = 0..vectors(lane, places);
+    let locals = 0..vectors(lane, places.min(EIGHT));
     locals
         .map(|_| function.local(lane, width(places)))
         .collect()
@@ -188,32 +208,107 @@ fn locals(function: &mut Function, lane: Lane, places: usize) -> Vec<Local> {
 
 impl Row {
     fn vectors(&self) -> usize {
-        vectors(self.lane, self.places)
+        vectors(self.lane, self.places.min(EIGHT))
+    }
+
+    /// Whether another row with `places` that is this one in each place holds it without an instruction.
+    fn is_each(&self, places: usize) -> bool {
+        matches!(self.held, Holds::Constant(_) | Holds::Each(_)) || width(places) == Width::One
     }
 
     fn get(&self, function: &mut Function, vector: usize) {
         match &self.held {
             Holds::Constant(bytes) => function.constant(self.lane, width(self.places), bytes),
             Holds::Each(local) => function.get(*local),
-            Holds::Locals(locals) => function.get(locals[vector]),
+            Holds::Locals(locals) | Holds::Memory(_, locals) => function.get(locals[vector]),
         }
     }
 
-    fn load(&self, function: &mut Function, locals: &[Local], address: Local, offset: usize) {
+    fn load(&self, function: &mut Function, locals: &[Local], from: Address) {
         let width = width(self.places);
         for (vector, local) in locals.iter().enumerate() {
-            function.load(self.lane, width, address, offset + vector * VECTOR);
+            function.load(self.lane, width, from.base, from.offset + vector * VECTOR);
             function.set(*local);
         }
     }
 
-    fn store(&self, function: &mut Function, address: Local, offset: usize) {
+    /// Takes the eight places from `place` on out of memory, if they are there.
+    fn load_at(&self, function: &mut Function, place: Local) {
+        if let Holds::Memory(from, locals) = &self.held {
+            let from = from.at(function, place, self.lane);
+            self.load(function, locals, from);
+        }
+    }
+
+    fn store(&self, function: &mut Function, to: Address) {
         let width = width(self.places);
         for vector in 0..self.vectors() {
-            let offset = offset + vector * VECTOR;
-            function.store(self.lane, width, address, offset, |function| {
+            let offset = to.offset + vector * VECTOR;
+            function.store(self.lane, width, to.base, offset, |function| {
                 self.get(function, vector);
             });
+        }
+    }
+}
+
+impl Address {
+    /// Where a place of a row stands that begins here.
+    fn at(self, function: &mut Function, place: Local, lane: Lane) -> Self {
+        Address {
+            base: function.address(self.base, place, lane),
+            ..self
+        }
+    }
+}
+
+/// The places of a part that one place of an operation hears.
+struct Run {
+    /// The first place.
+    from: Value,
+    /// How many times eight places a loop goes over.
+    eights: usize,
+    /// The places after those.
+    rest: Vec<Value>,
+}
+
+enum Value {
+    Constant(Vec<u8>),
+    /// A lane of a vector.
+    Lane(Local, usize),
+    Memory(Address),
+}
+
+impl Value {
+    fn get(&self, function: &mut Function, lane: Lane) {
+        match self {
+            Value::Constant(bytes) => function.constant(lane, Width::One, bytes),
+            Value::Lane(local, at) => {
+                function.get(*local);
+                function.extract(lane, *at);
+            }
+            Value::Memory(Address { base, offset }) => {
+                function.load(lane, Width::One, *base, *offset);
+            }
+        }
+    }
+
+    /// The value that many places further, when a loop goes over the places from this one on.
+    fn at(&self, function: &mut Function, place: Local, lane: Lane) -> Self {
+        match self {
+            Value::Constant(bytes) => Value::Constant(bytes.clone()),
+            Value::Lane(local, at) => Value::Lane(*local, *at),
+            Value::Memory(address) => Value::Memory(address.at(function, place, lane)),
+        }
+    }
+
+    /// A vector of the eight places from this one on.
+    fn eight(&self, function: &mut Function, lane: Lane, vector: usize) {
+        match self {
+            Value::Constant(bytes) => function.constant(lane, Width::Lanes, bytes),
+            Value::Lane(local, _) => function.get(*local),
+            Value::Memory(Address { base, offset }) => {
+                function.load(lane, Width::Lanes, *base, offset + vector * VECTOR);
+            }
         }
     }
 }
@@ -224,7 +319,11 @@ pub struct Code<'a> {
     function: &'a mut Function,
     rows: &'a BTreeMap<Id, Row>,
     width: Width,
-    /// Which vector of the row.
+    /// How many places the layer has.
+    places: usize,
+    /// The first place of the eight that a loop is at.
+    first: Local,
+    /// Which vector of the eight, or which place when the instructions are for one.
     vector: usize,
 }
 
@@ -239,7 +338,7 @@ impl Code<'_> {
 
     /// The values of a part in these places, when its lanes are as wide as those of the operation.
     pub fn at<K>(&mut self, part: At<K>) {
-        self.nth(part, self.vector);
+        self.row(part, self.vector);
     }
 
     /// The values in these places of a part whose lanes are half as wide. They come in the low half of a vector.
@@ -247,9 +346,9 @@ impl Code<'_> {
         match self.width {
             Width::One => self.at(part),
             Width::Lanes => {
-                self.nth(part, self.vector / 2);
+                self.row(part, self.vector / 2);
                 if self.vector % 2 == 1 {
-                    self.nth(part, self.vector / 2);
+                    self.row(part, self.vector / 2);
                     self.function.shuffle(HIGH);
                 }
             }
@@ -265,9 +364,8 @@ impl Code<'_> {
                 for vector in [self.vector * 2, self.vector * 2 + 1] {
                     code(&mut Code {
                         function: self.function,
-                        rows: self.rows,
-                        width: self.width,
                         vector,
+                        ..*self
                     });
                 }
                 self.function.shuffle(both);
@@ -275,16 +373,140 @@ impl Code<'_> {
         }
     }
 
-    /// How many places a part has.
-    #[must_use]
-    pub fn places<K, Heard>(&self, part: At<K, Heard>) -> usize {
-        self.rows[&part.id()].places
-    }
-
-    /// One vector of a part that has a place, or its value when it has one. After the last vector comes the last again.
-    pub fn nth<K, Heard>(&mut self, part: At<K, Heard>, vector: usize) {
+    /// One vector of a part, or its value when it has one place. After the last vector comes the last again.
+    fn row<K, Heard>(&mut self, part: At<K, Heard>, vector: usize) {
         let row = &self.rows[&part.id()];
         row.get(self.function, vector.min(row.vectors() - 1));
+    }
+
+    /// All the places of a part that a place of the operation hears, joined to one value. The place `n` goes to the lane
+    /// `n % 8`, and then the lanes are joined from the first on. `nothing` is the value that joined to another leaves it.
+    pub fn all<K: Held>(&mut self, part: All<K>, nothing: &K, join: Both) {
+        match self.rows[&part.id()].places.checked_div(self.places) {
+            None | Some(0) => self.constant(nothing),
+            Some(1) => self.row(part, self.vector),
+            Some(count) => self.lanes(K::LANE, |code| code.joined(part, count, nothing, join)),
+        }
+    }
+
+    fn joined<K: Held>(&mut self, part: All<K>, count: usize, nothing: &K, join: Both) {
+        let run = self.run(part, count);
+        let per_vector = K::LANE.count();
+        let mut lanes = vec![];
+        if run.eights > 0 {
+            for _ in 0..EIGHT / per_vector {
+                self.function
+                    .constant(K::LANE, Width::Lanes, &nothing.bytes());
+                lanes.push(self.keep(K::LANE, Width::Lanes));
+            }
+            self.function.over(run.eights * EIGHT, |function, place| {
+                let from = run.from.at(function, place, K::LANE);
+                for (vector, lane) in lanes.iter().enumerate() {
+                    function.get(*lane);
+                    from.eight(function, K::LANE, vector);
+                    function.write(join.lanes);
+                    function.set(*lane);
+                }
+            });
+        }
+        for at in 0..count.min(EIGHT) {
+            let whole = lanes
+                .get(at / per_vector)
+                .map(|lane| Value::Lane(*lane, at % per_vector));
+            let rest = run.rest.iter().skip(at).step_by(EIGHT);
+            for (n, value) in whole.iter().chain(rest).enumerate() {
+                value.get(self.function, K::LANE);
+                if n > 0 {
+                    self.write(join.one);
+                }
+            }
+            if at > 0 {
+                self.write(join.one);
+            }
+        }
+    }
+
+    /// `code` for one place after another, when each hears places of its own.
+    fn lanes(&mut self, lane: Lane, code: impl Fn(&mut Code<'_>)) {
+        match self.width {
+            Width::One => code(self),
+            Width::Lanes => {
+                let vector = self.vector * lane.count();
+                let Code {
+                    rows,
+                    places,
+                    first,
+                    ..
+                } = *self;
+                self.function.gather(lane, |function, at| {
+                    code(&mut Code {
+                        function,
+                        rows,
+                        width: Width::One,
+                        places,
+                        first,
+                        vector: vector + at,
+                    });
+                });
+            }
+        }
+    }
+
+    /// The `count` places of a part that this one place hears.
+    fn run<K, Heard>(&mut self, part: At<K, Heard>, count: usize) -> Run {
+        let Row { lane, places, held } = &self.rows[&part.id()];
+        let eights = if count > EIGHT { count / EIGHT } else { 0 };
+        let (eights, value): (_, Box<dyn Fn(usize) -> Value>) = match held {
+            Holds::Constant(bytes) => (eights, Box::new(|_| Value::Constant(bytes.clone()))),
+            Holds::Each(local) => (eights, Box::new(|_| Value::Lane(*local, 0))),
+            Holds::Locals(locals) => {
+                let lane = |at| Value::Lane(locals[at / lane.count()], at % lane.count());
+                (0, Box::new(lane))
+            }
+            Holds::Memory(row, _) => {
+                let from = self.first_heard(*row, *lane, *places);
+                let place = move |at| {
+                    let offset = from.offset + at * lane.size();
+                    Value::Memory(Address { offset, ..from })
+                };
+                (eights, Box::new(place))
+            }
+        };
+        Run {
+            from: value(0),
+            eights,
+            rest: (eights * EIGHT..count).map(value).collect(),
+        }
+    }
+
+    /// Where the run begins that this one place hears of a row in memory with `of` places. It is what
+    /// [`first_heard`](crate::layer::first_heard) says. The places after the last one hear what the last hears.
+    fn first_heard(&mut self, row: Address, lane: Lane, of: usize) -> Address {
+        if self.places == 1 {
+            return row;
+        }
+        let place = self.function.local(Lane::Truth, Width::One);
+        self.get(self.first);
+        self.function.size(self.vector);
+        self.write(bytes::I32_ADD);
+        self.function.tee(place);
+        self.function.size(self.places - 1);
+        self.get(place);
+        self.function.size(self.places);
+        self.write(bytes::I32_BELOW);
+        self.write(bytes::SELECT.one);
+        self.set(place);
+
+        self.get(place);
+        if of < self.places {
+            self.function.size(self.places / of);
+            self.write(bytes::I32_DIVIDE);
+        } else {
+            self.function.size(of / self.places);
+            self.write(bytes::I32_MULTIPLY);
+        }
+        self.set(place);
+        row.at(self.function, place, lane)
     }
 
     pub fn write(&mut self, instruction: Instruction) {
@@ -340,15 +562,9 @@ impl Code<'_> {
 
     /// `code`, when the truth before it, which is one value, holds.
     pub fn when(&mut self, code: impl FnOnce(&mut Code<'_>)) {
-        let (rows, width, vector) = (self.rows, self.width, self.vector);
-        self.function.when(|function| {
-            code(&mut Code {
-                function,
-                rows,
-                width,
-                vector,
-            });
-        });
+        self.function.open();
+        code(self);
+        self.function.close();
     }
 }
 
@@ -380,8 +596,18 @@ where
                 self.both(bytes::SELECT);
             }
             Layer::Each(one) => {
-                self.nth(*one, 0);
-                self.function.fill(K::LANE);
+                let places = self.rows[&one.id()].places;
+                if places == self.places {
+                    self.at(*one);
+                } else if places == 1 {
+                    self.at(*one);
+                    self.function.fill(K::LANE);
+                } else {
+                    self.lanes(K::LANE, |code| {
+                        let run = code.run(*one, 1);
+                        run.from.get(code.function, K::LANE);
+                    });
+                }
             }
             Layer::Operation(operation) => operation.code(self),
             // These have their values without an instruction, from the module or from memory.
@@ -393,25 +619,47 @@ where
 impl<S: Compiles, F: Faces<S>> Circuit<S, F> {
     /// The WebAssembly module that computes what the [run](Circuit::start) does, a block of ticks at a time.
     ///
-    /// Each layer that somebody hears has locals of its own, and an engine may refuse a function with too many of them: V8
-    /// does with more than 50,000.
+    /// Each layer that somebody hears has locals of its own, for eight places at most, and an engine may refuse a function
+    /// with too many of them: V8 does with more than 50,000. The calls of [`call_each`](crate::Sheet::call_each) are one
+    /// loop, so their number does not count.
     #[must_use]
     pub fn compile(&self) -> Compiled {
         let circuit = self.written_out();
         let table = &circuit.definition.table;
+        let sizes = sizes(table);
         let kind = |id: Id| {
             let (lane, _) = S::answer(&table.node(id).layer, Begins);
             (id, lane, table.node(id).places)
         };
         let (mut state, mut kept) = (vec![], vec![]);
+        let (mut begin, []) = Function::new();
+        let zero = begin.local(Lane::Truth, Width::One);
         for (id, node) in circuit.layers() {
             let (lane, Before::First(first)) = S::answer(&node.layer, Begins) else {
                 continue;
             };
             let at = row(lane, node.places, state.len());
             state.resize(at.start, 0);
-            state.extend(first.iter().cycle().take(first.len() * node.places));
-            state.resize(at.end, 0);
+            state.extend(first.iter().cycle().take(at.len()));
+            // A memory is all zeros before it is filled.
+            if first.iter().any(|byte| *byte != 0) {
+                let begins = Row {
+                    lane,
+                    places: node.places,
+                    held: Holds::Constant(first),
+                };
+                let to = Address {
+                    base: zero,
+                    offset: at.start,
+                };
+                match node.places {
+                    0..=EIGHT => begins.store(&mut begin, to),
+                    places => begin.over(places, |begin, place| {
+                        let to = to.at(begin, place, lane);
+                        begins.store(begin, to);
+                    }),
+                }
+            }
             kept.push((id, at));
         }
         state.resize(state.len().next_multiple_of(VECTOR), 0);
@@ -428,153 +676,38 @@ impl<S: Compiles, F: Faces<S>> Circuit<S, F> {
                 }
             })
             .collect();
-        let functions = clocks.iter().enumerate();
-        let functions = functions.map(|(at, blocks)| (at.to_string(), block(table, &kept, blocks)));
+        // Each function begins its rows after the state, because no function needs them after a tick.
+        let mut free = state.len();
+        let mut functions = vec![];
+        for (at, blocks) in clocks.iter().enumerate() {
+            let (function, end) = block::block(table, &sizes, &kept, state.len(), blocks);
+            functions.push((at.to_string(), function));
+            free = free.max(end);
+        }
         Compiled {
-            bytes: bytes::module(&state, functions.collect()),
+            bytes: bytes::module(free, begin, functions),
             state,
+            free: free.next_multiple_of(VECTOR),
             kept,
             clocks,
         }
     }
 }
 
-/// The function that takes a block of ticks of one clock.
-fn block<S: Compiles>(table: &Table<S>, kept: &[(Id, Range<usize>)], blocks: &Blocks) -> Function {
-    let (mut function, [input, output, ticks]) = Function::new();
-    // It is never set, and a local begins with 0, which is where the state is.
-    let state = function.local(Lane::Truth, Width::One);
-    let on = |id: Id| table.node(id).clock == blocks.clock;
-
-    // Each delay and each crossing that this clock hears or gives a value, with that value when it does.
-    let mut cuts = vec![];
-    let mut rows = BTreeMap::new();
-    for (id, at) in kept {
-        let part = table.parts(*id).into_iter().find(|part| on(*part));
-        if on(*id) || part.is_some() {
-            let node = table.node(*id);
-            let (lane, _) = S::answer(&node.layer, Begins);
-            let locals = locals(&mut function, lane, node.places);
-            let row = Row {
-                lane,
-                places: node.places,
-                held: Holds::Locals(locals.clone()),
-            };
-            row.load(&mut function, &locals, state, at.start);
-            rows.insert(*id, row);
-            cuts.push((*id, at.start, locals, part));
-        }
-    }
-    let heard = blocks.outputs.rows.iter().map(|(id, _)| *id);
-    let given = cuts.iter().filter_map(|(.., part)| *part);
-    let steps = order::steps(table, heard.chain(given));
-    let worked = steps.iter().filter_map(|step| match step {
-        Step::Layer(id) => Some(*id),
-        Step::When(..) | Step::Close => None,
-    });
-    let worked: BTreeSet<Id> = worked.collect();
+/// The numbers of places whose rows a loop works out and memory keeps: those above eight, and those of a row that hears
+/// another in runs, and of that other.
+fn sizes<S: Set>(table: &Table<S>) -> BTreeSet<usize> {
+    let mut sizes = BTreeSet::new();
     for (at, node) in table.nodes.iter().enumerate() {
-        let id = Id(at);
-        let (lane, before) = S::answer(&node.layer, Begins);
-        let held = match (node.shape(), before) {
-            (_, Before::First(_)) => continue,
-            (_, Before::Constant(value)) => Holds::Constant(value),
-            (_, Before::Nothing) if !worked.contains(&id) => continue,
-            (Shape::Each(one), Before::Nothing) => match (&rows[&one].held, width(node.places)) {
-                (one @ Holds::Constant(_), _) | (one, Width::One) => one.clone(),
-                (Holds::Each(_) | Holds::Locals(_), Width::Lanes) => {
-                    Holds::Each(function.local(lane, Width::Lanes))
-                }
-            },
-            (
-                Shape::Is
-                | Shape::Input
-                | Shape::Choose { .. }
-                | Shape::Earlier(_)
-                | Shape::Operation
-                | Shape::Output { .. },
-                Before::Nothing,
-            ) => Holds::Locals(locals(&mut function, lane, node.places)),
-        };
-        let places = node.places;
-        rows.insert(id, Row { lane, places, held });
-    }
-
-    function.repeat(ticks, |function| {
-        for step in steps {
-            match step {
-                Step::When(truth, holds) => {
-                    rows[&truth].get(function, 0);
-                    if !holds {
-                        function.write(bytes::I32_IS_ZERO);
-                    }
-                    function.open();
-                }
-                Step::Close => function.close(),
-                Step::Layer(id) => layer(table, id, function, &rows, input, &blocks.inputs),
+        if node.places > EIGHT {
+            sizes.insert(node.places);
+        }
+        for part in table.parts(Id(at)) {
+            let of = table.node(part).places;
+            if of != node.places && of != 1 && node.places != 1 {
+                sizes.extend([of, node.places]);
             }
         }
-        for (id, at) in &blocks.outputs.rows {
-            rows[id].store(function, output, *at);
-        }
-        // All of them are on the stack before one is set, so a delay of a delay takes the value of the tick before.
-        let mut takes: Vec<Local> = vec![];
-        for (_, _, locals, part) in &cuts {
-            if let Some(part) = part {
-                takes.extend(locals);
-                for vector in 0..locals.len() {
-                    rows[part].get(function, vector);
-                }
-            }
-        }
-        for local in takes.into_iter().rev() {
-            function.set(local);
-        }
-        for (address, record) in [(input, &blocks.inputs), (output, &blocks.outputs)] {
-            function.get(address);
-            function.i32(i32::try_from(record.size).expect("a record is less than a memory"));
-            function.write(bytes::I32_ADD);
-            function.set(address);
-        }
-    });
-    for (id, at, _, part) in &cuts {
-        if part.is_some() {
-            rows[id].store(&mut function, state, *at);
-        }
     }
-    function
-}
-
-/// The instructions that give a layer its value in this tick.
-fn layer<S: Compiles>(
-    table: &Table<S>,
-    id: Id,
-    function: &mut Function,
-    rows: &BTreeMap<Id, Row>,
-    input: Local,
-    record: &Record,
-) {
-    let row = &rows[&id];
-    let node = table.node(id);
-    let locals: &[Local] = match (&row.held, node.shape()) {
-        // What it holds is a constant, or the value of its one part.
-        (Holds::Constant(_), _) => &[],
-        (_, Shape::Each(_)) if width(row.places) == Width::One => &[],
-        (Holds::Each(local), _) => std::slice::from_ref(local),
-        (Holds::Locals(locals), _) => locals,
-    };
-    if let Some((_, at)) = record.rows.iter().find(|(input, _)| *input == id) {
-        row.load(function, locals, input, *at);
-        return;
-    }
-    for (vector, local) in locals.iter().enumerate() {
-        let mut code = Code {
-            function,
-            rows,
-            width: width(row.places),
-            vector,
-        };
-        S::answer(&node.layer, &mut code);
-        function.set(*local);
-    }
+    sizes
 }
