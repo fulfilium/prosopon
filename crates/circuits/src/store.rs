@@ -29,7 +29,7 @@ impl<S: Set> Store<S> {
         self.ranges.push(begins..values.len());
     }
 
-    pub fn row<K: Member<S>, Heard>(&self, at: At<K, Heard>) -> &[K] {
+    pub fn row<K: Member<S>, Heard>(&self, at: &At<K, Heard>) -> &[K] {
         let Id(at) = at.id();
         &K::rows(&self.rows)[self.ranges[at].clone()]
     }

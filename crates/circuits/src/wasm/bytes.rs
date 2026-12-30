@@ -1,6 +1,8 @@
 //! The bytes of a WebAssembly module: the instructions that the compiler uses, and the sections of a module with a memory
 //! and some functions. The numbers are those of the WebAssembly specification, "Binary Format".
 
+use std::collections::BTreeMap;
+
 /// An instruction that says nothing beside itself.
 #[derive(Clone, Copy)]
 pub enum Instruction {
@@ -30,8 +32,18 @@ impl Both {
 pub const SELECT: Both = Both::new(0x1b, 0x52);
 
 pub const I32_IS_ZERO: Instruction = Instruction::Plain(0x45);
+pub const DROP: Instruction = Instruction::Plain(0x1a);
+pub const I32_EQUAL: Instruction = Instruction::Plain(0x46);
 pub const I32_ADD: Instruction = Instruction::Plain(0x6a);
-const I32_AND: Instruction = Instruction::Plain(0x71);
+pub const I32_SUBTRACT: Instruction = Instruction::Plain(0x6b);
+pub const I32_MULTIPLY: Instruction = Instruction::Plain(0x6c);
+pub const I32_DIVIDE: Instruction = Instruction::Plain(0x6e);
+pub const I32_BELOW: Instruction = Instruction::Plain(0x49);
+pub const I32_AND: Instruction = Instruction::Plain(0x71);
+pub const V128_AND: Instruction = Instruction::Vector(0x4e);
+pub const V128_OR: Instruction = Instruction::Vector(0x50);
+pub const V128_ANY: Instruction = Instruction::Vector(0x53);
+pub const I32X4_ALL: Instruction = Instruction::Vector(0xa3);
 const I32X4_NEGATE: Instruction = Instruction::Vector(0xa1);
 /// Each of the two low lanes in twice as many bits.
 pub const I64X2_OF_I32X4: Instruction = Instruction::Vector(0xc7);
@@ -91,22 +103,43 @@ pub enum Width {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Local(u32);
 
-/// How many whole numbers of 32 bits each function takes. They are its first locals.
-const PARAMETERS: u8 = 3;
+/// How many places a round of a loop over the places of a row has.
+pub const EIGHT: usize = 8;
+
+/// How many places a loop goes over, a multiple of eight or up to the next one.
+pub enum Count {
+    Is(usize),
+    In(Local),
+}
+
+impl From<usize> for Count {
+    fn from(count: usize) -> Self {
+        Count::Is(count)
+    }
+}
+
+impl From<Local> for Count {
+    fn from(count: Local) -> Self {
+        Count::In(count)
+    }
+}
 
 /// The body of a function while it is written.
 pub struct Function {
+    /// How many whole numbers of 32 bits it takes. They are its first locals.
+    parameters: usize,
     code: Vec<u8>,
     locals: Vec<u8>,
 }
 
 impl Function {
-    pub fn new() -> (Self, [Local; PARAMETERS as usize]) {
+    pub fn new<const PARAMETERS: usize>() -> (Self, [Local; PARAMETERS]) {
         let function = Function {
+            parameters: PARAMETERS,
             code: vec![],
             locals: vec![],
         };
-        (function, [0, 1, 2].map(Local))
+        (function, std::array::from_fn(|at| Local(whole(at))))
     }
 
     pub fn local(&mut self, lane: Lane, width: Width) -> Local {
@@ -114,7 +147,7 @@ impl Function {
             Width::One => lane.of_value(),
             Width::Lanes => 0x7b,
         });
-        Local(u32::from(PARAMETERS) + whole(self.locals.len() - 1))
+        Local(whole(self.parameters + self.locals.len() - 1))
     }
 
     pub fn write(&mut self, instruction: Instruction) {
@@ -202,6 +235,38 @@ impl Function {
         }
     }
 
+    /// The vector whose lanes are the values that `value` gives, one after another.
+    pub fn gather(&mut self, lane: Lane, mut value: impl FnMut(&mut Self, usize)) {
+        self.vector([0; VECTOR]);
+        for at in 0..lane.count() {
+            value(self, at);
+            self.write(Instruction::Vector(match lane {
+                Lane::Truth => 0x1c,
+                Lane::F32 => 0x20,
+                Lane::F64 => 0x22,
+            }));
+            self.code.push(byte(at));
+        }
+        self.truths(lane, Width::Lanes);
+    }
+
+    /// The address of a place of a row that begins at `address`.
+    pub fn address(&mut self, address: Local, place: Local, lane: Lane) -> Local {
+        let at = self.local(Lane::Truth, Width::One);
+        self.get(address);
+        self.get(place);
+        self.size(lane.size());
+        self.write(I32_MULTIPLY);
+        self.write(I32_ADD);
+        self.set(at);
+        at
+    }
+
+    /// A number of places or bytes.
+    pub fn size(&mut self, size: usize) {
+        self.i32(i32::try_from(size).expect("it is less than a memory"));
+    }
+
     pub fn load(&mut self, lane: Lane, width: Width, address: Local, offset: usize) {
         self.get(address);
         match width {
@@ -265,32 +330,112 @@ impl Function {
     pub fn repeat(&mut self, times: Local, body: impl FnOnce(&mut Self)) {
         self.get(times);
         self.when(|function| {
-            function.code.extend([0x03, 0x40]);
-            body(function);
-            function.get(times);
-            function.i32(-1);
-            function.write(I32_ADD);
-            function.tee(times);
-            function.code.extend([0x0d, 0]);
-            function.close();
+            function.again(|function| {
+                body(function);
+                function.get(times);
+                function.i32(-1);
+                function.write(I32_ADD);
+                function.tee(times);
+            });
         });
     }
 
-    fn encoded(self) -> Vec<u8> {
+    /// `body`, and once more as long as the truth that it leaves holds.
+    fn again(&mut self, body: impl FnOnce(&mut Self)) {
+        self.code.extend([0x03, 0x40]);
+        body(self);
+        self.code.extend([0x0d, 0]);
+        self.close();
+    }
+
+    /// `body`, and once more as long as `place` has not come to `end`.
+    pub fn until(&mut self, place: Local, end: impl Into<Count>, body: impl FnOnce(&mut Self)) {
+        self.again(|function| {
+            body(function);
+            function.get(place);
+            match end.into() {
+                Count::Is(end) => function.size(end),
+                Count::In(end) => function.get(end),
+            }
+            function.write(I32_BELOW);
+        });
+    }
+
+    /// Adds so many places to `place`.
+    pub fn further(&mut self, place: Local, places: usize) {
+        self.get(place);
+        self.size(places);
+        self.write(I32_ADD);
+        self.set(place);
+    }
+
+    /// The least of these numbers.
+    pub fn least(&mut self, first: Local, others: &[Local]) -> Local {
+        let mut least = first;
+        for next in others {
+            let less = self.local(Lane::Truth, Width::One);
+            self.get(least);
+            self.get(*next);
+            self.get(least);
+            self.get(*next);
+            self.write(I32_BELOW);
+            self.write(SELECT.one);
+            self.set(less);
+            least = less;
+        }
+        least
+    }
+
+    /// A local for a whole number, which is 0 whenever the function comes here.
+    pub fn zero(&mut self) -> Local {
+        let local = self.local(Lane::Truth, Width::One);
+        self.i32(0);
+        self.set(local);
+        local
+    }
+
+    /// `body` for each eight of so many places, with the first of the eight.
+    pub fn over(&mut self, places: impl Into<Count>, body: impl FnOnce(&mut Self, Local)) {
+        match places.into() {
+            Count::Is(0) => {}
+            Count::Is(places) => self.rounds(places, body),
+            Count::In(places) => {
+                self.get(places);
+                self.when(|function| function.rounds(places, body));
+            }
+        }
+    }
+
+    /// One round at least, and another while there are places left.
+    fn rounds(&mut self, places: impl Into<Count>, body: impl FnOnce(&mut Self, Local)) {
+        let place = self.zero();
+        self.until(place, places, |function| {
+            body(function, place);
+            function.further(place, EIGHT);
+        });
+    }
+
+    fn encoded(&self) -> Vec<u8> {
         let mut body = vec![];
         let runs = self.locals.chunk_by(|one, next| one == next);
         list(&mut body, runs, |body, run| {
             unsigned(body, whole(run.len()));
             body.push(run[0]);
         });
-        body.extend(self.code);
+        body.extend(&self.code);
         body.push(0x0b);
         body
     }
 }
 
-/// A module with a memory, exported as `memory`, that begins with `begins`. It exports each function by its name.
-pub fn module(begins: &[u8], functions: Vec<(String, Function)>) -> Vec<u8> {
+/// A module with a memory of so many bytes, exported as `memory`, that has the tables and that `begin` fills. It exports
+/// each function by its name.
+pub fn module(
+    memory: usize,
+    begin: Function,
+    functions: Vec<(String, Function)>,
+    tables: &BTreeMap<Vec<usize>, usize>,
+) -> Vec<u8> {
     const PAGE: usize = 1 << 16;
     let mut module = b"\0asm\x01\0\0\0".to_vec();
     let mut section = |id: u8, content: &dyn Fn(&mut Vec<u8>)| {
@@ -299,17 +444,25 @@ pub fn module(begins: &[u8], functions: Vec<(String, Function)>) -> Vec<u8> {
         module.push(id);
         sized(&mut module, &bytes);
     };
-    let (names, functions): (Vec<_>, Vec<_>) = functions.into_iter().unzip();
-    let bodies: Vec<_> = functions.into_iter().map(Function::encoded).collect();
+    let begins = functions.len();
+    let (names, mut functions): (Vec<_>, Vec<_>) = functions.into_iter().unzip();
+    functions.push(begin);
+    // Each function has a type of its own.
     section(1, &|bytes| {
-        bytes.extend([1, 0x60]);
-        list(bytes, 0..PARAMETERS, |bytes, _| bytes.push(0x7f));
-        bytes.push(0);
+        list(bytes, &functions, |bytes, function| {
+            bytes.push(0x60);
+            list(bytes, 0..function.parameters, |bytes, _| bytes.push(0x7f));
+            bytes.push(0);
+        });
     });
-    section(3, &|bytes| list(bytes, &names, |bytes, _| bytes.push(0)));
+    section(3, &|bytes| {
+        list(bytes, 0..functions.len(), |bytes, at| {
+            unsigned(bytes, whole(at));
+        });
+    });
     section(5, &|bytes| {
         bytes.extend([1, 0]);
-        unsigned(bytes, whole(begins.len().div_ceil(PAGE)));
+        unsigned(bytes, whole(memory.div_ceil(PAGE)));
     });
     section(7, &|bytes| {
         let functions = names.iter().map(|name| (name.as_str(), 0));
@@ -325,13 +478,20 @@ pub fn module(begins: &[u8], functions: Vec<(String, Function)>) -> Vec<u8> {
             },
         );
     });
+    section(8, &|bytes| unsigned(bytes, whole(begins)));
     section(10, &|bytes| {
-        list(bytes, &bodies, |bytes, body| sized(bytes, body));
+        list(bytes, &functions, |bytes, function| {
+            sized(bytes, &function.encoded());
+        });
     });
     section(11, &|bytes| {
-        // One piece, which goes to the address 0.
-        bytes.extend([1, 0, 0x41, 0, 0x0b]);
-        sized(bytes, begins);
+        list(bytes, tables, |bytes, (table, at)| {
+            bytes.extend([0, 0x41]);
+            signed(bytes, whole(*at).into());
+            bytes.push(0x0b);
+            let rows = table.iter().map(|value| whole(*value).to_le_bytes());
+            sized(bytes, &rows.flatten().collect::<Vec<_>>());
+        });
     });
     module
 }

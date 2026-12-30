@@ -6,9 +6,10 @@ use std::marker::PhantomData;
 
 use clocked::Clock;
 
-use crate::circuit::{Call, Circuit, ClockName, Node, On, Table, Values};
+use crate::circuit::{Call, Circuit, ClockName, Node, On, Single, Table, Values};
 use crate::layer::{All, At, Id, Layer, listed};
 use crate::set::{Kind, Set};
+use crate::spans::Spans;
 
 /// The table that a circuit is written in. `'p` belongs to one table, so signals of two circuits do not meet.
 #[derive(Clone, Copy)]
@@ -78,10 +79,25 @@ impl<'p, S: Set> Sheet<'p, S> {
         self.write(layer)
     }
 
-    fn called(self, call: Call<S>) -> Source {
-        let calls = &mut self.0.borrow_mut().calls;
-        let first = call.first;
-        calls.push(call);
+    fn called<C: Clock, I: Values<S>, O: Values<S>>(
+        self,
+        circuit: &Circuit<S, On<C, I, O>>,
+        places: usize,
+        inputs: &I::Ports,
+    ) -> Source {
+        let Table { nodes, calls, .. } = &mut *self.0.borrow_mut();
+        let first = nodes.len();
+        calls.push(Call {
+            definition: circuit.definition.clone(),
+            places,
+            first,
+            inputs: listed(|list| {
+                I::moved(inputs, &|id| {
+                    list(id);
+                    id
+                });
+            }),
+        });
         Source::Call {
             call: calls.len() - 1,
             first,
@@ -123,16 +139,49 @@ impl<'p, S: Set> Sheet<'p, S> {
         circuit: &Circuit<S, On<C, I, O>>,
         inputs: I::Signals<'p, C>,
     ) -> O::Signals<'p, C> {
-        let inputs = I::ports::<C>(&inputs);
-        let inputs = listed(|to| {
-            I::moved(&inputs, to);
-        });
-        let call = Call {
-            definition: circuit.definition.clone(),
-            first: self.0.borrow().nodes.len(),
-            inputs,
-        };
-        O::signals::<C>(self, self.called(call))
+        O::signals::<C>(self, self.called(circuit, 1, &I::ports::<C>(&inputs)))
+    }
+
+    /// The outputs of a copy of `circuit` for each of `N` places. The copy in a place hears the inputs in that place, and
+    /// has a state of its own. Each input and each output of `circuit` has one place, and it may have more of them inside.
+    ///
+    /// ```
+    /// use circuits::{On, delay, numbers::Circuit};
+    /// struct Sound;
+    /// impl clocked::Clock for Sound {}
+    ///
+    /// let total = Circuit::<On<Sound, f32, f32>>::new("total", ("x", "all"), |p, x| {
+    ///     p.feedback(delay(0.0), |last| {
+    ///         let all = last + x;
+    ///         (all, all)
+    ///     })
+    /// });
+    /// let totals = Circuit::<On<Sound, [f32; 3], [f32; 3]>>::new("totals", ("x", "out"), |p, x| {
+    ///     p.call_each(&total, x)
+    /// });
+    /// let mut sound = clocked::Runner::new(Sound);
+    /// let mut run = totals.start();
+    /// run.step(sound.tick(), [1.0, 10.0, 100.0]);
+    /// assert_eq!(run.step(sound.tick(), [1.0, 1.0, 1.0]), [2.0, 11.0, 101.0]);
+    /// assert!(totals.to_string().starts_with("totals(x[3]) -> out[3]\n  out[n] = total(x[n])\n"));
+    /// ```
+    ///
+    /// Rust refuses a definition with a port of more places:
+    ///
+    /// ```compile_fail,E0277
+    /// use circuits::{On, numbers::Circuit};
+    /// struct Sound;
+    /// impl clocked::Clock for Sound {}
+    ///
+    /// let sum = Circuit::<On<Sound, [f32; 8], f32>>::new("sum", ("x", "out"), |_, x| x.sum());
+    /// Circuit::<On<Sound, f32, [f32; 3]>>::new("sums", ("x", "out"), |p, x| p.call_each(&sum, x));
+    /// ```
+    pub fn call_each<C: Clock, I: Single<S>, O: Single<S>, const N: usize>(
+        self,
+        circuit: &Circuit<S, On<C, I, O>>,
+        inputs: I::Each<'p, C, N>,
+    ) -> O::Each<'p, C, N> {
+        O::brought(self, self.called(circuit, N, &I::given(&inputs)))
     }
 
     /// The signal that is `value` at each tick.
@@ -300,7 +349,7 @@ impl<'p, S: Set, C: Clock, K: Kind<S>> Signal<'p, S, C, K> {
     /// This signal in each of `N` places.
     #[must_use]
     pub fn each<const N: usize>(self) -> Signal<'p, S, C, K, N> {
-        self.sheet.write(Layer::Each(self.at))
+        self.along(&Spans::whole())
     }
 }
 
@@ -326,13 +375,21 @@ impl<'p, S: Set, C: Clock, K: Kind<S>, const N: usize> Signal<'p, S, C, K, N> {
             .write(Layer::Operation(operation(self.at, other)))
     }
 
-    /// An operation of the set on all places of this signal, such as a sum.
+    /// An operation of the set on each run of places of this signal, such as a sum: one value for each run.
     #[must_use]
-    pub fn across<L: Kind<S>>(
+    pub fn across<L: Kind<S>, const FEW: usize>(
         self,
+        spans: &Spans<N, FEW>,
         operation: impl FnOnce(All<K>) -> L::Operation,
-    ) -> Signal<'p, S, C, L> {
-        self.sheet.write(Layer::Operation(operation(self.at.all())))
+    ) -> Signal<'p, S, C, L, FEW> {
+        let operation = operation(self.at.all(spans.0.clone()));
+        self.sheet.write(Layer::Operation(operation))
+    }
+
+    /// The value of this signal for the run that each place belongs to: the force of its key, at each partial.
+    #[must_use]
+    pub fn along<const MANY: usize>(self, spans: &Spans<MANY, N>) -> Signal<'p, S, C, K, MANY> {
+        self.sheet.write(Layer::Each(self.at, spans.0.clone()))
     }
 }
 

@@ -8,16 +8,17 @@ use clocked::Clock;
 use super::Row;
 use super::meaning::{Value, WorkedOut, constant};
 use crate::circuit::{Circuit, Faces, On, Values};
-use crate::layer::{Id, Layer, Shape};
+use crate::layer::{All, At, Id, Layer, Shape};
 use crate::readings::Counts;
-use crate::run::Runs;
+use crate::run;
 use crate::set::{Answers, Ask, Kind, Question, Set};
 use crate::signal::{Sheet, Signal, choose, latest};
+use crate::spans::{Lengths, Spans};
 use crate::text::{Constant, Writes};
 
 /// A set with random circuits.
 pub trait Grows:
-    Runs
+    run::Runs
     + Writes
     + Counts
     + for<'a> Answers<Row<'a, Self>>
@@ -36,9 +37,11 @@ pub trait Grows:
         sheet: Sheet<'p, Self>,
         tape: &mut Tape<'_>,
     );
-    /// The same, with an operation on all places.
-    fn across<'p, C: Clock>(
-        pool: &mut Pool<'p, Self, C>,
+    /// The same, with an operation on each run of places.
+    fn across<'p, C: Clock, const MANY: usize, const FEW: usize>(
+        few: &mut Shelves<'p, Self, C, FEW>,
+        many: &mut Shelves<'p, Self, C, MANY>,
+        runs: &Spans<MANY, FEW>,
         sheet: Sheet<'p, Self>,
         tape: &mut Tape<'_>,
     );
@@ -46,6 +49,14 @@ pub trait Grows:
 
 /// More than the eight lanes of a sum.
 pub const PLACES: usize = 11;
+/// Fewer than a vector has.
+const FEW: usize = 3;
+/// Groups of eight without a rest.
+const WHOLE: usize = 16;
+/// Two rows of `PLACES`.
+const DOUBLE: usize = 22;
+/// Long enough for runs of more than eight, and for more than one way to cut it into whole eights.
+const LONG: usize = 48;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Sound;
@@ -63,6 +74,13 @@ pub type Port<S> = (
     [<S as Grows>::Value; PLACES],
     [<S as Grows>::Other; PLACES],
     [bool; PLACES],
+    [<S as Grows>::Value; 1],
+);
+/// The ports of a definition that is used at many places.
+type Single<S> = (
+    [<S as Grows>::Value; 1],
+    [<S as Grows>::Other; 1],
+    [bool; 1],
     [<S as Grows>::Value; 1],
 );
 type Ports<'p, S, C> = <Port<S> as Values<S>>::Signals<'p, C>;
@@ -132,6 +150,24 @@ impl<'a> Tape<'a> {
             self.row::<S, _, PLACES>(),
             self.row::<S, _, 1>(),
         )
+    }
+
+    /// Runs of one length now and then, and else of any, with runs of one place and of none among them. Some end at whole
+    /// eights alone, or at whole pairs.
+    fn runs<const MANY: usize, const FEW: usize>(&mut self) -> Spans<MANY, FEW> {
+        let grain = [1, 2, 8, 8][self.below(4)];
+        let grain = if MANY.is_multiple_of(grain) { grain } else { 1 };
+        let mut lengths = [0; FEW];
+        if MANY.is_multiple_of(FEW) && self.below(3) == 0 {
+            lengths = [MANY / FEW; FEW];
+        } else {
+            for _ in 0..MANY / grain {
+                lengths[self.below(FEW)] += grain;
+            }
+        }
+        // The first is a name of an input too.
+        let name = ["a", "key", "string"][self.below(3)];
+        Spans::new(name, lengths).expect("each place is counted once")
     }
 
     fn row<S: Grows, K: Drawn<S>, const N: usize>(&mut self) -> [K; N] {
@@ -210,13 +246,39 @@ pub trait Another {
     fn another(&self) -> Self;
 }
 
-/// Puts something else in the place of one of the equations of a circuit itself, and not of the definitions that it calls.
+impl Another for Lengths {
+    /// The first run that can has one place less, and the next one more.
+    fn another(&self) -> Self {
+        let mut ends = self.ends.to_vec();
+        let (_, before) = ends.split_last_mut().expect("there is a run");
+        match before.iter_mut().find(|end| **end > 0) {
+            Some(end) => *end -= 1,
+            None => before.iter_mut().for_each(|end| *end = self.places()),
+        }
+        Lengths {
+            ends: ends.into(),
+            ..self.clone()
+        }
+    }
+}
+
+impl<K> Another for All<K> {
+    fn another(&self) -> Self {
+        At::new(self.id()).all(self.runs().another())
+    }
+}
+
+/// Puts something else in the place of one of the equations of a circuit itself, 1 time of 4 of a delay or a crossing, and
+/// not of the definitions that it calls.
 pub fn change<S: Grows, F: Faces<S>>(circuit: &mut Circuit<S, F>, tape: &mut Tape<'_>) {
     let nodes = &mut Arc::make_mut(&mut circuit.definition).table.nodes;
     let mut written: Vec<_> = nodes
         .iter_mut()
         .filter(|node| !matches!(node.shape(), Shape::Input | Shape::Output { .. }))
         .collect();
+    if tape.below(4) == 0 && written.iter().any(|node| node.is_cut()) {
+        written.retain(|node| node.is_cut());
+    }
     if !written.is_empty() {
         let at = tape.below(written.len());
         written[at].layer = S::answer(&written[at].layer, Changed(tape));
@@ -224,7 +286,7 @@ pub fn change<S: Grows, F: Faces<S>>(circuit: &mut Circuit<S, F>, tape: &mut Tap
 }
 
 /// Something else in the place of a layer: a constant, or 3 times of 4 a delay or a crossing that begins with another value,
-/// a choice the other way, and another operation.
+/// a choice the other way, other runs, and another operation.
 pub struct Changed<'t, 'c>(pub &'t mut Tape<'c>);
 
 impl<S: Set> Question<S> for Changed<'_, '_> {
@@ -255,7 +317,8 @@ where
                 otherwise: *then,
             },
             Layer::Operation(operation) => Layer::Operation(operation.another()),
-            Layer::Is(_) | Layer::Input | Layer::Each(_) => Layer::Is(tape.value()),
+            Layer::Each(one, runs) => Layer::Each(*one, runs.another()),
+            Layer::Is(_) | Layer::Input => Layer::Is(tape.value()),
             Layer::Output { .. } => unreachable!("an output stays with its call"),
         })
     }
@@ -356,6 +419,21 @@ impl<'p, S: Grows, C: Clock> Pool<'p, S, C> {
     }
 }
 
+impl<'p, S: Grows, C: Clock> Shelves<'p, S, C, 1> {
+    /// Shelves of `N` places, with one of these signals of each kind in all places.
+    fn in_each<const N: usize>(
+        &mut self,
+        sheet: Sheet<'p, S>,
+        tape: &mut Tape<'_>,
+    ) -> Shelves<'p, S, C, N> {
+        let mut many = Shelves::new();
+        many.put(self.pick::<S::Value>(sheet, tape).each());
+        many.put(self.pick::<S::Other>(sheet, tape).each());
+        many.put(self.pick::<bool>(sheet, tape).each());
+        many
+    }
+}
+
 impl<'p, S: Grows, C: Clock, const N: usize> Shelves<'p, S, C, N> {
     fn new() -> Self {
         Shelves {
@@ -390,6 +468,34 @@ impl<'p, S: Grows, C: Clock, const N: usize> Shelves<'p, S, C, N> {
         self.put(choose(when, then, otherwise));
     }
 
+    /// A choice by a test of `heard`, with operations that only one of its sides hears.
+    fn aside(
+        &mut self,
+        heard: Signal<'p, S, C, S::Value, N>,
+        sheet: Sheet<'p, S>,
+        tape: &mut Tape<'_>,
+    ) {
+        let mut inside = Shelves::new();
+        inside.put(self.pick::<S::Value>(sheet, tape));
+        inside.put(self.pick::<S::Other>(sheet, tape));
+        inside.put(self.pick::<bool>(sheet, tape));
+        for _ in 0..10 {
+            S::operation(&mut inside, sheet, tape);
+        }
+        let (one, other) = (inside.pick::<S::Value>(sheet, tape), self.pick(sheet, tape));
+        let when = S::Value::test(heard, self.pick(sheet, tape));
+        self.put(match tape.below(2) {
+            0 => choose(when, one, other),
+            _ => choose(when, other, one),
+        });
+    }
+
+    /// A delay of one of these signals.
+    fn held<K: Drawn<S>>(&mut self, sheet: Sheet<'p, S>, tape: &mut Tape<'_>) {
+        let now = self.pick::<K>(sheet, tape);
+        self.put(latest(tape.value()).of(now));
+    }
+
     /// A signal of the kind `K` that needs `cut` for most tapes, so that the loop comes back to itself.
     fn needs<K: Drawn<S>, L: Drawn<S>>(
         &mut self,
@@ -408,12 +514,16 @@ impl<'p, S: Grows, C: Clock, const N: usize> Shelves<'p, S, C, N> {
 /// How a circuit has the random definitions that it calls. One tape grows the same circuit each way but for that.
 #[derive(Clone, Copy)]
 pub enum Calls {
-    /// The function of Rust that writes a definition writes its equations at each call, and the circuit has no calls.
+    /// The function of Rust that writes a definition writes its equations at each call, and the only calls are those at many
+    /// places.
     Copied,
     Kept,
     /// As `Kept`, but this definition has something else in the place of one of its equations.
     Changed(usize),
 }
+
+/// The names of what a random definition gives of one place of each kind.
+const SINGLES: [Name; 2] = ["one_f", "one_g"];
 
 /// The names of the random definitions. Each may call those before it, more than once.
 pub const DEFINITIONS: [Name; 3] = ["f", "g", "h"];
@@ -523,9 +633,17 @@ impl<'t, 'c> Growth<'t, 'c> {
             &mut pool.many
         }
         let calls = if self.callable == 0 { 0 } else { 3 };
-        match self.tape.below(12 + calls) {
-            0..=2 => S::operation(&mut C::pool(pools).one, sheet, self.tape),
-            3 | 4 => S::operation(&mut C::pool(pools).many, sheet, self.tape),
+        // A definition may be called at many places, and what it has is then as many times more.
+        let called = self.callable < DEFINITIONS.len();
+        match self.tape.below(13 + calls) {
+            0 | 1 => S::operation(&mut C::pool(pools).one, sheet, self.tape),
+            3 => S::operation(&mut C::pool(pools).many, sheet, self.tape),
+            4 if called => S::operation(&mut C::pool(pools).many, sheet, self.tape),
+            4 => {
+                let many = &mut C::pool(pools).many;
+                let heard = many.pick(sheet, self.tape);
+                many.aside(heard, sheet, self.tape);
+            }
             5 => {
                 let one = &mut C::pool(pools).one;
                 match self.tape.below(3) {
@@ -541,10 +659,10 @@ impl<'t, 'c> Growth<'t, 'c> {
                     0 => many.put(one.pick::<S::Value>(sheet, self.tape).each()),
                     1 => many.put(one.pick::<S::Other>(sheet, self.tape).each()),
                     2 => many.put(one.pick::<bool>(sheet, self.tape).each()),
-                    _ => S::across(pool, sheet, self.tape),
+                    _ => S::across(one, many, &Spans::whole(), sheet, self.tape),
                 }
             }
-            7 => match self.tape.below(5) {
+            2 | 7 => match self.tape.below(5) {
                 0 => self.earlier::<S, C, F, S::Value, 1>(sheet, pools, one, one),
                 1 => self.earlier::<S, C, F, S::Other, 1>(sheet, pools, one, one),
                 2 => self.earlier::<S, C, F, bool, 1>(sheet, pools, one, one),
@@ -557,7 +675,25 @@ impl<'t, 'c> Growth<'t, 'c> {
                 2 => self.feedback::<S, C, F, bool, S::Value, 1>(sheet, pools, one, one),
                 _ => self.feedback::<S, C, F, S::Value, S::Other, PLACES>(sheet, pools, many, many),
             },
-            _ => self.call(sheet, C::pool(pools)),
+            12 => {
+                let pool = C::pool(pools);
+                match self.tape.below(4) {
+                    0 => self.of_runs::<S, C, PLACES, PLACES>(sheet, pool),
+                    1 => self.of_runs::<S, C, DOUBLE, PLACES>(sheet, pool),
+                    _ if called => self.of_runs::<S, C, PLACES, FEW>(sheet, pool),
+                    _ => self.of_runs::<S, C, LONG, FEW>(sheet, pool),
+                }
+            }
+            13 | 14 => self.call(sheet, C::pool(pools)),
+            _ if called => {
+                self.of_size::<S, C, FEW>(sheet, &mut C::pool(pools).one);
+            }
+            _ => match self.tape.below(5) {
+                0 => self.of_size::<S, C, FEW>(sheet, &mut C::pool(pools).one),
+                1 => self.of_size::<S, C, WHOLE>(sheet, &mut C::pool(pools).one),
+                2 => self.of_size::<S, C, 0>(sheet, &mut C::pool(pools).one),
+                _ => self.call_each(sheet, &mut C::pool(pools).many),
+            },
         }
     }
 
@@ -587,6 +723,101 @@ impl<'t, 'c> Growth<'t, 'c> {
                 }
             }
         }
+    }
+
+    /// Signals of two sizes that hear each other in runs, and those of the pool too.
+    fn of_runs<'p, S: Grows, C: Side, const MANY: usize, const FEW: usize>(
+        &mut self,
+        sheet: Sheet<'p, S>,
+        pool: &mut Pool<'p, S, C>,
+    ) {
+        let mut few = pool.one.in_each::<FEW>(sheet, self.tape);
+        let mut many = pool.one.in_each::<MANY>(sheet, self.tape);
+        self.in_runs(sheet, &mut many, &mut few);
+        many.held::<S::Value>(sheet, self.tape);
+        few.held::<S::Value>(sheet, self.tape);
+        self.in_runs(sheet, &mut many, &mut few);
+        for _ in 0..2 {
+            S::across(&mut few, &mut many, &self.tape.runs(), sheet, self.tape);
+        }
+        S::operation(&mut few, sheet, self.tape);
+        if self.callable == DEFINITIONS.len() {
+            // The truth hears places in runs, so the loop that has the side may be before the one that has the truth.
+            let heard = few.pick::<S::Value>(sheet, self.tape);
+            let heard = heard.along(&self.tape.runs());
+            many.aside(heard, sheet, self.tape);
+        }
+        S::across(&mut pool.one, &mut few, &Spans::whole(), sheet, self.tape);
+        S::across(&mut pool.one, &mut many, &Spans::whole(), sheet, self.tape);
+        self.in_runs(sheet, &mut pool.many, &mut few);
+    }
+
+    /// One more signal of each size that hears the other in runs.
+    fn in_runs<'p, S: Grows, C: Side, const MANY: usize, const FEW: usize>(
+        &mut self,
+        sheet: Sheet<'p, S>,
+        many: &mut Shelves<'p, S, C, MANY>,
+        few: &mut Shelves<'p, S, C, FEW>,
+    ) {
+        let runs = self.tape.runs();
+        S::across(few, many, &runs, sheet, self.tape);
+        match self.tape.below(4) {
+            0 => many.put(few.pick::<S::Other>(sheet, self.tape).along(&runs)),
+            1 => many.put(few.pick::<bool>(sheet, self.tape).along(&runs)),
+            _ => many.put(few.pick::<S::Value>(sheet, self.tape).along(&runs)),
+        }
+    }
+
+    /// A definition in each of `N` places, which nothing else in the circuit has.
+    fn of_size<'p, S: Grows, C: Side, const N: usize>(
+        &mut self,
+        sheet: Sheet<'p, S>,
+        one: &mut Shelves<'p, S, C, 1>,
+    ) {
+        let mut many = one.in_each::<N>(sheet, self.tape);
+        many.choice::<S::Value>(sheet, self.tape);
+        self.call_each(sheet, &mut many);
+        many.choice::<S::Value>(sheet, self.tape);
+        S::across(one, &mut many, &Spans::whole(), sheet, self.tape);
+    }
+
+    /// A definition in each of the places, with places of its own inside: what a random definition gives of one place of
+    /// each kind.
+    fn call_each<'p, S: Grows, C: Side, const N: usize>(
+        &mut self,
+        sheet: Sheet<'p, S>,
+        many: &mut Shelves<'p, S, C, N>,
+    ) {
+        // Now and then one that has a call at many places itself, and seldom, because its places are 11 times as many.
+        let which = usize::from(self.callable > 1 && self.tape.below(8) == 0);
+        let (choices, how) = (self.tape.choices, (self.clocks, self.calls));
+        let names = (("a", "b", "c", "a2"), ("u", "v", "w", "u2"));
+        let single = Circuit::<S, On<C, Single<S>, Single<S>>>::new(
+            SINGLES[which],
+            names,
+            |sheet, inputs| {
+                let (a, b, c, second) = inputs;
+                let inputs = (a, b, c, a.each(), b.each(), c.each(), second);
+                let (value, other, truth, .., second) = match self.calls {
+                    Calls::Copied => body(choices, how, which, sheet, inputs),
+                    Calls::Kept | Calls::Changed(_) => {
+                        sheet.call(&definition::<S, C>(choices, how, which), inputs)
+                    }
+                };
+                (value, other, truth, second)
+            },
+        );
+        let inputs = (
+            many.pick(sheet, self.tape),
+            many.pick(sheet, self.tape),
+            many.pick(sheet, self.tape),
+            many.pick(sheet, self.tape),
+        );
+        let (values, others, truths, second) = sheet.call_each(&single, inputs);
+        many.put(second);
+        many.put(values);
+        many.put(others);
+        many.put(truths);
     }
 
     fn earlier<'p, S: Grows, C: Side, F: Side, K: Drawn<S>, const N: usize>(

@@ -48,7 +48,7 @@ impl<'a> Plays<'a> {
     /// The outputs of a block of ticks of the clock with this number, whose inputs are these.
     pub fn block(&mut self, clock: usize, inputs: &[u8], ticks: usize) -> Vec<u8> {
         let size = self.compiled.clocks[clock].outputs.size * ticks;
-        let input = self.compiled.state.len();
+        let input = self.compiled.free;
         let output = (input + inputs.len()).next_multiple_of(16);
         let more = (output + size).saturating_sub(self.memory.data_size(&self.store));
         let pages = u64::try_from(more.div_ceil(1 << 16)).expect("a size");

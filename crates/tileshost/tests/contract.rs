@@ -3,7 +3,7 @@
 #[test]
 fn generates_the_drawing() {
     let out = tileshost::contract::typescript();
-    for name in ["Drawing<L>", "Drawn<L>", "Crumbs<L>", "Pinned<L>", "Line"] {
+    for name in ["Drawing<L>", "Drawn<L>", "Crumbs<L>", "App<L>", "Line"] {
         assert!(out.contains(&format!("export type {name}")), "{out}");
     }
 }

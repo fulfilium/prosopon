@@ -1,104 +1,96 @@
-//! Where an open puts a page that is not of the focused leaf's kind: the rule that `act` and the
-//! arrangement's probe share.
+//! What opens and what leaves: an application on a pane, and a page in a path.
 
-use super::Tile;
-use super::page::Pin;
-use super::panes::{End, Pane};
-use super::place::Place;
-use super::policy::Beside;
-use super::tree::{Fresh, Spot, Tree};
+use super::Desk;
+use super::home::{application, homes};
+use super::leaf::{Id, Leaf};
+use super::opening::opening;
+use super::page::{Home, Page};
+use super::panes::{Axis, End, Pane};
+use super::path::Path;
+use super::tree::Spot;
 
-/// Opens a page right after the focused leaf, in the leaf's row, or in a new row across where the
-/// leaf is the whole workspace. The page takes the focus; `rule` says what becomes of the free
-/// panes after the leaf. A pinned leaf here stands alone in its workspace (`origin` moved off any
-/// other): the page goes before it. `line` puts the new line, where there is one.
-pub(crate) fn beside<L: Tile>(
-    tree: Tree<L>,
-    new: L,
-    rule: Beside,
-    line: &impl Fn(Fresh<'_, L>) -> Place,
-) -> Tree<L> {
-    let path = tree.here();
-    let side = side(&tree);
-    let next = path.last().map_or(1, |k| k + 1);
-    let free = tree
-        .siblings(&path)
-        .into_iter()
-        .skip(next)
-        .filter(|p| !pinned(p))
-        .count();
-    let axis = tree.runs(&path);
-    match (rule, free, path.split_last()) {
-        (Beside::Replace, 1.., Some((_, row))) => {
-            let at = |k: usize| -> Vec<usize> { row.iter().copied().chain([k]).collect() };
-            // Each that closes gives its room to the one before it, so the first of them has it
-            // all when the page takes its place.
-            let tree = (1..free).fold(tree, |t, _| t.remove(&at(next + 1)).0);
-            tree.replace(&at(next), new).focus(&at(next))
-        }
-        (Beside::Replace | Beside::Insert, _, _) => {
+/// The desk with the application of `page` in focus. A pane that shows it takes the focus. Else the
+/// focused pane shows it where you were in it, or its first page, and what that pane showed is kept
+/// for its own next time. No line between panes moves, and no other pane changes.
+#[must_use]
+pub fn open<P: Home>(desk: Desk<P>, page: &P) -> Desk<P> {
+    if let Some(steps) = desk.shows(page) {
+        return desk.focus(&steps);
+    }
+    let (mut desk, path) = desk.recalled(page);
+    desk.left.push(desk.panes.path().clone());
+    let here = desk.panes.here();
+    let panes = desk.panes.clone().on_path(&here, |_, _| path);
+    desk.with(panes)
+}
+
+/// The application of `page` in a new pane after the focused one, and in focus: `Act::Beside`.
+pub(crate) fn beside<P: Home>(desk: Desk<P>, page: &P) -> Desk<P> {
+    match desk.shows(page) {
+        Some(steps) => desk.focus(&steps),
+        None if desk.panes.paths().len() == desk.policy.bound() => desk,
+        None => {
+            let (desk, path) = desk.recalled(page);
+            let here = desk.panes.here();
             let spot = Spot {
-                path: &path,
-                axis,
-                side,
+                steps: &here,
+                axis: Axis::Across,
+                side: End::After,
             };
-            let (tree, at) = tree.insert(&spot, new, line);
-            tree.focus(&at)
+            let panes = desk.panes.clone();
+            let (panes, at) = panes.insert(&spot, path, &|line| opening(&desk.habits, &line));
+            desk.with(panes.focus(&at))
         }
     }
 }
 
-/// The side of the focused leaf that a page opened from it goes on: after it, but before a pinned
-/// one, which stays the workspace's end.
-pub(crate) fn side<L: Tile>(tree: &Tree<L>) -> End {
-    match tree.focused().pin() {
-        Pin::Free => End::After,
-        Pin::Pinned => End::Before,
+/// The desk without the pane that holds the page `id`: `Act::Leave`.
+pub(crate) fn leave<P: Home>(mut desk: Desk<P>, id: Id) -> Desk<P> {
+    let Some((steps, _)) = desk.panes.find(&|l| l.id() == id) else {
+        return desk;
+    };
+    let (panes, gone) = desk.panes.clone().remove(&steps);
+    match gone {
+        Some(Pane::Path(path)) => desk.left.push(path),
+        // The only pane stays, and `find` names no pane that is a row.
+        Some(Pane::Cross(_)) | None => {}
     }
+    desk.with(panes)
 }
 
-/// The tree focused where an open from its focused leaf is made: a pinned leaf opens from the free
-/// leaf before it, the one the pane before it is focused on, so a link in a docked page opens as it
-/// would from the page beside it. A pinned leaf alone in its workspace opens from itself.
-pub(crate) fn origin<L: Tile>(tree: Tree<L>) -> Tree<L> {
-    let mut path = tree.here();
-    match (tree.focused().pin(), path.last_mut()) {
-        (Pin::Pinned, Some(k)) if *k > 0 => {
-            *k -= 1;
-            tree.focus(&path)
+/// The desk with `page` in the path in focus: `Act::Link`.
+pub(crate) fn link<P: Home>(desk: Desk<P>, page: P) -> Desk<P> {
+    let chain = homes(&page);
+    let from = desk.focused().page();
+    let between = match chain.iter().position(|c| c == from) {
+        Some(k) if at(desk.panes.path(), &page).is_none() => chain[..k].to_vec(),
+        Some(_) | None => Vec::new(),
+    };
+    between.into_iter().rev().chain([page]).fold(desk, one)
+}
+
+fn at<P: Page>(path: &Path<Leaf<P>>, page: &P) -> Option<usize> {
+    path.pages().iter().position(|l| l.page() == page)
+}
+
+/// A page the path shows takes the focus; one of the kind and the application of the page in focus
+/// takes its place; any other goes after it.
+fn one<P: Home>(mut desk: Desk<P>, page: P) -> Desk<P> {
+    let here = desk.panes.here();
+    if let Some(k) = at(desk.panes.path(), &page) {
+        let panes = desk.panes.on_path(&here, |_, path| path.focus(k));
+        return Desk { panes, ..desk };
+    }
+    let from = desk.focused().page();
+    let alike = from.kind() == page.kind() && application(from) == application(&page);
+    let new = desk.mint(page);
+    let grows = (desk.policy.beside(), desk.policy.bound());
+    let panes = desk.panes.on_path(&here, |span, path| {
+        if alike {
+            path.replaced(new)
+        } else {
+            path.linked(new, grows, span, &|line| opening(&desk.habits, &line))
         }
-        (Pin::Pinned | Pin::Free, _) => tree,
-    }
-}
-
-/// `grow` with `new`, unless it puts more than `most` free leaves in the workspace: then `new`
-/// replaces the focused leaf. The act and the arrangement's probe open by this one rule.
-pub(crate) fn bounded<L: Tile + Clone>(
-    tree: Tree<L>,
-    new: L,
-    most: usize,
-    grow: impl FnOnce(Tree<L>, L) -> Tree<L>,
-) -> Tree<L> {
-    let was = free(&tree);
-    let grown = grow(tree.clone(), new.clone());
-    let now = free(&grown);
-    if now <= was || now <= most {
-        grown
-    } else {
-        let here = tree.here();
-        tree.replace(&here, new)
-    }
-}
-
-/// A pane that holds a pinned leaf.
-pub(crate) fn pinned<L: Tile>(pane: &Pane<L>) -> bool {
-    pane.leaves().iter().any(|l| l.pin() == Pin::Pinned)
-}
-
-/// The free leaves of a workspace: what the policy's `most` bounds.
-pub(crate) fn free<L: Tile>(tree: &Tree<L>) -> usize {
-    tree.leaves()
-        .iter()
-        .filter(|l| l.pin() == Pin::Free)
-        .count()
+    });
+    Desk { panes, ..desk }
 }

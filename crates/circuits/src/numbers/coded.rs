@@ -53,7 +53,6 @@ const I64_OF_F64: Instruction = Instruction::Saturating(6);
 const BITS_OF_F64: Instruction = Instruction::Plain(0xbd);
 const F64_OF_BITS: Instruction = Instruction::Plain(0xbf);
 
-const V128_AND: Instruction = Instruction::Vector(0x4e);
 const F32X4_OF_F64X2: Instruction = Instruction::Vector(0x5e);
 const F64X2_OF_F32X4: Instruction = Instruction::Vector(0x5f);
 const I64X2_ALL: Instruction = Instruction::Vector(0xc3);
@@ -80,10 +79,10 @@ impl Held for f64 {
 }
 
 fn arithmetic<K: Numeric + Held>(of: &Over<K>, is: &Instructions, code: &mut Code<'_>) {
-    match *of {
+    match of {
         Arithmetic::Of(sign, x, y) => {
-            code.at(x);
-            code.at(y);
+            code.at(*x);
+            code.at(*y);
             code.both(match sign {
                 Sign::Add => is.add,
                 Sign::Subtract => is.subtract,
@@ -92,56 +91,10 @@ fn arithmetic<K: Numeric + Held>(of: &Over<K>, is: &Instructions, code: &mut Cod
             });
         }
         Arithmetic::Root(x) => {
-            code.at(x);
+            code.at(*x);
             code.both(is.root);
         }
-        Arithmetic::Sum(x) => match code.places(x) {
-            0 => code.constant(&K::NOTHING),
-            1 => code.nth(x, 0),
-            places => sum(x, places, is, code),
-        },
-    }
-}
-
-/// The place `n` goes to the lane `n % 8`, and then the lanes are added from the first on. A lane that begins with its first
-/// place has what it has after `-0 + x`.
-fn sum<K: Numeric + Held, Heard>(
-    x: At<K, Heard>,
-    places: usize,
-    is: &Instructions,
-    code: &mut Code<'_>,
-) {
-    const LANES: usize = 8;
-    let count = K::LANE.count();
-    let (vectors, whole) = (places.div_ceil(count), places / count);
-    let step = LANES / count;
-    let kept: Vec<_> = (0..step.min(vectors))
-        .map(|first| {
-            code.nth(x, first);
-            for vector in (first + step..vectors).step_by(step) {
-                code.nth(x, vector);
-                if vector == whole {
-                    // The lanes after the last place take nothing.
-                    let last = places % count * K::LANE.size();
-                    code.vector(std::array::from_fn(|at| {
-                        K::NOTHING.bytes()[at % K::LANE.size()]
-                    }));
-                    code.shuffle(std::array::from_fn(|at| {
-                        let at = if at < last { at } else { at + w::VECTOR };
-                        u8::try_from(at).expect("there are 32")
-                    }));
-                }
-                code.write(is.add.lanes);
-            }
-            code.keep(K::LANE, Width::Lanes)
-        })
-        .collect();
-    for lane in 0..places.min(LANES) {
-        code.get(kept[lane / count]);
-        code.extract(K::LANE, lane % count);
-        if lane > 0 {
-            code.write(is.add.one);
-        }
+        Arithmetic::Sum(x) => code.all(x, &K::NOTHING, is.add),
     }
 }
 
@@ -160,10 +113,10 @@ const LOW_OF_EACH: [u8; w::VECTOR] = [0, 1, 2, 3, 8, 9, 10, 11, 16, 17, 18, 19, 
 
 impl Coded for Narrow {
     fn code(&self, code: &mut Code<'_>) {
-        match *self {
-            Narrow::Arithmetic(of) => arithmetic(&of, &F32, code),
+        match self {
+            Narrow::Arithmetic(of) => arithmetic(of, &F32, code),
             Narrow::OfWide(x) => code.halves(LOW, |code| {
-                code.at(x);
+                code.at(*x);
                 code.both(NARROW);
             }),
         }
@@ -172,18 +125,18 @@ impl Coded for Narrow {
 
 impl Coded for Wide {
     fn code(&self, code: &mut Code<'_>) {
-        match *self {
-            Wide::Arithmetic(of) => arithmetic(&of, &F64, code),
+        match self {
+            Wide::Arithmetic(of) => arithmetic(of, &F64, code),
             Wide::OfNarrow(x) => {
-                code.low(x);
+                code.low(*x);
                 code.both(WIDE);
             }
             Wide::Floor(x) => {
-                code.at(x);
+                code.at(*x);
                 code.both(F64_FLOOR);
             }
-            Wide::Exponent(x) => exponent(x, code),
-            Wide::Scale(x, n) => scale(x, n, code),
+            Wide::Exponent(x) => exponent(*x, code),
+            Wide::Scale(x, n) => scale(*x, *n, code),
         }
     }
 }
@@ -229,7 +182,7 @@ fn exponent(x: At<f64>, code: &mut Code<'_>) {
             code.i32(FRACTION);
             code.write(I64X2_RIGHT);
             code.vector(twice(ALL));
-            code.write(V128_AND);
+            code.write(w::V128_AND);
             code.vector([0; w::VECTOR]);
             code.shuffle(LOW_OF_EACH);
             code.write(F64X2_OF_I32X4);

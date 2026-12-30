@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 292f134e6d8a86aad029bf5a6d68fae18ff841b3867bb79e0aa5f256a50a0504 # shrinks to desk = Desk { panes: Row(Across, Panes { focus: Path(Row(Panes { focus: Leaf { id: Id(3), page: Items }, sides: Before(Side { near: (Place(3780), Leaf { id: Id(2), page: Inbox }), far: [] }) })), sides: Before(Side { near: (Place(2520), Path(Row(Panes { focus: Leaf { id: Id(1), page: Item(0) }, sides: Before(Side { near: (Place(2520), Leaf { id: Id(0), page: Items }), far: [] }) }))), far: [] }) }), left: [], policy: Policy { more: 3, beside: Replace }, habits: [], next: 4 }, room = Viewport { w: Px(300), h: Px(300) }

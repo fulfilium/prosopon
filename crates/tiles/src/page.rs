@@ -5,14 +5,11 @@ use std::num::{NonZeroU8, NonZeroU32};
 use super::px::{Px, Rect};
 
 /// What a page declares to the layout, which the acts and `arrange` read and never compute.
-///
-/// Contract: pages of one kind have one pin.
 pub trait Page: Clone + Eq {
     type Kind: Copy + Eq;
-    /// An open of a page of the focused leaf's kind replaces that leaf.
+    /// A link to a page of the focused page's kind and application takes that page's place.
     fn kind(&self) -> Self::Kind;
     fn shape(&self) -> Shape;
-    fn pin(&self) -> Pin;
     /// Its part of the room when it is first beside another page: a new line divides the room of
     /// the two in proportion to their shares, unless the person has put a line between two such
     /// pages before (`Habit`).
@@ -21,10 +18,11 @@ pub trait Page: Clone + Eq {
     fn opens(&self) -> Shape;
 }
 
-/// A page opened from another: what `follow` reads, and a bare address.
+/// A page that belongs to an application: what the acts read, and a bare address.
 pub trait Home: Page {
-    /// The page this one is opened from; a workspace's home answers itself. Followed, it reaches
-    /// a page that answers itself; a bare address and `follow` open each page on the way.
+    /// The page this one is opened from; an application's first page answers itself.
+    ///
+    /// Contract: followed, it reaches a page that answers itself, which names the application.
     #[must_use]
     fn home(&self) -> Self;
 }
@@ -35,8 +33,7 @@ pub trait Home: Page {
 pub trait Address: Home {
     /// The leaf's address, which the tree's print escapes.
     fn print(&self) -> String;
-    /// `None` for a string that names no page; `tiles::parse` then reads the tree's head alone,
-    /// or the declared home.
+    /// `None` for a string that names no page.
     fn parse(s: &str) -> Option<Self>;
 }
 
@@ -53,13 +50,6 @@ pub enum Shape {
 pub struct Ratio {
     pub w: NonZeroU32,
     pub h: NonZeroU32,
-}
-
-/// A pinned leaf stays where it stands when an open replaces the pages beside it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Pin {
-    Free,
-    Pinned,
 }
 
 impl Shape {

@@ -28,7 +28,6 @@ pub enum Kind {
     Toast,
     Announce,
     Mark,
-    Release,
 }
 
 /// Which case an effect is: one of the framework's own, or the application's, which declares its own verdicts.
@@ -60,12 +59,11 @@ impl Kind {
             Effect::Toast { .. } => Case::Framework(Kind::Toast),
             Effect::Announce { .. } => Case::Framework(Kind::Announce),
             Effect::Mark { .. } => Case::Framework(Kind::Mark),
-            Effect::Release => Case::Framework(Kind::Release),
             Effect::Other(own) => Case::Application(own),
         }
     }
 
-    pub const ALL: [Kind; 18] = [
+    pub const ALL: [Kind; 17] = [
         Kind::Again,
         Kind::Rendered,
         Kind::Get,
@@ -83,7 +81,6 @@ impl Kind {
         Kind::Toast,
         Kind::Announce,
         Kind::Mark,
-        Kind::Release,
     ];
 
     /// A page that is hidden keeps what it asked for answered, waits to move what the reader sees
@@ -112,13 +109,11 @@ impl Kind {
                 leaving: Drops,
                 owing: Owing::Nothing,
             },
-            Kind::Copy | Kind::Go | Kind::Leave | Kind::Replace | Kind::Back | Kind::Release => {
-                Verdicts {
-                    hidden: Drops,
-                    leaving: Drops,
-                    owing: Owing::Nothing,
-                }
-            }
+            Kind::Copy | Kind::Go | Kind::Leave | Kind::Replace | Kind::Back => Verdicts {
+                hidden: Drops,
+                leaving: Drops,
+                owing: Owing::Nothing,
+            },
         }
     }
 }

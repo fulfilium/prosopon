@@ -12,6 +12,7 @@ name = "tileshost"
 path = "src/lib.rs"
 
 [dependencies]
+prodrome_json.workspace = true
 serde.workspace = true
 tiles = { path = "../tiles" }
 ts-rs.workspace = true
@@ -19,6 +20,7 @@ viewtree = { path = "../viewtree", features = ["host"] }
 
 [dev-dependencies]
 proptest.workspace = true
+serde_json.workspace = true
 
 [[test]]
 name = "contract"

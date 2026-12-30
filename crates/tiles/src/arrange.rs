@@ -1,43 +1,66 @@
-//! The arrangement: a function of the tiles and the viewport alone.
+//! The arrangement: a function of the desk and the viewport alone.
 
-use super::arranged::{Arranged, At, Crumb, Divider, Opens, Placed, Row};
+use super::Desk;
+use super::Tile;
+use super::arranged::{Arranged, At, Crumb, Divider, Opens, Placed, Row, Stands};
+use super::home::application;
 use super::leaf::{Id, Leaf};
 use super::measures::Measures;
-use super::open;
-use super::page::{Page, Pin, Shape};
-use super::panes::Axis;
+use super::open::beside;
+use super::page::{Home, Page, Shape};
+use super::panes::{Axis, Pane};
 use super::place::Place;
 use super::px::{Rect, Viewport};
-use super::tree::Tree;
-use super::walk::{Drawn, Frame, Of, Split, halves, walk};
-use super::{Tile, Tiles};
+use super::walk::{Drawn, Frame, Of, Slot, Split, halves, walk};
 
 /// What `walk` drew, read off: each leaf's tile, the dividers between a row's drawn panes,
-/// and a crumb row for each row that leaves a pane behind. A viewport smaller than a leaf's
+/// and a crumb row for each row that leaves a pane or a page out. A viewport smaller than a leaf's
 /// least still draws the leaf, at the viewport's size.
 #[must_use]
-pub fn arrange<P: Page>(tiles: &Tiles<P>, at: Viewport, m: &Measures) -> Arranged<P> {
-    let drawn = walk(&tiles.root.focus, tiles.root.len(), at, m);
-    let here = tiles.root.index();
-    let workspaces = tiles.root.iter().zip(tiles.homes()).enumerate();
-    let crumbs = workspaces.map(|(i, (tree, home))| Crumb {
-        to: tree.focused().id(),
-        page: home.clone(),
-        at: against(i, here, 1),
-    });
-    let rows = drawn.band.map(|rect| row(crumbs.collect(), rect, m));
-    let cx = Cx { tiles, at, m };
+pub fn arrange<P: Home>(desk: &Desk<P>, at: Viewport, m: &Measures) -> Arranged<P> {
     let mut out = Arranged {
         tiles: Vec::new(),
         dividers: Vec::new(),
-        rows: rows.into_iter().collect(),
+        rows: Vec::new(),
     };
-    place(&drawn.workspace, &mut vec![here], &[], &cx, &mut out);
+    let cx = Cx { desk, at, m };
+    place(
+        &walk(&desk.panes, at, m),
+        &mut Vec::new(),
+        &[],
+        &cx,
+        &mut out,
+    );
     out
 }
 
+/// Where the application of `page` stands on this viewport.
+#[must_use]
+pub fn stands<P: Home>(desk: &Desk<P>, page: &P, at: Viewport, m: &Measures) -> Stands {
+    let drawn = |desk: &Desk<P>, id: Id| {
+        let leaves = walk(&desk.panes, at, m).leaves();
+        leaves.iter().any(|l| l.id() == id)
+    };
+    let focused = desk.focused();
+    match desk.shows(page) {
+        Some(steps) if steps == desk.panes.here() => Stands::Focused,
+        Some(steps) if drawn(desk, desk.panes.clone().focus(&steps).focused().id()) => {
+            Stands::Drawn
+        }
+        Some(_) => Stands::Behind,
+        None => {
+            let grown = beside(desk.clone(), page);
+            if grown.focused().id() != focused.id() && drawn(&grown, focused.id()) {
+                Stands::Fits
+            } else {
+                Stands::Away
+            }
+        }
+    }
+}
+
 struct Cx<'t, 'm, P: Page> {
-    tiles: &'t Tiles<P>,
+    desk: &'t Desk<P>,
     at: Viewport,
     m: &'m Measures,
 }
@@ -52,7 +75,7 @@ fn pushed<P: Page>(s: &Split<'_, Leaf<P>>) -> Vec<(usize, Pushed)> {
         .enumerate()
         .filter(|(_, l)| l.place != l.shown)
         .map(|(j, l)| {
-            let (before, after) = (s.kids[j].pane.last(), s.kids[j + 1].pane.first());
+            let (before, after) = (s.kids[j].slot.last(), s.kids[j + 1].slot.first());
             let line = (before.id(), after.id(), l.shown);
             (j, (s.frame, line))
         })
@@ -70,9 +93,9 @@ fn pushed_in<P: Page>(drawn: &Drawn<'_, Leaf<P>>, frame: Frame) -> Vec<Pushed> {
     own.chain(inside).collect()
 }
 
-fn place<P: Page>(
+fn place<P: Home>(
     drawn: &Drawn<'_, Leaf<P>>,
-    path: &mut Vec<usize>,
+    steps: &mut Vec<usize>,
     around: &[Pushed],
     cx: &Cx<'_, '_, P>,
     out: &mut Arranged<P>,
@@ -86,6 +109,7 @@ fn place<P: Page>(
                 rect: drawn.rect,
                 fill: l.page().shape().fill(drawn.rect),
                 opens: opens(cx, l),
+                closes: None,
             });
             return;
         }
@@ -93,15 +117,10 @@ fn place<P: Page>(
     };
     let axis = s.frame.axis;
     if let Some(band) = s.band {
-        let crumbs = s.row.panes().enumerate().map(|(i, p)| Crumb {
-            to: p.focused().id(),
-            page: p.focused().page().clone(),
-            at: against(i, s.first, s.kids.len()),
-        });
         out.rows.push(Row {
-            node: path.clone(),
+            node: steps.clone(),
             axis,
-            ..row(crumbs.collect(), band, m)
+            ..row(crumbs(s), band, m)
         });
     }
     let own = pushed(s);
@@ -119,10 +138,10 @@ fn place<P: Page>(
             .map(|(_, l)| l);
         out.dividers.push(Divider {
             rect: s.body.cut(axis, line.at - half - start, m.divider),
-            node: path.clone(),
+            node: steps.clone(),
             axis,
-            before: kid.pane.last().id(),
-            after: next.pane.first().id(),
+            before: kid.slot.last().id(),
+            after: next.slot.first().id(),
             at: line.at,
             range: s.range(j, m),
             others: others.collect(),
@@ -136,13 +155,51 @@ fn place<P: Page>(
         .chain(own.into_iter().map(|(_, l)| l))
         .collect();
     for (j, kid) in s.kids.iter().enumerate() {
-        path.push(s.first + j);
-        place(&kid.drawn, path, &around, cx, out);
-        path.pop();
+        match kid.slot {
+            Slot::Page(_) => place(&kid.drawn, steps, &around, cx, out),
+            Slot::Pane(pane) => {
+                let head = out.tiles.len();
+                steps.push(s.first + j);
+                place(&kid.drawn, steps, &around, cx, out);
+                steps.pop();
+                // A pane in a row is one of two or more, so it can go.
+                if let (Pane::Path(path), Some(tile)) = (pane, out.tiles.get_mut(head)) {
+                    tile.closes = Some(application(path.first().page()));
+                }
+            }
+        }
     }
 }
 
-/// Where pane `i` stands against the `len` drawn from `first` on.
+/// The name of each pane or page of a row, in order: a pane goes by its application. One drawn alone has no crumb row of its own, so
+/// in its place stand the names of what is in it.
+fn crumbs<P: Home>(s: &Split<'_, Leaf<P>>) -> Vec<Crumb<P>> {
+    let alone = match s.kids.as_slice() {
+        [kid] => match &kid.drawn.of {
+            Of::Split(inner) => Some(inner),
+            Of::Leaf(_) => None,
+        },
+        _ => None,
+    };
+    let slots = s.slots.iter().enumerate();
+    slots
+        .flat_map(
+            |(i, slot)| match (against(i, s.first, s.kids.len()), alone) {
+                (At::Drawn, Some(inner)) => crumbs(inner),
+                (at @ (At::Before | At::Drawn | At::After), _) => vec![Crumb {
+                    to: slot.focused().id(),
+                    page: match slot {
+                        Slot::Pane(pane) => application(pane.path().first().page()),
+                        Slot::Page(leaf) => leaf.page().clone(),
+                    },
+                    at,
+                }],
+            },
+        )
+        .collect()
+}
+
+/// Where slot `i` stands against the `len` drawn from `first` on.
 fn against(i: usize, first: usize, len: usize) -> At {
     if i < first {
         At::Before
@@ -153,7 +210,7 @@ fn against(i: usize, first: usize, len: usize) -> At {
     }
 }
 
-/// The root's row of `crumbs` in `rect`, which names no row of the tree.
+/// `crumbs` in `rect`, as many as fit.
 fn row<P>(crumbs: Vec<Crumb<P>>, rect: Rect, m: &Measures) -> Row<P> {
     let mut slots = 0;
     let mut room = rect.w;
@@ -177,26 +234,32 @@ fn row<P>(crumbs: Vec<Crumb<P>>, rect: Rect, m: &Measures) -> Row<P> {
     }
 }
 
-/// Whether a page the tile opens would be drawn beside it: the walk over the tree that the open
+/// Whether a page the tile opens would be drawn beside it: the walk over the panes that the link
 /// would make, with a ghost of the shape the tile's page opens.
 fn opens<P: Page>(cx: &Cx<'_, '_, P>, tile: &Leaf<P>) -> Opens {
     let id = tile.id();
-    let tree = cx.tiles.root.focus.map(&Probe::Tile);
-    let here = tree.path(&|l| l.id() == Some(id)).unwrap_or_default();
+    let tree = cx.desk.panes.map(&Probe::Tile);
+    let Some((steps, k)) = tree.find(&|l| l.id() == Some(id)) else {
+        return Opens::Over;
+    };
     let ghost = Probe::Ghost(tile.page().opens());
-    let policy = cx.tiles.policy;
-    // Which tiles are drawn does not depend on where the lines stand.
-    let grow = |tree: Tree<_>, ghost| open::beside(tree, ghost, policy.beside(), &|_| Place::START);
-    let grown = open::bounded(open::origin(tree.focus(&here)), ghost, policy.bound(), grow);
-    let drawn = walk(&grown, cx.tiles.root.len(), cx.at, cx.m).workspace;
-    if drawn.leaves().iter().any(|l| l.id() == Some(id)) {
+    let grows = (cx.desk.policy.beside(), cx.desk.policy.bound());
+    // Which pages of the path are drawn does not depend on where its own lines stand.
+    let with_link = tree.focus(&steps).on_path(&steps, |span, path| {
+        path.focus(k).linked(ghost, grows, span, &|_| Place::START)
+    });
+    if walk(&with_link, cx.at, cx.m)
+        .leaves()
+        .iter()
+        .any(|l| l.id() == Some(id))
+    {
         Opens::Beside
     } else {
         Opens::Over
     }
 }
 
-/// A leaf of the tree an open would make: a tile, or the page the open adds.
+/// A leaf of the tree a link would make: a tile, or the page the link adds.
 #[derive(Clone)]
 enum Probe<'t, P> {
     Tile(&'t Leaf<P>),
@@ -208,12 +271,6 @@ impl<P: Page> Tile for Probe<'_, P> {
         match self {
             Probe::Tile(l) => Some(l.id()),
             Probe::Ghost(_) => None,
-        }
-    }
-    fn pin(&self) -> Pin {
-        match self {
-            Probe::Tile(l) => l.page().pin(),
-            Probe::Ghost(_) => Pin::Free,
         }
     }
     fn shape(&self) -> Shape {

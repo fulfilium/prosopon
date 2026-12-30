@@ -1,9 +1,10 @@
-//! The sizes at which a pane is drawn whole, every leaf of it. A larger rectangle holds whatever a
-//! smaller one holds, so the smallest sizes say all.
+//! The sizes at which a pane is drawn whole: every pane in it, and in each the page in focus. A
+//! larger rectangle holds whatever a smaller one holds, so the smallest sizes say all.
 
 use super::Tile;
 use super::measures::Measures;
-use super::panes::{Axis, Pane, Panes};
+use super::panes::{Axis, Pane};
+use super::path::Path;
 use super::px::{Px, Rect, Size};
 
 /// The least height of the flowing pages in `len` panes on `axis`, under `floor`: a page in a
@@ -16,33 +17,48 @@ pub(crate) fn under(axis: Axis, len: usize, floor: Px, m: &Measures) -> Px {
     }
 }
 
+/// Whose crumb row names the pages of a pane that are not drawn: one of its own, which takes
+/// `Measures::row` of its height, or the row's around it, where that draws this pane alone.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Crumbs {
+    Own,
+    Given,
+}
+
 /// None of these is as wide and as high as another.
 #[derive(Clone)]
 pub(crate) struct Needs(Vec<Size>);
 
 impl Needs {
+    pub(crate) fn page<L: Tile>(page: &L, floor: Px) -> Needs {
+        let (w, h) = page.shape().least(floor);
+        Needs(vec![Size { w, h }])
+    }
+
     /// Of a pane whose row, if it is one, runs along `own`. `floor` is the least height of the
     /// pane's flowing pages where no row of it stacks them.
-    pub(crate) fn of<L: Tile>(pane: &Pane<L>, own: Axis, floor: Px, m: &Measures) -> Needs {
+    pub(crate) fn of<L: Tile>(
+        pane: &Pane<L>,
+        own: Axis,
+        floor: Px,
+        crumbs: Crumbs,
+        m: &Measures,
+    ) -> Needs {
         match pane {
-            Pane::Leaf(l) => {
-                let (w, h) = l.shape().least(floor);
-                Needs(vec![Size { w, h }])
-            }
+            Pane::Path(Path::One(leaf)) => Needs::page(leaf, floor),
+            Pane::Path(Path::Row(pages)) => Needs::page(&pages.focus, floor).under(crumbs, m),
             Pane::Cross(row) => {
                 let joined = |axis| {
                     let floor = under(axis, row.len(), floor, m);
-                    Needs::beside(&Needs::each(row, own, floor, m), axis, m)
+                    let panes = row.panes();
+                    let each: Vec<Needs> = panes
+                        .map(|p| Needs::of(p, own.other(), floor, Crumbs::Own, m))
+                        .collect();
+                    Needs::beside(&each, axis, m)
                 };
                 joined(own).or(joined(own.other()))
             }
         }
-    }
-
-    /// Of each pane of a row that runs along `own`.
-    pub(crate) fn each<L: Tile>(row: &Panes<L>, own: Axis, floor: Px, m: &Measures) -> Vec<Needs> {
-        let panes = row.panes();
-        panes.map(|p| Needs::of(p, own.other(), floor, m)).collect()
     }
 
     /// The panes one after another on `axis`, a divider between each two.
@@ -66,11 +82,13 @@ impl Needs {
         })
     }
 
-    pub(crate) fn under_row(self, m: &Measures) -> Needs {
-        let rows = self.0.into_iter().map(|s| Size {
-            h: s.h + m.row,
-            ..s
-        });
+    /// With the height of the crumb row, where it is the pane's own.
+    pub(crate) fn under(self, crumbs: Crumbs, m: &Measures) -> Needs {
+        let row = match crumbs {
+            Crumbs::Own => m.row,
+            Crumbs::Given => Px(0),
+        };
+        let rows = self.0.into_iter().map(|s| Size { h: s.h + row, ..s });
         Needs(rows.collect())
     }
 

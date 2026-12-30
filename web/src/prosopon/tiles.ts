@@ -1,18 +1,18 @@
 // The browser host of tiles (`crates/tiles`, drawn by `crates/tileshost`). `draw` makes the DOM equal to the application's
 // drawing, writing a style or a row's crumbs only where they differ. The host reads only the room the tiles stand in.
-// Every act on the tree goes through the application's circuit: a link followed in a tile and its page's request are
+// Every act on the desk goes through the application's circuit: a link followed in a tile and its page's request are
 // requests from that tile, which the circuit answers with an address to go to (`go`), and a divider's drag, tap and keys
 // pull its line. No address holds a line, so a pull moves no address and Back moves no line.
 //
-// A page keeps running while the tree holds its leaf, drawn or behind (`Drawing.behind`): hidden, its element is out of the
+// A page keeps running while the desk holds its leaf, drawn or behind (`Drawing.behind`): hidden, its element is out of the
 // document (`placing`), keeping what was typed in it, and where its scroller stood is put back when it is drawn again. The
-// host lets a page go when its leaf leaves the tree, or when more than the drawing's bound are hidden, the one drawn
+// host lets a page go when its leaf leaves the desk, or when more than the drawing's bound are hidden, the one drawn
 // longest ago first (`tiles::kept`); opened again, it is mounted again from its leaf.
 //
 // What the application supplies is `Spec`: how to start its circuit, how to load a page into a tile, how to write a row's
 // crumbs, and how a link in a tile is followed. The host names no page, route or store.
 
-import type { Area, Crumbs, Drawing, Drawn, Line, Opens, Pinned, Pull } from "../wire/generated/tileshost"
+import type { App, Area, Closes, Crumbs, Drawing, Drawn, Line, Opens, Pull } from "../wire/generated/tileshost"
 import names from "./names"
 import placing from "./placing"
 import scroll from "./scroll"
@@ -42,20 +42,19 @@ export namespace tiles {
   // A page mounted in a tile.
   export type Mounted = { readonly destroy: () => void }
 
-  // Where a page stands in its tile, which its application says to it: how its leaf opens other pages, whether it is drawn,
-  // and when that may have moved.
-  export type Place = {
+  // Where a page stands in its tile, which its application says to it: how its leaf opens other pages, what closes the
+  // pane it is at the head of, whether it is drawn, and when any of these may have moved.
+  export type Place<L> = {
     readonly opens: () => Opens
+    readonly closes: () => Closes<L> | null
     readonly shown: () => Shown
     readonly hear: (moved: () => void) => () => void
     readonly request: (to: Navigate) => void
-    // The page asks to be let go (the pinned leaf, which a person closes).
-    readonly release: () => void
   }
 
   // What a page is given to mount: the element that scrolls it, its place, and its part of the window's layer, where it
   // draws what it marks as the window's.
-  export type Mount = { readonly box: () => Element; readonly place: Place; readonly layer: HTMLElement }
+  export type Mount<L> = { readonly box: () => Element; readonly place: Place<L>; readonly layer: HTMLElement }
 
   export type Spec<L, M extends Circuit<L>> = {
     // The circuit, made once, at the first address.
@@ -64,12 +63,10 @@ export namespace tiles {
     readonly arrived: (circuit: M) => void
     // The tiles moved or were drawn again.
     readonly moved: () => void
-    // The page in the tile `key` asks to be let go.
-    readonly release: (key: number) => void
     // `tiles::running_kept`, in and out as JSON.
     readonly kept: (json: string) => string
     // A page's loader: answers how to draw it once it is loaded. Every page of a drawing is loaded before any is mounted.
-    readonly load: (leaf: L, mount: Mount) => Promise<(root: HTMLElement) => Mounted> | ((root: HTMLElement) => Mounted)
+    readonly load: (leaf: L, mount: Mount<L>) => Promise<(root: HTMLElement) => Mounted> | ((root: HTMLElement) => Mounted)
     // The elements of a row's crumbs.
     readonly crumbs: (row: Crumbs<L>) => readonly HTMLElement[]
     // `open(href, e)` is called for each link followed in `on` (a tile or its layer).
@@ -80,25 +77,24 @@ export namespace tiles {
   }
 
   export type Host<L> = {
-    // The address moved. `fresh` mounts every page again (a switch of chain); `again` (Back, Forward, a resize) leaves a page
-    // drawn alone where the log puts it rather than at its top. Answers the pages drawn anew.
+    // The address moved. `fresh` mounts every page again (a switch of what they show); `again` (Back, Forward, a
+    // resize) leaves a page drawn alone where the log puts it rather than at its top. Answers the pages drawn anew.
     readonly go: (to: string, fresh: boolean, again: boolean) => Promise<readonly HTMLElement[]>
-    // Once no move of the address is in flight, `tell` the circuit something, and draw what it answers. Answers where the
-    // pinned leaf stands in the tree drawn.
-    readonly settle: (tell: () => void) => Promise<Pinned<L>>
+    // Once no move of the address is in flight, `tell` the circuit something, and draw what it answers.
+    readonly settle: (tell: () => void) => Promise<void>
     // Resolves once no move of the address is in flight: a press reads the drawing it acts on after it.
     readonly idle: () => Promise<void>
     // How many gos have begun: a caller that waited for its own sees whether another began since.
     readonly goes: () => number
-    // Where the pinned leaf stands in the drawing on screen; none before the first.
-    readonly pinned: () => Pinned<L> | null
+    // The applications, as the drawing on screen has them; none before the first.
+    readonly apps: () => readonly App<L>[]
     readonly drawn: () => readonly L[]
     // Lets go the hidden pages of the leaves `of` names: a page drawn again would show what it was made from.
     readonly forget: (of: (leaf: L) => boolean) => void
     // A link followed or an open asked outside every tile.
     readonly request: (to: Navigate) => void
     // Where a page drawn over the tiles stands: it opens over them, is always drawn, and is let go by nobody.
-    readonly over: Place
+    readonly over: Place<L>
     // `said` alone, until the address moves.
     readonly failed: (said: HTMLElement) => void
     readonly destroy: () => void
@@ -110,6 +106,7 @@ export namespace tiles {
     key: number
     leaf: L
     opens: Opens
+    closes: Closes<L> | null
     shown: Shown
     // When it was last drawn, by the host's count of drawings; where its page stood as it was hidden, and what in
     // it had the keyboard.
@@ -128,9 +125,11 @@ export namespace tiles {
     pressed: Element | null
   }
 
-  type Mark = { readonly root: HTMLElement; placed: string; drew: string }
+  // An element of the lines' layer, and what it lets go of as it is removed.
+  type Made = { readonly root: HTMLElement; readonly gone: () => void }
+  type Mark = Made & { placed: string; drew: string }
   // A mark the drawing names: `drew` is what `fill` writes, compared before it is written again.
-  type Want = { readonly key: string; readonly rect: Area; readonly drew: string; readonly make: () => HTMLElement; readonly fill: (e: HTMLElement) => void }
+  type Want = { readonly key: string; readonly rect: Area; readonly drew: string; readonly make: () => Made; readonly fill: (e: HTMLElement) => void }
 
   // Nothing drawn yet; the tiles of an address; or a page that could not load, drawn alone until the address moves.
   type State<M> = { readonly type: "Waiting" } | { readonly type: "Tiles"; readonly address: string; readonly circuit: M } | { readonly type: "Failed" }
@@ -174,7 +173,7 @@ export namespace tiles {
   const rem = (): number => parseFloat(getComputedStyle(document.documentElement).fontSize)
 
   export const install = <L, M extends Circuit<L>>(view: HTMLElement, layers: HTMLElement, spec: Spec<L, M>): Host<L> => {
-    const { moved, release, links, words } = spec
+    const { moved, links, words } = spec
     let live: Tile<L>[] = []
     let drawing: Drawing<L> | null = null
     // The pages of the last drawing kept. One drawn while a divider is held may have others; they are mounted when it is
@@ -212,9 +211,10 @@ export namespace tiles {
     const page_ = (): Element => document.scrollingElement ?? document.documentElement
     const box = (t: Tile<L>) => (): Element => (lone() && t.shown === "Drawn" ? page_() : t.root)
 
-    const tell = (t: Tile<L>, opens: Opens): void => {
-      if (t.opens === opens) return
+    const tell = (t: Tile<L>, { opens, closes }: Drawn<L>): void => {
+      if (t.opens === opens && JSON.stringify(t.closes) === JSON.stringify(closes)) return
       t.opens = opens
+      t.closes = closes
       t.heard.forEach(f => f())
     }
 
@@ -224,11 +224,12 @@ export namespace tiles {
     const tileOf = (d: Drawn<L>): placing.Tile => ({ id: d.key, rect: d.rect, fill: d.fill })
     const placeOf = (d: Drawn<L>): string => [at(d.rect), placing.inset(tileOf(d), 16)].filter(x => x !== "").join(";")
 
+    const unmark = (m: Mark): void => (m.root.remove(), m.gone())
     const mark = (want: readonly Want[]): void => {
       const named = new Set(want.map(w => w.key))
-      for (const [k, m] of marks) if (!named.has(k)) (m.root.remove(), marks.delete(k))
+      for (const [k, m] of marks) if (!named.has(k)) (unmark(m), marks.delete(k))
       want.forEach(({ key, rect, drew, make, fill }, i) => {
-        const m = marks.get(key) ?? { root: make(), placed: "", drew: "" }
+        const m = marks.get(key) ?? { ...make(), placed: "", drew: "" }
         marks.set(key, m)
         m.placed = restyle(m.root, m.placed, at(rect))
         if (m.drew !== drew) (fill(m.root), (m.drew = drew))
@@ -311,7 +312,7 @@ export namespace tiles {
         t.placed = restyle(t.root, t.placed, placeOf(d))
         t.seen = drawings
         show(t, "Drawn")
-        tell(t, d.opens)
+        tell(t, d)
       }
       mark([
         ...next.rows.map(
@@ -319,7 +320,7 @@ export namespace tiles {
             key: `row ${r.node.join(".")}`,
             rect: r.rect,
             drew: JSON.stringify(r.crumbs),
-            make: () => element("nav", { class: names.of("crumbs"), "aria-label": words.crumbs }),
+            make: () => ({ root: element("nav", { class: names.of("crumbs"), "aria-label": words.crumbs }), gone: () => {} }),
             fill: e => e.replaceChildren(...spec.crumbs(r)),
           }),
         ),
@@ -379,6 +380,7 @@ export namespace tiles {
         key: d.key,
         leaf: d.leaf,
         opens: d.opens,
+        closes: d.closes,
         shown: "Drawn",
         seen: drawings,
         y: "Top",
@@ -405,12 +407,12 @@ export namespace tiles {
       t.layer.remove()
     }
 
-    const placeFor = (t: Tile<L>): Place => ({
+    const placeFor = (t: Tile<L>): Place<L> => ({
       opens: () => t.opens,
+      closes: () => t.closes,
       shown: () => t.shown,
       hear: moved => (t.heard.add(moved), () => void t.heard.delete(moved)),
       request: to => void request(t.key, to),
-      release: () => release(t.key),
     })
 
     const pull = (l: Line, by: Pull): void =>
@@ -419,9 +421,9 @@ export namespace tiles {
       })
 
     // A divider. Dragged, its line moves as far as the pointer does, from where it was drawn as the press began; it is
-    // kept where it is let go, and Escape or a press the browser takes away puts it back. A tap on the handle and the keys
-    // step it. Where a line may stop is `tiles::Divider::pulled`'s to say.
-    function divider(): HTMLElement {
+    // kept where it is let go, and Escape, a press the browser takes away or a drawing without the line puts it back. A
+    // tap on the handle and the keys step it. Where a line may stop is `tiles::Divider::pulled`'s to say.
+    function divider(): Made {
       const e = element("div", { class: names.of("tileline"), role: "separator", tabindex: "0", "aria-label": words.divider })
       // No press; a press not yet moved past a tap's slop, by its pointer, from where it went down, on which line, and
       // whether it went down on the handle; or a drag of the line by its pointer, now `at`. A second finger is not the press.
@@ -470,7 +472,7 @@ export namespace tiles {
         const at = Math.round(line.at + (moved * 16) / rem())
         if (press.type === "Dragging" && press.at === at) return
         press = { type: "Dragging", id, x, y, line, at }
-        // While pages load for a new address, the drawing on screen is of the tree before it.
+        // While pages load for a new address, the drawing on screen is of the desk before it.
         if (going || state.type !== "Tiles") return
         const held = state.circuit.pulling(line.before, line.after, { type: "To", at })
         const was = drawing?.scroll ?? "Document"
@@ -493,7 +495,7 @@ export namespace tiles {
         k.preventDefault()
         pull(l, by)
       })
-      return e
+      return { root: e, gone: putBack }
     }
 
     type Arranged = { readonly room: Room; readonly drawing: Drawing<L> }
@@ -514,9 +516,9 @@ export namespace tiles {
       live.forEach(leave)
       live = []
       counted()
+      marks.forEach(unmark)
       marks.clear()
       dividers.clear()
-      lines.replaceChildren()
     }
 
     // Which of the pages running `at` keeps (`tiles::running_kept`): each it draws and the `keep` drawn last of those behind,
@@ -540,7 +542,7 @@ export namespace tiles {
     }
 
     // Whether the latest go is in flight, and who waits for it to end: the circuit is told only between gos, so a go
-    // commits the tree it arranged. A go a later one took over is waited for by nobody.
+    // commits the desk it arranged. A go a later one took over is waited for by nobody.
     let goes = 0
     let going = false
     let ended: (() => void)[] = []
@@ -560,12 +562,12 @@ export namespace tiles {
     }
 
     // The circuit was told something: once no go is in flight, the same pages are drawn again in place, or the address is
-    // shown drawn anew where a pinned leaf comes or goes. Answers where the pinned leaf stands in that tree.
-    const settle = async (told: () => void): Promise<Pinned<L>> => {
+    // shown drawn anew where a page comes or goes.
+    const settle = async (told: () => void): Promise<void> => {
       await idle()
       const m = await opened
       // Before the first address the first go reads what is told; a go begun meanwhile is waited for again.
-      if (state.type !== "Tiles") return { type: "None" }
+      if (state.type !== "Tiles") return
       if (going) return settle(told)
       told()
       const next = arrange(m, roomOf())
@@ -574,7 +576,6 @@ export namespace tiles {
         draw(commit(next))
         moved()
       }
-      return next.drawing.pinned
     }
 
     const went = async (url: string, fresh: boolean, again: boolean): Promise<readonly HTMLElement[]> => {
@@ -650,7 +651,7 @@ export namespace tiles {
       settle,
       idle,
       goes: () => goes,
-      pinned: () => (state.type === "Tiles" ? (drawing?.pinned ?? null) : null),
+      apps: () => (state.type === "Tiles" ? (drawing?.apps ?? []) : []),
       drawn: () => live.filter(t => t.shown === "Drawn").map(t => t.leaf),
       forget: of => {
         const gone = live.filter(t => t.shown === "Hidden" && of(t.leaf))
@@ -659,7 +660,7 @@ export namespace tiles {
         counted()
       },
       request: to => void request(null, to),
-      over: { opens: () => "Over", shown: () => "Drawn", hear: () => () => {}, request: to => void request(null, to), release: () => {} },
+      over: { opens: () => "Over", closes: () => null, shown: () => "Drawn", hear: () => () => {}, request: to => void request(null, to) },
       failed: said => {
         latest += 1
         state = { type: "Failed" }

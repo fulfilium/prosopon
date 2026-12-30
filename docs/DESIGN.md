@@ -15,7 +15,7 @@ supplies.
   `Application`, the runtime, the JSON host and `export_element!` / `export_application!`, and
   `View`, the view of a part on the event clock. It depends on `clocked`, and on `serde`,
   `serde_json`, `ts-rs` and the Prodrome's JSON crate, all behind the `host` feature.
-- **`tiles`**: one tree of pages, changed by acts and arranged for a viewport. It depends on
+- **`tiles`**: one desk of panes, each with the pages a person came through, changed by acts and arranged for a viewport. It depends on
   nothing else here.
 - **`prosopon`**: the vocabulary between a page and its host: `Effect`, `Input`, `Reply`, `Sub`
   and `Slot`, each generic over what an application adds (its context, its own effects, the
@@ -23,10 +23,12 @@ supplies.
   (`Device`, `Thing`, `Root`, `Keeping`).
 - **`circuits`**: the language of [circuit-language.md](circuit-language.md): signals in Rust that write a circuit as a table of
   equations and calls over a set of operations, of which `circuits::numbers` is one, and the readings of that table: its run,
-  its text, its delays, its work and its classes. It depends on `clocked` alone, and nothing here depends on it.
+  its text, its delays, its work and its classes. It depends on `clocked` alone, and only the tests of `prosopon-balancingpole`
+  depend on it.
 - **`prosopon-counter`**: a counter, the smallest page and the README's first command.
 - **`prosopon-balancingpole`**: a toy pole on a cart, whose four parts run on clocks that drift apart. It depends on
   `clocked` and `scene` for the toy, and on `viewtree` and `components` for its page ([balancingpole.md](balancingpole.md)).
+  Its tests write the pole and a Prodrome term that judges it as one circuit, with `circuits` and the Prodrome.
 - **`prosopon-example`**: a counter, a feed a clock adds to, a keyed list with a field per row, a Typst block, and tasks kept in a store,
   and beside it a page that only reads (`about`) and a list that keeps its place in the address (`lines`).
   It depends on `viewtree`, `prosopon` and the Prodrome's JSON crate alone. Its scene test
@@ -204,7 +206,7 @@ instantiates them in a few lines. `slides.ts` holds the types of the deck's own 
 The framework passes the host a table of ports: how to read, how to post, how to show a toast, and
 how long an offer stays. The application also supplies the handlers of the effects that name
 its own registers, address or tiles (`Again`, `Rendered`, `Go`, `Replace`, `Leave`, `Back`,
-`Release`, `Press`), and the listeners for sources that read its own state (`Hold`, `Watch`).
+`Press`), and the listeners for sources that read its own state (`Hold`, `Watch`).
 An effect of the application's own (the `X` of `Effect`) has an ask `Waits<A, T>`, and the page's script performs it with a
 function that answers with a `T`; `plain.mount<S, V, C, X>` takes one function for each case of `X` as `own`, and a missing one,
 one too many or one that answers with another type does not compile. The page has to name `X`: where it leaves the types out,

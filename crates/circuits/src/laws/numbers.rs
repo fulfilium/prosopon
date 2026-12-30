@@ -2,10 +2,11 @@
 
 use clocked::{Clock, Lanes};
 
-use super::grow::{Another, Drawn, Grows, Pool, Shelves, Tape, Told};
+use super::grow::{Another, Drawn, Grows, Shelves, Tape, Told};
 use super::meaning::{Meant, There};
 use crate::numbers::operations::{Arithmetic, Compared, Comparison, Narrow, Over, Sign, Wide};
 use crate::numbers::{Numbers, Numeric, Sheet, Signal, exponent, scale};
+use crate::spans::Spans;
 
 macro_rules! drawn {
     ($kind:ident, $shelf:ident, $edges:expr) => {
@@ -119,48 +120,50 @@ impl Grows for Numbers {
         }
     }
 
-    fn across<'p, C: Clock>(
-        Pool { one, many }: &mut Pool<'p, Self, C>,
+    fn across<'p, C: Clock, const MANY: usize, const FEW: usize>(
+        few: &mut Shelves<'p, Self, C, FEW>,
+        many: &mut Shelves<'p, Self, C, MANY>,
+        runs: &Spans<MANY, FEW>,
         sheet: Sheet<'p>,
         tape: &mut Tape<'_>,
     ) {
         match tape.below(2) {
-            0 => one.put(many.pick::<f32>(sheet, tape).sum()),
-            _ => one.put(many.pick::<f64>(sheet, tape).sum()),
+            0 => few.put(many.pick::<f32>(sheet, tape).sums(runs)),
+            _ => few.put(many.pick::<f64>(sheet, tape).sums(runs)),
         }
     }
 }
 
-impl<A: Copy, E: Copy> Another for Arithmetic<A, E> {
+impl<K: Numeric> Another for Over<K> {
     fn another(&self) -> Self {
-        match *self {
-            Arithmetic::Of(Sign::Add, x, y) => Arithmetic::Of(Sign::Subtract, x, y),
-            Arithmetic::Of(Sign::Subtract, x, y) => Arithmetic::Of(Sign::Subtract, y, x),
-            Arithmetic::Of(Sign::Multiply, x, y) => Arithmetic::Of(Sign::Divide, x, y),
-            Arithmetic::Of(Sign::Divide, x, y) => Arithmetic::Of(Sign::Add, x, y),
-            Arithmetic::Root(x) => Arithmetic::Of(Sign::Multiply, x, x),
-            Arithmetic::Sum(x) => Arithmetic::Sum(x),
+        match self {
+            Arithmetic::Of(Sign::Add, x, y) => Arithmetic::Of(Sign::Subtract, *x, *y),
+            Arithmetic::Of(Sign::Subtract, x, y) => Arithmetic::Of(Sign::Subtract, *y, *x),
+            Arithmetic::Of(Sign::Multiply, x, y) => Arithmetic::Of(Sign::Divide, *x, *y),
+            Arithmetic::Of(Sign::Divide, x, y) => Arithmetic::Of(Sign::Add, *x, *y),
+            Arithmetic::Root(x) => Arithmetic::Of(Sign::Multiply, *x, *x),
+            Arithmetic::Sum(x) => Arithmetic::Sum(x.another()),
         }
     }
 }
 
 impl Another for Narrow {
     fn another(&self) -> Self {
-        match *self {
+        match self {
             Narrow::Arithmetic(arithmetic) => Narrow::Arithmetic(arithmetic.another()),
-            Narrow::OfWide(x) => Narrow::OfWide(x),
+            Narrow::OfWide(x) => Narrow::OfWide(*x),
         }
     }
 }
 
 impl Another for Wide {
     fn another(&self) -> Self {
-        match *self {
+        match self {
             Wide::Arithmetic(arithmetic) => Wide::Arithmetic(arithmetic.another()),
-            Wide::OfNarrow(x) => Wide::OfNarrow(x),
-            Wide::Floor(x) => Wide::Exponent(x),
-            Wide::Exponent(x) => Wide::Arithmetic(Arithmetic::Root(x)),
-            Wide::Scale(x, n) => Wide::Scale(n, x),
+            Wide::OfNarrow(x) => Wide::OfNarrow(*x),
+            Wide::Floor(x) => Wide::Exponent(*x),
+            Wide::Exponent(x) => Wide::Arithmetic(Arithmetic::Root(*x)),
+            Wide::Scale(x, n) => Wide::Scale(*n, *x),
         }
     }
 }
@@ -179,19 +182,19 @@ impl Another for Compared {
 }
 
 fn arithmetic<K: Numeric>(
-    arithmetic: Over<K>,
+    arithmetic: &Over<K>,
     there: &There<'_, Numbers>,
     sum: impl Fn(Vec<K>) -> K,
 ) -> K {
     let (value, operations) = match arithmetic {
-        Arithmetic::Of(Sign::Add, x, y) => (there.at(x) + there.at(y), 1),
-        Arithmetic::Of(Sign::Subtract, x, y) => (there.at(x) - there.at(y), 1),
-        Arithmetic::Of(Sign::Multiply, x, y) => (there.at(x) * there.at(y), 1),
-        Arithmetic::Of(Sign::Divide, x, y) => (there.at(x) / there.at(y), 1),
-        Arithmetic::Root(x) => (there.at(x).root(), 1),
+        Arithmetic::Of(Sign::Add, x, y) => (there.at(*x) + there.at(*y), 1),
+        Arithmetic::Of(Sign::Subtract, x, y) => (there.at(*x) - there.at(*y), 1),
+        Arithmetic::Of(Sign::Multiply, x, y) => (there.at(*x) * there.at(*y), 1),
+        Arithmetic::Of(Sign::Divide, x, y) => (there.at(*x) / there.at(*y), 1),
+        Arithmetic::Root(x) => (there.at(*x).root(), 1),
         Arithmetic::Sum(x) => {
             let all = there.all(x);
-            let between = all.len() - 1;
+            let between = all.len().saturating_sub(1);
             (sum(all), between)
         }
     };
@@ -205,7 +208,7 @@ impl Meant<Numbers, f32> for Narrow {
         reason = "`narrow` is the nearest `f32`"
     )]
     fn meant(&self, there: &There<'_, Numbers>) -> f32 {
-        match *self {
+        match self {
             Narrow::Arithmetic(of) => arithmetic(of, there, |all| {
                 let eight = |all: &[f32]| {
                     Lanes(std::array::from_fn(|lane| {
@@ -216,7 +219,7 @@ impl Meant<Numbers, f32> for Narrow {
             }),
             Narrow::OfWide(x) => {
                 there.did(1);
-                there.at(x) as f32
+                there.at(*x) as f32
             }
         }
     }
@@ -224,7 +227,7 @@ impl Meant<Numbers, f32> for Narrow {
 
 impl Meant<Numbers, f64> for Wide {
     fn meant(&self, there: &There<'_, Numbers>) -> f64 {
-        let value = match *self {
+        let value = match self {
             Wide::Arithmetic(of) => {
                 return arithmetic(of, there, |all| {
                     let lane = |lane| {
@@ -236,10 +239,10 @@ impl Meant<Numbers, f64> for Wide {
                     (0..8).map(lane).fold(-0.0, |sum, lane| sum + lane)
                 });
             }
-            Wide::OfNarrow(x) => f64::from(there.at(x)),
-            Wide::Floor(x) => there.at(x).floor(),
-            Wide::Exponent(x) => exponent(there.at(x)),
-            Wide::Scale(x, n) => scale(there.at(x), there.at(n)),
+            Wide::OfNarrow(x) => f64::from(there.at(*x)),
+            Wide::Floor(x) => there.at(*x).floor(),
+            Wide::Exponent(x) => exponent(there.at(*x)),
+            Wide::Scale(x, n) => scale(there.at(*x), there.at(*n)),
         };
         there.did(1);
         value

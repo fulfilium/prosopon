@@ -1,91 +1,58 @@
-//! The laws of the policy a host gives: no bound makes the address reader unbounded, where a
-//! bare address lands is the bound's business nowhere, and an address printed under a larger
-//! bound reads under a smaller one.
+//! The laws of the policy a host gives: no bound makes the address reader unbounded, and an address
+//! printed under a larger bound reads under a smaller one.
 
 use std::num::NonZeroU8;
 
 use proptest::prelude::*;
-use tiles::{Address, Page, Pin, Policy, Tiles, Tree, parse, print};
+use tiles::{Path, parse, print};
 
 use super::check::pages;
-use super::page::{Kind, Pg, pg};
-use super::runs::{home, page, policy, run, states, tabs};
-
-/// A root of one list per workspace, the first `lists` of them.
-fn lists(lists: u8, policy: Policy) -> Tiles<Pg> {
-    let list = |n: u8| Tree::Leaf(pg(Kind::List, n));
-    let home = tabs((0..lists).map(list).collect(), |_| 0);
-    Tiles::new(home, policy).expect("a home of lists is well formed")
-}
+use super::laws::{address, cases};
+use super::runs::{bare, desk, run, start, states};
 
 /// The head of an address: what stands before a `~` that starts a tree, else all of it.
 fn head(s: &str) -> &str {
     match s.rsplit_once('~') {
-        Some((h, t)) if t.starts_with(['|', '-']) => h,
+        Some((h, t)) if t.starts_with(['|', '-', '>']) => h,
         Some(_) | None => s,
     }
 }
 
 proptest! {
-    /// Under the largest bound a policy can hold, `parse` answers a well-formed tree for any
+    /// Under the largest bound a policy can hold, `parse` answers a well-formed desk for any
     /// string, nested rows by the thousand among them.
     #[test]
-    fn parse_is_total_under_the_largest_bound(
-        (home, _) in home(),
-        s in prop_oneof![
-            "[|!()'*,~%:0-9a-z/ -]{0,60}",
-            (1usize..20000, "[|-]", "[!]?").prop_map(|(n, a, f)| format!("list/0~|!({}", format!("{a}{f}(").repeat(n))),
-            (1usize..5000).prop_map(|n| format!("list/0~|!({}*{}", "|(a,-(b,".repeat(n), ")".repeat(2 * n + 1))),
-        ],
-    ) {
-        let most = Policy::default().with_most(NonZeroU8::MAX);
-        let Ok(t) = Tiles::new(home, most) else {
-            return Ok(());
-        };
+    fn parse_is_total_under_the_largest_bound((saved, policy) in start(), s in address()) {
+        let t = desk(&(saved, policy.with_more(NonZeroU8::MAX)));
         let back = parse(&s, &t);
         prop_assert_eq!(back.check(), Ok(()));
         prop_assert_eq!(print(&parse(&print(&back), &back)), print(&back));
     }
-
-    /// The workspace a bare address is read into is the same under every policy.
-    #[test]
-    fn a_bare_address_lands_in_one_workspace_under_every_bound(
-        n in 1u8..8,
-        p in page(),
-        a in policy(),
-        b in policy(),
-    ) {
-        let (ta, tb) = (lists(n, a), lists(n, b));
-        let s = p.print();
-        prop_assert_eq!(parse(&s, &ta).root().index(), parse(&s, &tb).root().index());
-    }
 }
 
 proptest! {
-    #![proptest_config(super::laws::cases(256))]
+    #![proptest_config(cases(256))]
 
-    /// An address printed under a bound reads under a smaller one as a well-formed tree, and a
-    /// tree crowded under the smaller bound reads as its head alone.
+    /// An address printed under a bound reads under a smaller one as a well-formed desk, and one
+    /// crowded under the smaller bound reads as its head alone.
     #[test]
     fn an_address_from_a_larger_bound_reads_under_a_smaller(
-        ((home, big), _m, first, steps) in run(),
+        (start, _m, first, steps) in run(),
         small in 1u8..8,
     ) {
-        let Some(small) = NonZeroU8::new(small).filter(|s| *s < big.most()) else {
+        let policy = start.1;
+        let Some(small) = NonZeroU8::new(small).filter(|s| *s < policy.more()) else {
             return Ok(());
         };
-        let Ok(lineage) = Tiles::new(home.clone(), big.with_most(small)) else {
-            return Ok(());
-        };
-        for (_, _, t, _) in states((home.clone(), big), first, &steps) {
+        let lineage = bare(policy.with_more(small));
+        let most = 1 + usize::from(small.get());
+        for (_, _, t, _) in states(&start, first, &steps) {
             let s = print(&t);
             let back = parse(&s, &lineage);
             prop_assert_eq!(back.check(), Ok(()));
-            let crowded = t.root().iter().any(|w| {
-                let leaves = w.leaves();
-                leaves.iter().filter(|l| l.page().pin() == Pin::Free).count() > usize::from(small.get())
-            });
-            if crowded {
+            let paths = t.panes().paths();
+            let long = |p: &&Path<_>| p.pages().len() > most;
+            if paths.len() > most || paths.iter().any(long) {
                 let alone = parse(head(&s), &lineage);
                 prop_assert_eq!(pages(&back), pages(&alone), "{}", s);
             }

@@ -24,7 +24,11 @@ viewtree = { path = "../viewtree", features = ["host"] }
 wasm-bindgen = "=0.2.127"
 
 [dev-dependencies]
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+circuits = { path = "../circuits" }
+prodrome.workspace = true
 proptest.workspace = true
+wasmi.workspace = true
 
 [lints]
 workspace = true

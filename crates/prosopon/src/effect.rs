@@ -105,8 +105,6 @@ pub enum Effect<A, P, X> {
     Mark {
         name: String,
     },
-    /// Let this page's tile go.
-    Release,
     /// An effect of the application's own, spelled as its own tagged sum.
     #[serde(untagged)]
     Other(X),
@@ -148,7 +146,6 @@ impl<A, P, X> Effect<A, P, X> {
             Effect::Toast { words, kind } => Effect::Toast { words, kind },
             Effect::Announce { words, politeness } => Effect::Announce { words, politeness },
             Effect::Mark { name } => Effect::Mark { name },
-            Effect::Release => Effect::Release,
             Effect::Other(own) => Effect::Other(own.map(&mut f)),
         }
     }
@@ -185,7 +182,6 @@ impl<P, X> Answerable for Effect<Handle, P, X> {
             | Effect::Toast { .. }
             | Effect::Announce { .. }
             | Effect::Mark { .. }
-            | Effect::Release
             | Effect::Other(_) => None,
         }
     }

@@ -7,20 +7,22 @@ use std::sync::Arc;
 use clocked::Clock;
 
 use crate::circuit::{Call, Circuit, ClockName, Definition, Faces, Node, On, Table, Values};
-use crate::layer::{At, Id, Layer, Shape};
+use crate::layer::{At, Id, Layer, Shape, To};
 use crate::set::Set;
+use crate::spans::Lengths;
 
 impl<S: Set> Table<S> {
     /// Writes the layers of `definition` after those that are here, with the layers `given` in the places of its inputs, and
-    /// says where each of its layers went. This is what a call means, and nothing else knows it.
-    fn write(&mut self, definition: &Definition<S>, given: &[Id]) -> Vec<Id> {
+    /// says where each of its layers went. Each has a row for `copies` of the definition, one after the other. This is what a
+    /// call means, and nothing else knows it.
+    fn write(&mut self, definition: &Definition<S>, given: &[Id], copies: usize) -> Vec<Id> {
         let layers = &definition.table.nodes;
         let mut went = Vec::with_capacity(layers.len());
         let mut calls = definition.table.calls.iter().peekable();
         let (mut own, mut last_call) = (vec![], vec![]);
         for (at, node) in layers.iter().enumerate() {
             while let Some(call) = calls.next_if(|call| call.first == at) {
-                last_call = self.write_call(call, &went);
+                last_call = self.write_call(call, &went, copies);
             }
             let to = match node.shape() {
                 Shape::Input => given[at],
@@ -28,31 +30,35 @@ impl<S: Set> Table<S> {
                 Shape::Is
                 | Shape::Choose { .. }
                 | Shape::Earlier(_)
-                | Shape::Each(_)
+                | Shape::Each(..)
                 | Shape::Operation => {
                     own.push(at);
-                    self.nodes.push(node.clone());
+                    self.nodes.push(Node {
+                        places: node.places * copies,
+                        ..node.clone()
+                    });
                     Id(self.nodes.len() - 1)
                 }
             };
             went.push(to);
         }
         for call in calls {
-            self.write_call(call, &went);
+            self.write_call(call, &went, copies);
         }
         // What a delay hears may be later in the table, so the parts move once each layer has its place.
         for at in own {
-            self.nodes[went[at].0] = layers[at].moved(&|part| went[part.0]);
+            let node = &mut self.nodes[went[at].0];
+            node.layer = S::moved(&node.layer, &To(&|part, _| went[part.0]));
         }
         went
     }
 
     /// Writes a call out, and says where its outputs went. A name inside a definition stays with a layer that this call wrote.
-    fn write_call(&mut self, call: &Call<S>, went: &[Id]) -> Vec<Id> {
+    fn write_call(&mut self, call: &Call<S>, went: &[Id], copies: usize) -> Vec<Id> {
         let first = Id(self.nodes.len());
         let given: Vec<Id> = call.inputs.iter().map(|input| went[input.0]).collect();
         let definition = &call.definition;
-        let went = self.write(definition, &given);
+        let went = self.write(definition, &given, copies * call.places);
         self.names.extend(
             renamed(&definition.table.names, &|id| went[id.0])
                 .into_iter()
@@ -88,8 +94,8 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
 
 impl<S: Set, F: Faces<S>> Circuit<S, F> {
     /// The circuit with `new` in the place of `old` in each call, also in the definitions that it calls. `old` is each
-    /// definition that is equal to it: the name, the equations, the names in them, their clocks and the definitions that
-    /// they call. A circuit that does not call it stays as it is. So of two definitions replace the one that calls the other
+    /// definition that is equal to it: the name, the equations, the names of the signals in them, their clocks and the
+    /// definitions that they call. A circuit that does not call it stays as it is. So of two definitions replace the one that calls the other
     /// first, because it is another one after the other is replaced.
     ///
     /// [`restart`](Circuit::restart) gives a definition with a delay one more input, which makes it another one, so replace
@@ -144,7 +150,7 @@ impl<S: Set> Definition<S> {
         let inputs = inputs.take_while(|node| matches!(node.shape(), Shape::Input));
         written.nodes.extend(inputs.cloned());
         let given: Vec<Id> = (0..written.nodes.len()).map(Id).collect();
-        let went = written.write(self, &given);
+        let went = written.write(self, &given, 1);
         let to = |id: Id| went[id.0];
         written.names.extend(renamed(&table.names, &to));
         let definition = Definition {
@@ -184,11 +190,19 @@ impl<S: Set> Definition<S> {
 
     /// The definition started again by a new first input, and where each layer went.
     fn started(&self, clock: ClockName, again: &str) -> (Self, Vec<Id>) {
-        let row = |last: &mut usize, node: &Node<S>| {
-            *last += S::started(node.layer.clone(), At::new(Id(0)), 0).len();
+        // A call that is one copy hears the input itself, and another one hears it in each of its places.
+        let spread = |call: &Call<S>| call.places != 1 && call.definition.holds();
+        let calls = |at: usize| {
+            let calls = self.table.calls.iter();
+            calls.filter(move |call| call.first == at)
+        };
+        let row = |last: &mut usize, (at, node): (usize, &Node<S>)| {
+            *last += calls(at).filter(|call| spread(call)).count();
+            *last += S::started(node.layer.clone(), At::new(Id(0)), node.places, 0).len();
             Some(Id(*last))
         };
-        let went: Vec<Id> = self.table.nodes.iter().scan(0, row).collect();
+        let nodes = self.table.nodes.iter().enumerate();
+        let went: Vec<Id> = nodes.scan(0, row).collect();
         let to = |id: Id| went[id.0];
         let input = At::new(Id(0));
         let mut table = Table {
@@ -200,31 +214,42 @@ impl<S: Set> Definition<S> {
             names: renamed(&self.table.names, &to),
             calls: vec![],
         };
-        for node in &self.table.nodes {
-            let layers = S::started(S::moved(&node.layer, &to), input, table.nodes.len());
+        let start = |call: &Call<S>, table: &mut Table<S>| {
+            let mut inputs: Vec<Id> = call.inputs.iter().map(|input| to(*input)).collect();
+            let mut definition = call.definition.clone();
+            if definition.holds() {
+                definition = Arc::new(definition.started(clock, again).0);
+                inputs.insert(0, input.id());
+            }
+            if spread(call) {
+                inputs[0] = Id(table.nodes.len());
+                table.nodes.push(Node {
+                    clock,
+                    places: call.places,
+                    layer: S::truth(Layer::Each(input, Lengths::whole(call.places))),
+                });
+            }
+            table.calls.push(Call {
+                definition,
+                places: call.places,
+                first: table.nodes.len(),
+                inputs,
+            });
+        };
+        for (at, node) in self.table.nodes.iter().enumerate() {
+            calls(at).for_each(|call| start(call, &mut table));
+            let layers = S::started(
+                S::moved(&node.layer, &To(&|part, _| to(part))),
+                input,
+                node.places,
+                table.nodes.len(),
+            );
             let nodes = layers.into_iter().map(|layer| Node { layer, ..*node });
             table.nodes.extend(nodes);
         }
+        calls(self.table.nodes.len()).for_each(|call| start(call, &mut table));
         // The last, so that the names of the circuit stay when `again` is one of them.
         table.names.push((input.id(), again.to_owned()));
-        for call in &self.table.calls {
-            let before = call.first.checked_sub(1);
-            let first = before.map_or(1, |before| went[before].0 + 1);
-            let inputs = call.inputs.iter().map(|input| to(*input));
-            table.calls.push(if call.definition.holds() {
-                Call {
-                    definition: Arc::new(call.definition.started(clock, again).0),
-                    first,
-                    inputs: [input.id()].into_iter().chain(inputs).collect(),
-                }
-            } else {
-                Call {
-                    definition: call.definition.clone(),
-                    first,
-                    inputs: inputs.collect(),
-                }
-            });
-        }
         let definition = Definition {
             name: self.name.clone(),
             home: self.home,

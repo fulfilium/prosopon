@@ -1,10 +1,11 @@
-//! A notes reader in three panes: the list of notes, the note opened from it, and an outline that
-//! stays beside whatever note is open. It has no address, so it implements `Page` alone. Run it
-//! with `cargo run -p tiles --example notes`; `cargo test -p tiles` runs it too.
+//! A notes reader on one desk: the list of notes with the note opened from it in one pane, and an
+//! outline, which is another application, in a pane beside. It has no address, so it implements
+//! `Page` and `Home` alone. Run it with `cargo run -p tiles --example notes`; `cargo test -p tiles`
+//! runs it too.
 
 use tiles::{
-    Act, Arranged, At, Dir, Measures, Page, Pin, Policy, Px, RootRow, Shape, Share, Tabs, Tiles,
-    Tree, Viewport, act, arrange, load, save,
+    Act, Arranged, At, Desk, Dir, Home, Measures, Page, Policy, Px, Shape, Share, Viewport, act,
+    arrange, load, open, save,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,13 +42,6 @@ impl Page for Pane {
         Shape::Flows { least: Px(least) }
     }
 
-    fn pin(&self) -> Pin {
-        match self {
-            Pane::Outline => Pin::Pinned,
-            Pane::Notes | Pane::Note(_) => Pin::Free,
-        }
-    }
-
     fn share(&self) -> Share {
         match self {
             Pane::Note(_) => Share::TWO,
@@ -60,24 +54,33 @@ impl Page for Pane {
     }
 }
 
+impl Home for Pane {
+    /// A note is opened from the list, and nothing opens the list or the outline, so each of those
+    /// two is an application.
+    fn home(&self) -> Pane {
+        match self {
+            Pane::Note(_) => Pane::Notes,
+            Pane::Notes | Pane::Outline => self.clone(),
+        }
+    }
+}
+
 fn main() {
-    // One workspace has nothing behind it, so it draws no crumb row.
-    let home = Tabs::of(Tree::Leaf(Pane::Notes));
-    let start = Tiles::new(home, Policy::default()).expect("one list is a well-formed home");
-    let tiles = start.clone();
-    let tiles = act(tiles, Act::Open(Pane::Note(1)));
-    let tiles = act(tiles, Act::Hold(Pane::Outline));
+    let start = Desk::new(&Pane::Notes, Policy::default());
+    let desk = act(start.clone(), Act::Link(Pane::Note(1)));
+    let desk = act(desk, Act::Beside(Pane::Outline));
+    // The note's own application is on a pane, so opening it moves the focus there, to the note.
+    let desk = open(desk, &Pane::Notes);
     // A note opened from a note replaces it: pages of one kind open in place.
-    let tiles = act(tiles, Act::Open(Pane::Note(2)));
+    let desk = act(desk, Act::Link(Pane::Note(2)));
     let m = Measures {
         divider: Px(16),
         row: Px(40),
         crumb: Px(0),
         tall: Px(320),
-        root_row: RootRow::Top,
     };
-    let wide = arrange(&tiles, viewport(1280, 800), &m);
-    let narrow = arrange(&tiles, viewport(390, 844), &m);
+    let wide = arrange(&desk, viewport(1280, 800), &m);
+    let narrow = arrange(&desk, viewport(390, 844), &m);
     show(&wide);
     show(&narrow);
 
@@ -102,27 +105,27 @@ fn main() {
             (&Pane::Outline, At::After)
         ]
     );
-    // A note put left of the list stands there, and the outline stays at the end. The layout kept
-    // as plain data loads back as the same pages, into a fresh start.
+    // The outline put left of the notes stands there. The desk kept as plain data loads back as the
+    // same pages, into a fresh start.
     let id = |pane: &Pane| {
         let tile = wide.tiles.iter().find(|t| t.page == *pane);
         tile.map(|t| t.id)
             .expect("the wide arrangement draws every pane")
     };
-    let (list, note) = (id(&Pane::Notes), id(&Pane::Note(2)));
-    let tiles = act(
-        tiles,
+    let (list, outline) = (id(&Pane::Notes), id(&Pane::Outline));
+    let desk = act(
+        desk,
         Act::Put {
-            leaf: note,
+            leaf: outline,
             beside: list,
             edge: Dir::Left,
         },
     );
-    let put = arrange(&tiles, viewport(1280, 800), &m);
+    let put = arrange(&desk, viewport(1280, 800), &m);
     let pages: Vec<&Pane> = put.tiles.iter().map(|t| &t.page).collect();
-    assert_eq!(pages, [&Pane::Note(2), &Pane::Notes, &Pane::Outline]);
-    let kept = save(&tiles);
-    let back = load(&kept, &start).expect("a saved layout is well formed");
+    assert_eq!(pages, [&Pane::Outline, &Pane::Notes, &Pane::Note(2)]);
+    let kept = save(&desk);
+    let back = load(&kept, &start).expect("a saved desk is well formed");
     assert_eq!(save(&back), kept);
 }
 

@@ -4,12 +4,14 @@
 mod coded;
 mod exponent;
 pub(crate) mod operations;
+mod powers;
 
 use std::ops;
 
 use clocked::Clock;
 
 use crate::signal::Given;
+use crate::spans::Spans;
 use operations::{Arithmetic, Comparison, Narrow, Sign, Wide};
 
 pub use exponent::{exponent, scale};
@@ -51,7 +53,13 @@ impl<'p, C: Clock, K: Numeric, const N: usize> Signal<'p, C, K, N> {
     /// The sum of all places, down each of eight lanes and then across them, as `clocked::Together` adds.
     #[must_use]
     pub fn sum(self) -> Signal<'p, C, K> {
-        self.across(|x| K::arithmetic(Arithmetic::Sum(x)))
+        self.sums(&Spans::whole())
+    }
+
+    /// The [`sum`](Self::sum) of each run.
+    #[must_use]
+    pub fn sums<const FEW: usize>(self, spans: &Spans<N, FEW>) -> Signal<'p, C, K, FEW> {
+        self.across(spans, |x| K::arithmetic(Arithmetic::Sum(x)))
     }
 }
 

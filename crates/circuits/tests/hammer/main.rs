@@ -17,47 +17,6 @@ impl Clock for Sound {}
 type Wide<'p> = Signal<'p, Sound, f64>;
 type Bank<'p> = Signal<'p, Sound, f32, 8>;
 
-const LN_2: f64 = std::f64::consts::LN_2;
-
-/// The exponential by the first `terms` terms of its series after the 1.
-fn series(x: Wide<'_>, terms: u8) -> Wide<'_> {
-    named! {
-        let whole = (x / LN_2 + 0.5).floor();
-        let r = x - whole * LN_2;
-        let series = (1..terms)
-            .rev()
-            .fold(1.0 + 1.0 * r / f64::from(terms), |y, n| 1.0 + y * r / f64::from(n));
-    }
-    series.scale(whole)
-}
-
-fn exp(x: Wide<'_>) -> Wide<'_> {
-    define("exp", ("x", "out"), x, |_, x| series(x, 13))
-}
-
-fn ln(x: Wide<'_>) -> Wide<'_> {
-    define("ln", ("x", "out"), x, |_, x| {
-        named! {
-            let near = x.scale(0.0 - x.exponent());
-            let above = near.above(std::f64::consts::SQRT_2);
-            let m = choose(above, near / 2.0, near);
-            let part = (m - 1.0) / (m + 1.0);
-            let q = part * part;
-            let series = (0..11)
-                .rev()
-                .fold(0.0 * q + 1.0 / 23.0, |y, n| y * q + 1.0 / f64::from(2 * n + 1));
-            let whole = choose(above, x.exponent() + 1.0, x.exponent());
-        }
-        whole * LN_2 + 2.0 * part * series
-    })
-}
-
-fn power<'p>(x: Wide<'p>, y: Wide<'p>) -> Wide<'p> {
-    define("power", (("x", "y"), "out"), (x, y), |_, (x, y)| {
-        exp(y * ln(x))
-    })
-}
-
 fn positive(x: Wide<'_>) -> Wide<'_> {
     choose(x.above(0.0), x, 0.0)
 }
@@ -85,7 +44,7 @@ fn hammer<'p>(felt: Felt<Wide<'p>>, strike: Wide<'p>, string: Wide<'p>) -> Wide<
                     let moved = 1.0 / mass + give;
                     let middle = deep + 0.5 * second * closing;
                     let touches = middle.above(0.0);
-                    let stiff = choose(touches, root * power(middle, half), 0.0);
+                    let stiff = choose(touches, root * middle.power(half), 0.0);
                     let slope = 0.5 * stiff * stiff * second + 0.15 * stiff * wound;
                     let force = (stiff * wound + slope * closing) / (1.0 + 0.5 * moved * second * slope);
                     let push = choose(force.above(0.0), force * second, 0.0);
@@ -197,7 +156,7 @@ fn the_compiled_hammer_gives_the_samples_of_the_rust() {
     let samples = samples.map(|sample| u32::from_le_bytes(sample.try_into().expect("four bytes")));
     is_what_the_rust_gave(&samples.collect::<Vec<_>>());
     // What the key costs: the bytes of its state, and those of its module.
-    assert_eq!((compiled.state.len(), compiled.bytes.len()), (96, 3_289));
+    assert_eq!((compiled.state.len(), compiled.bytes.len()), (96, 3_164));
 }
 
 #[test]
@@ -229,10 +188,11 @@ fn the_delays_and_the_work_of_the_key_are_those_of_the_note() {
 type Beside = On<Sound, Given, (f32, f64)>;
 
 #[test]
-fn a_shorter_series_is_heard_in_the_key_and_leaves_what_is_beside_it() {
-    let exp = |terms| {
-        Circuit::<On<Sound, f64, f64>>::new("exp", ("x", "out"), move |_, x| series(x, terms))
-    };
+fn another_power_is_heard_in_the_key_and_leaves_what_is_beside_it() {
+    type Power = Circuit<On<Sound, (f64, f64), f64>>;
+    let names = (("x", "y"), "out");
+    let power = Power::new("power", names, |_, (x, y)| (y * x.ln()).exp());
+    let root = Power::new("power", names, |_, (x, _)| x.sqrt());
     let old = Circuit::<Beside>::new(
         "beside",
         (("cos", "sin", "touch", FELT, "strike"), ("out", "ticks")),
@@ -241,7 +201,7 @@ fn a_shorter_series_is_heard_in_the_key_and_leaves_what_is_beside_it() {
             (key(p, [cos, sin, touch], felt, strike), ticks)
         },
     );
-    let new = old.replace(&exp(13), &exp(3));
+    let new = old.replace(&power, &root);
 
     let (mut sound, mut before, mut after) = (Runner::new(Sound), old.start(), new.start());
     let first = rust::STRIKES[0].0;

@@ -1,12 +1,13 @@
-//! An invented page type: a list, a column, a pinned side page and a paged slide. Its prints hold
+//! An invented page type: a list, a column, a side page and a paged slide. Its prints hold
 //! every character of the grammar, a leading digit, and the empty string, so the address must
 //! escape them all.
 
 use std::num::NonZeroU32;
 
-use tiles::{Address, Home, Measures, Page, Pin, Px, Ratio, RootRow, Shape, Share};
+use serde::{Deserialize, Serialize};
+use tiles::{Address, Home, Measures, Page, Px, Ratio, Shape, Share};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Kind {
     List,
     Column,
@@ -14,7 +15,7 @@ pub enum Kind {
     Slide,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pg {
     pub kind: Kind,
     pub n: u8,
@@ -34,11 +35,10 @@ pub const MEASURES: Measures = Measures {
     row: Px(44),
     crumb: Px(72),
     tall: Px(320),
-    root_row: RootRow::FootUnder(Px(992)),
 };
 
 impl Pg {
-    /// A page this one opens: of another kind, free, and of the shape `opens` declares.
+    /// A page this one opens: of another kind, and of the shape `opens` declares.
     pub fn opened(&self) -> Pg {
         match self.kind {
             Kind::Column => pg(Kind::Slide, self.n.wrapping_add(1)),
@@ -63,13 +63,6 @@ impl Page for Pg {
                 least: Px(480),
                 ratio: SIXTEEN_NINE,
             },
-        }
-    }
-
-    fn pin(&self) -> Pin {
-        match self.kind {
-            Kind::Side => Pin::Pinned,
-            Kind::List | Kind::Column | Kind::Slide => Pin::Free,
         }
     }
 
