@@ -159,8 +159,8 @@ impl Judgment {
                 ..
             } => {
                 let moved = slid(term, anchor, done.0);
-                let said = candidates(p, t, (done, cancelled), moved, here(pending));
-                least(p, said.into_iter())
+                let outcomes = candidates(p, t, (done, cancelled), moved, here(pending));
+                least(p, outcomes.into_iter())
             }
             KernelF::Recur {
                 anchor,
