@@ -1,11 +1,12 @@
 //! The laws of `components::laws`, run over the functions and the three layouts of an opening.
 
 use components::laws::{
-    a_list_keeps_the_run, chips_press_what_is_lit, code_is_a_named_picture, draw_is_idempotent,
-    entry_names_what_it_removes, every_form_has_the_mark, expanded_is_the_fold,
-    field_is_named_and_said, film_has_its_shape, first_shows_a_prefix, instant_is_its_moment,
-    item_keeps_its_title_and_taps, layout_absent_is_nothing, layout_associates, layout_unit,
-    pile_says_why, places, required_is_lit_once, section_names_its_body, seen_once_and_heard_once,
+    a_list_keeps_the_run, chips_press_what_is_lit, code_is_a_named_picture,
+    destinations_say_where_they_stand, draw_is_idempotent, entry_names_what_it_removes,
+    every_form_has_the_mark, expanded_is_the_fold, field_is_named_and_said, film_has_its_shape,
+    first_shows_a_prefix, instant_is_its_moment, item_keeps_its_title_and_taps,
+    layout_absent_is_nothing, layout_associates, layout_unit, pile_says_why, places,
+    required_is_lit_once, section_names_its_body, seen_once_and_heard_once,
     sentence_reads_in_order, steps_cut_in_two_is_one_line, talk_is_its_messages, thumb_size,
     waiting_is_the_button,
 };
@@ -16,8 +17,9 @@ use components::{
 use components::{Back, Matter, News, Topline, layers::LayerId};
 use components::{Bubble, By, Content, Message, Reached, Tap, talk};
 use components::{
-    Chosen, Disclosure, Fold, Folds, Go, Press, Role, Shows, Switch, Tick, button,
-    button_unavailable, button_waiting, checkbox, chips, choice, entry, label, toggle, unfolds,
+    Chosen, Disclosure, Fold, Folds, Go, Here, Press, Role, Shows, Switch, Tick, button,
+    button_unavailable, button_waiting, checkbox, chips, choice, destinations, entry, label,
+    toggle, unfolds,
 };
 use components::{Places, Share, Sign, Steps, item, steps};
 use components::{Sentence, Telling, link, sentence};
@@ -255,6 +257,16 @@ proptest! {
         let options = words.iter().map(|w| (w.clone(), w.as_str().into()));
         let view = chips("which", &set, options, |w| Go::Act(w.clone()));
         chips_press_what_is_lit(&view, &lit);
+        thumb_size(&view);
+    }
+
+    #[test]
+    fn destinations_say_filled_and_outlined(
+        stand in proptest::collection::vec(prop_oneof![Just(Here::Focused), Just(Here::Shown), Just(Here::Away)], 0..6),
+    ) {
+        let places = stand.iter().enumerate().map(|(i, here)| (*here, format!("place {i}").as_str().into(), format!("#/{i}")));
+        let view = destinations::<()>("Applications", places);
+        destinations_say_where_they_stand(&view, &stand);
         thumb_size(&view);
     }
 

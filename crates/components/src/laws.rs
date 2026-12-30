@@ -10,6 +10,7 @@ use partnames::optic::{Draw, Optic, Prism, Put, Then, over};
 use partnames::part::LIBRARY;
 use partnames::{Attr, Moment, Node, Painter, Patch, view};
 
+use crate::destinations::Here;
 use crate::disclosure::Fold;
 use crate::field::{AnyKind, Case, Keyed, Said};
 use crate::layout::{Layout, numbered, rows, section};
@@ -30,7 +31,7 @@ fn is<M>(e: &Element<M>, word: &str) -> bool {
 }
 
 /// What takes a touch on a node: a handler of the view, or a link.
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 enum Touch {
     Handler,
     Link,
@@ -96,6 +97,30 @@ pub fn draw_is_idempotent<M: Clone + 'static>(view: impl Fn() -> Node<M>) {
     let (mut painter, _) = Painter::start(view());
     let again = painter.paint(view());
     assert!(again.is_empty(), "a second view painted {again:?}");
+}
+
+/// Of the places of [`destinations`](crate::destinations()), each is a link that is there wherever it stands, and what is
+/// drawn as filled or outlined is what a screen reader says.
+#[doc(alias = "destinations")]
+pub fn destinations_say_where_they_stand<M>(node: &Node<M>, stand: &[Here]) {
+    let mut all = Vec::new();
+    elements(node, &mut all);
+    let links = all.iter().filter(|e| e.touch == Some(Touch::Link));
+    let seen: Vec<Here> = links
+        .map(|e| {
+            let has = |a| e.attrs.iter().any(|(b, _)| *b == a);
+            match (has(Attr::AriaCurrent), has(Attr::Data("shown"))) {
+                (true, false) => Here::Focused,
+                (false, true) => {
+                    assert!(e.text.contains("on the screen"), "{}", e.text);
+                    Here::Shown
+                }
+                (false, false) => Here::Away,
+                (true, true) => panic!("{} is filled and outlined", e.text),
+            }
+        })
+        .collect();
+    assert_eq!(seen, stand);
 }
 
 /// Law 3: every node that takes a tap, a handler or a link carries the `tap` class, which sets `min-height: var(--tap)`.

@@ -8,6 +8,7 @@ pub mod checkbox;
 pub mod choice;
 pub mod code;
 pub mod contract;
+pub mod destinations;
 pub mod disclosure;
 pub mod field;
 pub mod film;
@@ -44,6 +45,7 @@ pub use catalogue::Catalogued;
 pub use checkbox::{Tick, checkbox};
 pub use choice::{Chosen, chips, choice, choice_of_lines};
 pub use code::{Code, TooLong, code};
+pub use destinations::{Here, destinations};
 pub use disclosure::{Disclosure, Fold, Press};
 #[doc(hidden)]
 pub use field::AnyKind;
