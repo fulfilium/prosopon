@@ -115,9 +115,6 @@ impl Inside {
         outputs: &mut Vec<(Id, String)>,
         given: &mut BTreeSet<Id>,
     ) -> Self {
-        let calls = definition.calls().iter().zip(&went.calls);
-        let calls = calls.map(|(call, went)| Inside::of(&call.definition, went, outputs, given));
-        let calls = calls.collect();
         let mut values = BTreeMap::new();
         for (id, name) in definition.names() {
             let there = went.layers[id.0];
@@ -130,6 +127,10 @@ impl Inside {
         for id in definition.calls().iter().flat_map(Call::outputs) {
             values.insert(id, went.layers[id.0]);
         }
+        // After the names that are here, so that a layer is called as its caller calls it.
+        let calls = definition.calls().iter().zip(&went.calls);
+        let calls = calls.map(|(call, went)| Inside::of(&call.definition, went, outputs, given));
+        let calls = calls.collect();
         Inside { values, calls }
     }
 }
@@ -179,6 +180,10 @@ impl<S: Writes, F: Faces<S>> Circuit<S, F> {
     /// let x = louder.inputs().next().expect("louder hears x").0;
     /// let heard = second.values()[&x];
     /// assert!(opened.outputs().any(|(out, _)| out == heard));
+    ///
+    /// // A call of the opened circuit is a call of the circuit: it gives the outputs of the types.
+    /// let outer = Circuit::<On<Sound, f32, f32>>::new("outer", ("a", "out"), |p, a| p.call(&opened, a));
+    /// assert_eq!(outer.opened().0.start().step(sound.tick(), 1.0), 6.0);
     /// ```
     #[must_use]
     pub fn opened(&self) -> (Self, Inside) {
@@ -220,7 +225,7 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
         new: &Circuit<S, On<C, I, O>>,
     ) -> Self {
         Circuit {
-            definition: Arc::new(self.definition.replaced(&old.definition, &new.definition)),
+            definition: Arc::new(self.definition.replaced(&old.called(), &new.called())),
             ports: F::moved(&self.ports.0, &self.ports.1, &|id| id),
         }
     }

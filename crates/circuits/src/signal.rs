@@ -88,7 +88,7 @@ impl<'p, S: Set> Sheet<'p, S> {
         let Table { nodes, calls, .. } = &mut *self.0.borrow_mut();
         let first = nodes.len();
         calls.push(Call {
-            definition: circuit.definition.clone(),
+            definition: circuit.called(),
             places,
             first,
             inputs: listed(|list| {

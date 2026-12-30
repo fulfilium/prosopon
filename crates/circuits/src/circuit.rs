@@ -1,6 +1,7 @@
 //! A circuit: a table of layers, with names for some of them, and what goes in and out of it on each of its clocks.
 
 use std::any::{TypeId, type_name};
+use std::cell::Cell;
 use std::cell::RefCell;
 use std::marker::PhantomData;
 use std::ops::Deref;
@@ -298,6 +299,23 @@ impl<S: Set, F: Faces<S>> Deref for Circuit<S, F> {
 
     fn deref(&self) -> &Definition<S> {
         &self.definition
+    }
+}
+
+impl<S: Set, C: Clock, I: Values<S>, O: Values<S>> Circuit<S, On<C, I, O>> {
+    /// The definition that a call of this circuit has. Its outputs are those of `O`, without those that
+    /// [`opened`](Circuit::opened) added after them, so a call gives what its type says.
+    pub(crate) fn called(&self) -> Arc<Definition<S>> {
+        let ports = Cell::new(0);
+        O::moved(&self.ports.1, &|id| {
+            ports.set(ports.get() + 1);
+            id
+        });
+        let mut definition = self.definition.clone();
+        if definition.outputs.len() > ports.get() {
+            Arc::make_mut(&mut definition).outputs.truncate(ports.get());
+        }
+        definition
     }
 }
 

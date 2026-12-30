@@ -549,11 +549,12 @@ the added rows, because `read` finds its rows by the ports.
 
 The second result of `opened` says which added output is which value. It is a tree with the shape of `calls()`: at each
 call, the layer of the opened circuit for each layer of that definition that has a name, and one tree for each of its calls.
-So a path is the numbers of the calls, from the top, and then a layer of the definition at the end of them. Each value has
-one path: two calls of one definition have two numbers, two layers with one name have two `Id`s, and a layer with two
-names is one value. A program that goes over `calls()` goes down the tree beside it and reads no text. A call at many
+So a path is the numbers of the calls, from the top, and then a layer of the definition at the end of them. Each layer of a
+definition at a call has one path, and two paths may lead to one output, as a value does that goes into a call. Two calls of
+one definition have two numbers, two layers with one name have two `Id`s, and a layer with two names is one value. A program that goes over `calls()` goes down the tree beside it and reads no text. A call at many
 places is one path, with a row that has a place for each of its copies, those of the first copy first, as §4 says. The
-added rows have the kind of their layer and no Rust type: a program finds the kind in the `Record`.
+added rows have the kind of their layer and no Rust type: a program finds the kind in the `Record`. A call of an opened circuit gives
+the outputs of its types, as a call of the circuit does.
 
 A value inside is what its equation gives at that tick, in the run and in the module, also when nothing hears it. The
 module skips a layer that only an untaken side of a choice hears, and an output is heard, so the opened module works it out

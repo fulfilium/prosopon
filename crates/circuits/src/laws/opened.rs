@@ -166,6 +166,11 @@ proptest! {
     fn of_random_circuits(tape in choices(300), order in order_in_runs(), ports in choices(200), lengths in choices(TICKS)) {
         let circuit = grown(&tape);
         let (opened, _) = circuit.opened();
+        // The equation: the layers, the ports and the first outputs of the circuit written out.
+        let written = circuit.written_out();
+        prop_assert_eq!(&opened.definition.table, &written.definition.table);
+        prop_assert!(opened.ports == written.ports);
+        prop_assert!(opened.definition.outputs.starts_with(&written.definition.outputs));
         let (plain, with) = (history(&circuit, &order, &ports), history(&opened, &order, &ports));
         for (plain, with) in plain.iter().zip(&with) {
             prop_assert_eq!(&plain.gave, &with.gave);
