@@ -512,7 +512,7 @@ in contact. `exp`, `ln` and `power` have no case of their own in the compiler.
 
 `Compiled` has what a circuit costs in memory and in bytes: the length of its state, `free` with the rows of its loops, and
 the length of its module. `crates/circuits` writes the bytes of the module itself, because the compiler needs few
-instructions and six sections. The core has the instructions of the wiring, and a set has its own. The tests run a module in
+instructions and seven sections. The core has the instructions of the wiring, and a set has its own. The tests run a module in
 `wasmi`, an engine in Rust, so `cargo test` needs no browser. Two things limit a large circuit. Each layer has local
 variables of its own, for eight places at most, and more where one hears another in runs of its places, and
 V8 refuses a function with more than 50,000: 220 keys that are called one by one load there, and 300 do not. And the time to
