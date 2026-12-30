@@ -270,7 +270,9 @@ The harness of this repository's browser scenes is in `web/harness/`, which hold
 drives Chromium over the DevTools Protocol with no dependency, `harness.ts` gives a file one headless browser, a
 phone-sized page and `scene`, which keeps a screenshot of the page when it fails, and `node.d.ts` declares the part of
 node they call. An application in another repository takes that directory from its framework input
-(`${prosopon}/web/harness/`) and bundles its scenes with `esbuild` as `scripts/web-test.sh` does. It serves its own built
+(`${prosopon}/web/harness/`) and bundles its scenes with `esbuild` as `scripts/web-test.sh` does. `harness.ts` imports
+two files of the page, `web/src/prosopon/stay.ts` and the `control.ts` that it imports, so the application takes them too
+and puts them at `../src/prosopon/` from the harness. It serves its own built
 page, which holds `serve.mjs` beside it, with `serveSite(site)`. Another server of its own, a second process a scene talks
 to, it starts with `served(command, args)`, which answers the address the command prints and a `stop` that answers once the
 process is gone; a scene that stops it and starts it again on the same port has a server that went away and came back. A scene that needs

@@ -295,15 +295,16 @@ impl<E: Schema, P: Proves> Objects<E, P> {
     }
 
     /// Those of `texts` that are new here, each under the name that it has once it is read. A text that is no object, or
-    /// one of another store, is dropped alone.
+    /// one of another store, is dropped alone. So is an object that the schema has no print of (prodrome law 209),
+    /// because a letter sends prints.
     fn new_of(
         &self,
         texts: impl IntoIterator<Item = impl Into<Vec<u8>>>,
     ) -> BTreeMap<Hash, Envelope<E>> {
         let texts = Dag::from_texts(&self.vocabulary, texts);
-        let new = texts
-            .held()
-            .filter(|(name, object)| !self.held().holds(name) && self.is_of_it(name, object));
+        let new = texts.held().filter(|(name, object)| {
+            !self.held().holds(name) && self.is_of_it(name, object) && texts.print(name).is_some()
+        });
         new.map(|(name, object)| (*name, object.clone())).collect()
     }
 

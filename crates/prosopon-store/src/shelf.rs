@@ -51,7 +51,6 @@ pub struct Told {
     pub(crate) peer: Peer,
     /// The names of `peer` that the end reported only when it had more than it gave.
     part: BTreeSet<Hash>,
-    keeps: Keeps,
 }
 
 /// The names that the device has in its notes of each kind.
@@ -66,7 +65,6 @@ impl Told {
         Self {
             peer,
             part: BTreeSet::new(),
-            keeps: Keeps::default(),
         }
     }
 
@@ -155,14 +153,11 @@ pub trait Believes<P: Proves>: Clone {
     fn heard<'a>(from: &Holder, answer: &'a Self::Answer) -> Heard<'a, Self::Theirs>;
 
     /// Runs `change`. A letter that says something else after it is a later one.
-    ///
-    /// # Errors
-    /// The history has no honest reading.
     fn change<E: Schema>(
         &mut self,
         objects: &mut Objects<E, P>,
         change: impl FnOnce(&mut Self, &mut Objects<E, P>),
-    ) -> Result<(), String>;
+    );
 
     /// # Errors
     /// The answer has no honest reading.
@@ -251,6 +246,8 @@ pub struct Shelf<R: Recorded, P: Proves, O> {
     objects: Objects<R::Kind, P>,
     /// The names of the texts that the device has.
     kept: BTreeSet<Hash>,
+    /// What the device's notes say of each holder, by its name.
+    keeps: BTreeMap<String, Keeps>,
     others: O,
     /// The objects held that each of `others` has reached.
     have: BTreeMap<String, Proven<R::Kind, P>>,
@@ -263,6 +260,7 @@ impl<R: Recorded, P: Proves, O: Clone> Clone for Shelf<R, P, O> {
         Self {
             objects: self.objects.clone(),
             kept: self.kept.clone(),
+            keeps: self.keeps.clone(),
             others: self.others.clone(),
             have: self.have.clone(),
             part: PhantomData,
@@ -274,6 +272,7 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
     pub(crate) fn of(objects: Objects<R::Kind, P>, others: O) -> Self {
         let mut shelf = Self {
             kept: BTreeSet::new(),
+            keeps: BTreeMap::new(),
             objects,
             others,
             have: BTreeMap::new(),
@@ -362,7 +361,7 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
                         }
                     }
                     objects.restore(things.iter().map(Thing::bytes), refused);
-                })?;
+                });
                 self.keep(things);
                 Ok(Joined::Brought)
             }
@@ -373,7 +372,7 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
             Line::Signed { things } => {
                 self.others.change(&mut self.objects, |_, objects| {
                     objects.take(things.iter().map(Thing::bytes), BTreeMap::new());
-                })?;
+                });
                 self.follow();
                 Ok(Joined::Brought)
             }
@@ -384,7 +383,7 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
                 self.kept.retain(|name| !gone.contains(name));
                 self.others.change(&mut self.objects, |_, objects| {
                     objects.wait(|waits| waits.went(&gone));
-                })?;
+                });
                 Ok(Joined::Brought)
             }
         }
@@ -394,14 +393,10 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
         for thing in things {
             match Note::read(thing) {
                 Some(Note::Has(by, names)) => {
-                    if let Some(told) = self.others.holder(&by) {
-                        told.keeps.has.extend(names);
-                    }
+                    self.keeps.entry(by).or_default().has.extend(names);
                 }
                 Some(Note::Part(by, names)) => {
-                    if let Some(told) = self.others.holder(&by) {
-                        told.keeps.part.extend(names);
-                    }
+                    self.keeps.entry(by).or_default().part.extend(names);
                 }
                 Some(Note::Waits(_, writes)) => {
                     // Also a mark that is over: a letter from before its end can put it back, and then it is replaced again.
@@ -482,8 +477,11 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
             })
             .filter_map(|name| self.root(name));
         let reports = self.others.holders().flat_map(|(by, told)| {
-            let has = &told.whole() - &told.keeps.has;
-            let part = &told.part - &told.keeps.part;
+            let (mut has, mut part) = (told.whole(), told.part.clone());
+            if let Some(keeps) = self.keeps.get(&by) {
+                has.retain(|name| !keeps.has.contains(name));
+                part.retain(|name| !keeps.part.contains(name));
+            }
             let has = (!has.is_empty()).then(|| Note::Has(by.clone(), has));
             let part = (!part.is_empty()).then_some(Note::Part(by, part));
             has.into_iter().chain(part).map(|note| note.thing())
@@ -530,14 +528,14 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
     /// each write of theirs in it that nobody signed.
     ///
     /// # Errors
-    /// A name in the record is not a name, or what is held has no honest reading.
+    /// A name in the record is not a name.
     pub fn comes_in(&self, record: &Record) -> Result<CameIn, String> {
         let mut with = self.clone();
         let refused = named_words(&record.refused)?;
         let texts = record.prints.iter().map(String::as_str);
         with.others.change(&mut with.objects, |_, objects| {
             objects.restore_whole(texts, refused);
-        })?;
+        });
         let vocabulary = with.objects.vocabulary();
         let history = with.objects.held().objects();
         let came = |text: &String| {
@@ -563,7 +561,7 @@ impl<R: Recorded, O: Believes<Signed>> Shelf<R, Signed, O> {
     /// Signs with `secret` what this shelf gives its device to sign, in a program that has the secret itself.
     ///
     /// # Errors
-    /// Those of [`signed`], and the history has no honest reading.
+    /// Those of [`signed`].
     pub fn sign(&mut self, secret: &Secret) -> Result<(), String> {
         let unsigned = self.objects.unsigned().into_iter();
         let things = unsigned.map(|unsigned| signed(&unsigned, secret));
@@ -644,7 +642,7 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
         let mut sealed = Err("nothing was written".to_owned());
         self.others.change(&mut self.objects, |_, objects| {
             sealed = objects.seal::<R>(event, at, saw);
-        })?;
+        });
         Ok(key_of(sealed?))
     }
 
@@ -660,7 +658,7 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
         let mut held = Err("nothing was written".to_owned());
         self.others.change(&mut self.objects, |_, objects| {
             held = objects.seal_held::<R>(events, at, &saw, wait, mark);
-        })?;
+        });
         Ok(key_of(held?))
     }
 
@@ -675,14 +673,16 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
         let mark = Hash::new(wait.0.as_str()).map_err(|e| e.to_string())?;
         self.others.change(&mut self.objects, |_, objects| {
             objects.wait(|waits| waits.ask(&mark, end));
-        })
+        });
+        Ok(())
     }
 
     fn alone(&mut self) -> Result<(), String> {
         let kept = &self.kept;
         self.others.change(&mut self.objects, |_, objects| {
             objects.wait(|waits| waits.alone(kept));
-        })
+        });
+        Ok(())
     }
 
     fn letters(&self) -> Result<BTreeMap<Holder, O::Letter>, String> {
