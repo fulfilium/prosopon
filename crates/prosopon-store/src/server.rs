@@ -4,6 +4,7 @@
 //! The page joins what each run of its store reported. The store keeps nothing about a page, so it reads each letter
 //! alone and has no exchange in which it could write a [`Report::Answer`].
 
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome::dag::Dag;
@@ -164,11 +165,20 @@ pub fn opening_named<R: Recorded>(store: &str) -> Result<Stored, String> {
 }
 
 /// The server, as a page knows it.
+///
+/// Writing a letter prints every object that the letter is about. So a change writes none: the letter is written when
+/// it is read, at most once between two changes of the holder or the objects.
 #[derive(Clone)]
 pub struct Server {
     told: Told,
-    /// The letter to the server for the objects as they are. To write it reads all of them.
-    says: Posted,
+    /// The last letter that was read before the latest change. The peer is past its place.
+    ///
+    /// A copy numbers its letters as the shelf that it was copied from does, so only one of the two is posted from:
+    /// the other is for a trial, as in [`Shelf::comes_in`], or the copy was made after the first one's letter for its
+    /// latest state was read, as [`Live`](viewtree::live::Live) reads it after each step, and it replaces the first.
+    given: Posted,
+    /// The letter for this state, once it was read.
+    says: OnceCell<Posted>,
 }
 
 impl Server {
@@ -177,12 +187,18 @@ impl Server {
     }
 
     fn new<E: Schema, P: Proves>(objects: &Objects<E, P>) -> Result<Self, String> {
-        let told = Told::new(Peer::new(objects.writer().run.name(), []));
-        let says = Self::letter(&told.peer, objects)?;
-        Ok(Self { told, says })
+        let mut told = Told::new(Peer::new(objects.writer().run.name(), []));
+        let given = Self::letter(&told.peer, objects)?;
+        told.peer.pass();
+        Ok(Self {
+            told,
+            says: OnceCell::from(given.clone()),
+            given,
+        })
     }
 
-    /// The letter to the store of record, made on a copy: a letter that is only computed changes nothing.
+    /// The letter to the store of record, made on a copy: a letter that is only computed changes nothing. Its place is
+    /// the one after the peer's.
     fn letter<E: Schema, P: Proves>(
         peer: &Peer,
         objects: &Objects<E, P>,
@@ -195,17 +211,30 @@ impl Server {
             .map_err(|e| e.to_string())
     }
 
-    fn over<E: Schema, P: Proves>(
-        &mut self,
-        objects: &mut Objects<E, P>,
-        change: impl FnOnce(&mut Self, &mut Objects<E, P>),
-    ) -> Result<(), String> {
-        change(self, objects);
-        if Self::letter(&self.told.peer, objects)? != self.says {
-            self.told.peer.pass();
-            self.says = Self::letter(&self.told.peer, objects)?;
+    /// The letter for the objects as they are. One that says what the last one said is the last one.
+    fn says<E: Schema, P: Proves>(&self, objects: &Objects<E, P>) -> Result<&Posted, String> {
+        if let Some(says) = self.says.get() {
+            return Ok(says);
         }
-        Ok(())
+        let mut says = Self::letter(&self.told.peer, objects)?;
+        let place = says.0.report.place();
+        *place_mut(&mut says) = self.given.0.report.place();
+        if says != self.given {
+            *place_mut(&mut says) = place;
+        }
+        Ok(self.says.get_or_init(|| says))
+    }
+
+    /// The holder, to change it or the objects. A letter that was read keeps its place: the next one that says
+    /// something else has a later one.
+    fn settled(&mut self) -> &mut Told {
+        if let Some(says) = self.says.take()
+            && says != self.given
+        {
+            self.told.peer.pass();
+            self.given = says;
+        }
+        &mut self.told
     }
 
     fn as_holder(&self) -> impl Iterator<Item = (String, &Told)> {
@@ -213,7 +242,7 @@ impl Server {
     }
 
     fn named(&mut self, name: &str) -> Option<&mut Told> {
-        (name == SERVER).then_some(&mut self.told)
+        (name == SERVER).then(|| self.settled())
     }
 
     /// The server speaks only to answer a letter.
@@ -224,19 +253,17 @@ impl Server {
     ) -> Result<Joined, String> {
         let Posted(Letter { report, prints }) = &answer.letter;
         let refused = named_words(&answer.refused)?;
-        let before = self.told.peer.clone();
+        self.settled();
         objects.take(prints.iter().map(String::as_str), refused);
         self.told.reports(names(report), objects.held());
         self.told.peer.hear(report.clone());
-        // A letter has a later place where it says something else.
-        if Self::letter(&self.told.peer, objects)? != self.says {
-            self.told.peer = before;
-            self.told.peer.pass();
-            self.told.peer.hear(report.clone());
-            self.says = Self::letter(&self.told.peer, objects)?;
-        }
         Ok(Joined::Took)
     }
+}
+
+fn place_mut(letter: &mut Posted) -> &mut Place {
+    let (Report::Begin { place, .. } | Report::Answer { place, .. }) = &mut letter.0.report;
+    place
 }
 
 /// What a page gives a holder.
@@ -281,12 +308,12 @@ impl<P: Proves> Believes<P> for Server {
 
     fn letters<E: Schema>(
         &self,
-        _: &Objects<E, P>,
+        objects: &Objects<E, P>,
         device: impl FnOnce() -> Vec<Given>,
     ) -> Result<BTreeMap<Holder, Gives>, String> {
         Ok([
             (Holder::Device, Gives::Device(device())),
-            (server(), Gives::Server(self.says.clone())),
+            (server(), Gives::Server(self.says(objects)?.clone())),
         ]
         .into())
     }
@@ -309,8 +336,9 @@ impl<P: Proves> Believes<P> for Server {
         &mut self,
         objects: &mut Objects<E, P>,
         change: impl FnOnce(&mut Self, &mut Objects<E, P>),
-    ) -> Result<(), String> {
-        self.over(objects, change)
+    ) {
+        self.settled();
+        change(self, objects);
     }
 
     fn join<E: Schema>(
