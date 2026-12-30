@@ -1,11 +1,13 @@
 //! The panes of a desk: one, or a row of them. A pane is named by the steps to it: its place in the
 //! outermost row, then in the row it holds, and so on; no step is the whole tree.
 
+use serde::{Deserialize, Serialize};
+
 use super::panes::{Axis, End, Flat, Pane, Panes};
 use super::path::{Path, RUNS};
 use super::place::{Place, Span};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Tree<L> {
     Path(Path<L>),
     /// The outermost row and the axis it runs along; each row in it runs across the one it is in.

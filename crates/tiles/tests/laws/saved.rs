@@ -31,6 +31,8 @@ proptest! {
             let saved = save(&t);
             let back = load(&saved, &bare(start.1));
             prop_assert_eq!(back.as_ref().map(save), Ok(saved.clone()));
+            let text = serde_json::to_string(&saved).expect("plain data");
+            prop_assert_eq!(serde_json::from_str::<Saved<Pg>>(&text).ok(), Some(saved.clone()), "{}", text);
             let again = load(&saved, &t);
             prop_assert_eq!(again.as_ref().map(save), Ok(saved.clone()));
             prop_assert_eq!(again.map(|a| a.check()), Ok(Ok(())));

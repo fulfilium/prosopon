@@ -1,6 +1,8 @@
 //! A desk kept as plain data: its paths of pages, without the address grammar and without `Address`,
 //! which a host stores however it stores values and reads back.
 
+use serde::{Deserialize, Serialize};
+
 use super::Desk;
 use super::form::{self, Unfit};
 use super::leaf::Leaf;
@@ -13,7 +15,14 @@ use super::tree::Tree;
 /// plain values of this crate's types with each line's place, and where the person last put a line
 /// between two kinds of page. It holds no id, because an id names a page that is running, and a
 /// stored desk runs nothing.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    deny_unknown_fields,
+    bound(
+        serialize = "P: Serialize, P::Kind: Serialize",
+        deserialize = "P: Deserialize<'de>, P::Kind: Deserialize<'de>"
+    )
+)]
 pub struct Saved<P: Page> {
     pub panes: Tree<P>,
     pub left: Vec<Path<P>>,

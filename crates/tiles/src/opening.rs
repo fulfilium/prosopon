@@ -1,5 +1,7 @@
 //! Where a new line opens, and where the lines stand of panes that were read without them.
 
+use serde::{Deserialize, Serialize};
+
 use super::home::application;
 use super::leaf::Leaf;
 use super::page::{Home, Page};
@@ -10,7 +12,8 @@ use super::tree::{At, Fresh, Parts, Run, Tree};
 
 /// Where the person last put a line between two kinds of page. It is read when a line between the
 /// two is made, and never moves a line that stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Habit<K> {
     /// The axis the line's row runs along: a place across says nothing about one down.
     pub axis: Axis,

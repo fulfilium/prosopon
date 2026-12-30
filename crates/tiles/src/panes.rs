@@ -1,10 +1,12 @@
 //! A row: panes, and between each two of them a line.
 
+use serde::{Deserialize, Serialize};
+
 use super::path::{Path, RUNS};
 use super::place::{Place, Span};
 
 /// `Across`: side by side. `Down`: one above the other.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Axis {
     Across,
     Down,
@@ -21,14 +23,15 @@ impl Axis {
 
 /// Two panes or more, a line between each two, one pane in focus. A row of one pane, a line that no
 /// two panes stand beside and a focus that names no pane cannot be written.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Panes<T> {
     pub focus: T,
     pub sides: Sides<T>,
 }
 
 /// Where the panes stand that are not in focus.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Sides<T> {
     Before(Side<T>),
     After(Side<T>),
@@ -37,7 +40,8 @@ pub enum Sides<T> {
 
 /// The panes on one side of the focused one, nearest first, each with the line on its side of the
 /// pane before it in this list.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Side<T> {
     pub near: (Place, T),
     pub far: Vec<(Place, T)>,
@@ -46,7 +50,7 @@ pub struct Side<T> {
 /// The pages you came through in one pane, or a row that runs across the row it is in: a row across
 /// holds rows down, and those hold rows across, so an axis is written for the outermost row alone
 /// (`Tree`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Pane<L> {
     Path(Path<L>),
     Cross(Box<Panes<Pane<L>>>),

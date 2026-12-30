@@ -4,9 +4,10 @@
 
 use std::num::NonZeroU32;
 
+use serde::{Deserialize, Serialize};
 use tiles::{Address, Home, Measures, Page, Px, Ratio, Shape, Share};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Kind {
     List,
     Column,
@@ -14,7 +15,7 @@ pub enum Kind {
     Slide,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pg {
     pub kind: Kind,
     pub n: u8,

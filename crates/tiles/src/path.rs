@@ -1,5 +1,7 @@
 //! A path: the pages you came through in one pane, side by side, and what a link does to it.
 
+use serde::{Deserialize, Serialize};
+
 use super::panes::{Axis, End, Flat, Panes};
 use super::place::{Place, Span};
 use super::policy::Beside;
@@ -7,7 +9,7 @@ use super::tree::Fresh;
 
 /// One page, or a row of them with one in focus, in the order you came through them. As many are
 /// drawn as fit.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Path<T> {
     One(T),
     Row(Panes<T>),

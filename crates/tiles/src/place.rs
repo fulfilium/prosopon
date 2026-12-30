@@ -3,12 +3,15 @@
 use std::num::NonZeroU16;
 use std::ops::Range;
 
+use serde::{Deserialize, Serialize};
+
 use super::px::Px;
 
 /// Where a line stands: a fraction of the whole width, or height, of the desk, in parts of
 /// `Place::PARTS`. The whole, and not the row that holds the line: when an outer line moves, the
 /// lines inside the panes beside it stay where they are.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "u16", into = "u16")]
 pub struct Place(u16);
 
 impl Place {
@@ -40,6 +43,20 @@ impl Place {
     /// `x / of`, to the nearest part.
     fn nearest(x: u64, of: u64) -> Place {
         u16::try_from(rounded(x, of)).map_or(Place::END, |p| Place(p.min(Place::PARTS)))
+    }
+}
+
+impl TryFrom<u16> for Place {
+    type Error = String;
+
+    fn try_from(parts: u16) -> Result<Place, String> {
+        Place::at(parts).ok_or_else(|| format!("{parts} parts of {}", Place::PARTS))
+    }
+}
+
+impl From<Place> for u16 {
+    fn from(place: Place) -> u16 {
+        place.0
     }
 }
 
