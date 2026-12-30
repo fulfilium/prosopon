@@ -14,6 +14,7 @@ use std::sync::Arc;
 use clocked::Runner;
 use clocked::wiring::Delay;
 use proptest::prelude::*;
+use proptest::strategy::ValueTree;
 use proptest::test_runner::TestRunner;
 
 use self::grow::{
@@ -602,6 +603,12 @@ fn changed<S: Grows>(tape: &[u32]) -> (Circuit<S, Two<S>>, Circuit<S, Two<S>>) {
     (old, new)
 }
 
+/// What a strategy gives the runner next.
+fn sample<T: Strategy>(runner: &mut TestRunner, strategy: &T) -> T::Value {
+    let tree = strategy.new_tree(runner);
+    tree.expect("it refuses nothing").current()
+}
+
 /// How many of 500 circuits do what the laws are about: a choice goes both ways, a crossing brings a value and then
 /// another, a loop comes back to itself with a value that changes, one change leaves a delay the same and not another, a
 /// change of the inputs is heard in a delay or a crossing as soon as its delay says, and a definition with a state is called
@@ -611,19 +618,12 @@ fn the_random_circuits_branch_cross_loop_and_call<S: Grows>() {
     let (mut branch, mut cross, mut back, mut split) = (0, 0, 0, 0);
     let (mut late, mut twice, mut many, mut runs) = (0, 0, 0, 0);
     for _ in 0..500 {
-        let mut sample = |strategy: BoxedStrategy<Vec<u32>>| {
-            strategy
-                .new_tree(&mut runner)
-                .expect("it refuses nothing")
-                .current()
-        };
         let (tape, ports, others, order) = (
-            sample(choices(300).boxed()),
-            sample(choices(200).boxed()),
-            sample(choices(200).boxed()),
-            sample(prop::collection::vec(0..2_u32, TICKS).boxed()),
+            sample(&mut runner, &choices(300)),
+            sample(&mut runner, &choices(200)),
+            sample(&mut runner, &choices(200)),
+            sample(&mut runner, &order()),
         );
-        let order: Vec<bool> = order.iter().map(|clock| *clock == 1).collect();
         let circuit = grow::two::<S>(&mut Tape::new(&tape), Calls::Kept);
         let called = circuit.definition.all();
         twice += usize::from(
