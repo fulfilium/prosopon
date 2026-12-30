@@ -78,7 +78,13 @@ impl Program for Bar {
 
     fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {
         match msg {
-            Msg::Around(Around { apps }) => model.apps = apps,
+            Msg::Around(Around { apps }) => {
+                // The sheet goes with its button, and does not open by itself when there is room again.
+                if fitting(&apps).is_none() {
+                    model.beside = Fold::Shut;
+                }
+                model.apps = apps;
+            }
             Msg::Beside(fold) => model.beside = fold,
             Msg::Picked(href) => {
                 model.beside = Fold::Shut;

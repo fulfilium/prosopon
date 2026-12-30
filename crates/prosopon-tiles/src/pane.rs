@@ -2,7 +2,7 @@
 //! talked about, so a person goes from one application to the next by a link.
 
 use prodrome_json::FromJson;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tiles::{Address, Home, Page, Px, Shape, Share};
 use tileshost::Dressed;
 use ts_rs::TS;
@@ -37,8 +37,9 @@ impl Nth {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson)]
-#[serde(try_from = "String")]
+/// Written as its address.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson)]
+#[serde(try_from = "String", into = "String")]
 pub enum Pane {
     Notes,
     Note(Nth),
@@ -49,7 +50,7 @@ pub enum Pane {
     Outline,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Kind {
     Notes,
     Note,
@@ -195,6 +196,12 @@ impl TryFrom<String> for Pane {
 
     fn try_from(address: String) -> Result<Pane, String> {
         Pane::parse(&address).ok_or(address)
+    }
+}
+
+impl From<Pane> for String {
+    fn from(pane: Pane) -> String {
+        pane.print()
     }
 }
 

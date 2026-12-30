@@ -14,19 +14,22 @@ export function running_kept(asked: string): string
 /** The desk, as the host's `tiles.Circuit` reads it; `drawing` and `pulling` are JSON of a `Drawing<Leaf>`, and
  * `by` is JSON of a `Pull`. */
 export class Desk {
-  constructor()
+  /** `kept` is what `kept()` answered on this device before, if it did. */
+  constructor(kept: string | undefined)
+  kept(): string
   changed(address: string): void
   room(w: number, h: number): void
   pull(before: number, after: number, by: string): void
   pulling(before: number, after: number, by: string): string
-  requested(from: number | undefined, address: string): string
+  /** The address of the desk with that page, or `undefined` where the address names no page. */
+  requested(from: number | undefined, address: string): string | undefined
   /** The page the outline is about, by its address. */
   about(): string | undefined
   drawing(): string
   free(): void
 }
 
-/** A page of the desk; its flags are the page's address. */
+/** A page of the desk; its flags are JSON of `reader::Flags`. */
 export class ReaderPage extends Program {}
 
 /** The window's bar. */

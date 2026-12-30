@@ -8,9 +8,8 @@ mod pane;
 mod reader;
 mod told;
 
-use std::fmt::Write;
-
-use tiles::{Act, Address, Measures, Policy, Px, Viewport};
+use prosopon::url;
+use tiles::{Act, Address, Measures, Policy, Px, Saved, Viewport};
 use tileshost::{Drawing, Pull, Way, draw, pull};
 
 pub use bar::{Bar, Lifted};
@@ -33,17 +32,32 @@ pub struct Desk {
     about: Option<Pane>,
 }
 
-impl Default for Desk {
-    fn default() -> Desk {
-        Desk {
-            tiles: tiles::Desk::new(&Pane::Notes, Policy::default()),
+impl Desk {
+    /// The desk a device kept, or one of Ada's notes alone where it kept none that can be read.
+    #[must_use]
+    pub fn new(kept: Option<&str>) -> Desk {
+        let tiles = tiles::Desk::new(&Pane::Notes, Policy::default());
+        let mut desk = Desk {
+            tiles: tiles.clone(),
             room: Viewport { w: Px(0), h: Px(0) },
             about: None,
+        };
+        let saved = kept.and_then(|kept| serde_json::from_str::<Saved<Pane>>(kept).ok());
+        if let Some(kept) = saved.and_then(|saved| tiles::load(&saved, &tiles).ok()) {
+            desk.takes(kept);
         }
+        desk
     }
-}
 
-impl Desk {
+    /// The desk for the device to keep: what the address says, and also the lines between the panes and the
+    /// applications on no pane.
+    ///
+    /// # Errors
+    /// Never: the desk is plain data.
+    pub fn kept(&self) -> serde_json::Result<String> {
+        serde_json::to_string(&tiles::save(&self.tiles))
+    }
+
     /// The address moved: the desk is what it prints, with the lines it has (`tiles::parse`). After an act of the
     /// desk's own, which gave the address, that is no change.
     pub fn changed(&mut self, address: &str) {
@@ -70,18 +84,17 @@ impl Desk {
     }
 
     /// The page at `address` opens from the tile keyed `from` (the focused one where none), in that tile's path.
-    /// Answers the address of the desk that results, for the host to take as the address.
-    pub fn requested(&mut self, from: Option<u64>, address: &str) -> String {
+    /// Answers the address of the desk that results, for the host to take as the address; none, and the desk is as it
+    /// was, where `address` names no page.
+    pub fn requested(&mut self, from: Option<u64>, address: &str) -> Option<String> {
+        let page = Pane::parse(address)?;
         let desk = self.tiles.clone();
         let focused = match from.and_then(|key| desk.by_key(key)) {
             Some(id) => tiles::act(desk, Act::Focus(id)),
             None => desk,
         };
-        self.takes(match Pane::parse(address) {
-            Some(page) => tiles::act(focused, Act::Link(page)),
-            None => focused,
-        });
-        tiles::print(&self.tiles)
+        self.takes(tiles::act(focused, Act::Link(page)));
+        Some(tiles::print(&self.tiles))
     }
 
     fn takes(&mut self, tiles: tiles::Desk<Pane>) {
@@ -116,15 +129,7 @@ impl Desk {
 
 /// The link to the desk at `address`, which this page keeps in its fragment: a reload of a static page opens it again.
 fn href(address: &str) -> String {
-    address.bytes().fold("#".to_owned(), |mut to, b| {
-        if b.is_ascii_alphanumeric() || b"/-_.~".contains(&b) {
-            to.push(char::from(b));
-        } else {
-            // Writing to a `String` cannot fail.
-            let _ = write!(to, "%{b:02X}");
-        }
-        to
-    })
+    format!("#{}", url::component(address))
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -152,8 +157,17 @@ mod door {
     impl Desk {
         #[wasm_bindgen(constructor)]
         #[must_use]
-        pub fn new() -> Desk {
-            Desk(crate::Desk::default())
+        #[allow(clippy::needless_pass_by_value)]
+        pub fn new(kept: Option<String>) -> Desk {
+            Desk(crate::Desk::new(kept.as_deref()))
+        }
+
+        /// The desk for the device to keep, as `new` takes it.
+        ///
+        /// # Errors
+        /// Never: the desk is plain data.
+        pub fn kept(&self) -> Result<String, JsError> {
+            self.0.kept().map_err(|e| JsError::new(&e.to_string()))
         }
 
         pub fn changed(&mut self, address: &str) {
@@ -183,7 +197,7 @@ mod door {
 
         /// `from` is a tile's key, or `undefined` for a request from outside every tile.
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        pub fn requested(&mut self, from: Option<f64>, address: &str) -> String {
+        pub fn requested(&mut self, from: Option<f64>, address: &str) -> Option<String> {
             self.0.requested(from.map(|k| k as u64), address)
         }
 
@@ -213,11 +227,5 @@ mod door {
 
     fn written(drawing: &tileshost::Drawing<crate::Leaf>) -> Result<String, JsError> {
         serde_json::to_string(drawing).map_err(|e| JsError::new(&e.to_string()))
-    }
-
-    impl Default for Desk {
-        fn default() -> Desk {
-            Desk::new()
-        }
     }
 }

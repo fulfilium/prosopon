@@ -14,13 +14,16 @@ const WIDE: readonly [number, number] = [1280, 800];
 const app = await suite("tiles", WIDE);
 const BASE = await serve("tiles");
 
+// A new document on a device that keeps no desk: where only the fragment differs, the document and its desk would stay.
 const open = async (address: string): Promise<void> => {
+  await app.page.evaluate(`location.protocol === "about:" || localStorage.clear(); true`);
+  await app.page.navigate("about:blank");
   await app.page.navigate(`${BASE}#${encodeURIComponent(address)}`);
   await app.page.waitFor(`document.querySelector(".prosopon-tile h1") !== null`);
 };
 const tiles = `document.querySelectorAll("#view > .prosopon-tile")`;
 // What a person types in a note, and its paragraphs, which only the one note drawn has.
-const SCRATCH = "#scratch-1";
+const SCRATCH = "[id^=scratch]";
 const PARAGRAPHS = `[...document.querySelectorAll(".prosopon-tile p")].filter((p) => p.textContent.startsWith("Paragraph"))`;
 const width = (n: number): Promise<number> => app.page.evaluate<number>(`${tiles}[${n}].getBoundingClientRect().width`);
 
@@ -273,6 +276,71 @@ app.scene("no line between panes moves when an application is opened", async () 
   await app.page.viewport(...WIDE);
 });
 
+app.scene("a reload has the applications on no pane at the page they were at, and the lines", async () => {
+  await app.page.viewport(1440, 900);
+  const line = (): Promise<number> => app.page.evaluate<number>(`document.querySelector(".prosopon-tileline").getBoundingClientRect().left`);
+  await open("/note/1");
+  await shows("Notes", NOTE);
+  await app.page.evaluate(`document.querySelector(".prosopon-tileline").focus(); true`);
+  await app.page.press("ArrowRight");
+  const set = await line();
+  await press("Letters");
+  await shows("Letters");
+  await app.page.evaluate(`window.__before = true; location.reload(); true`);
+  await app.page.waitFor(`window.__before === undefined && document.querySelector(".prosopon-tile h1") !== null`);
+  await shows("Letters");
+  await press("Notes");
+  await shows("Notes", NOTE);
+  assert.equal(await line(), set);
+  await app.page.viewport(...WIDE);
+});
+
+app.scene("a note that stands twice has the words typed in each", async () => {
+  await app.page.viewport(1920, 900);
+  await open("/note/1~|(*,>(%2Ftalks,'%2Ftalk%2F1))");
+  await shows(NOTE, TALK);
+  await app.page.type(SCRATCH, "Ada was here");
+  await press("The note it led to");
+  await shows(NOTE, NOTE);
+  const notes = `[...document.querySelectorAll("${SCRATCH}")]`;
+  assert.deepEqual(await app.page.evaluate(`${notes}.map((n) => n.value)`), ["Ada was here", ""]);
+  assert.equal(await app.page.evaluate(`new Set(${notes}.map((n) => n.id)).size`), 2, "each has an id of its own");
+  await app.page.viewport(...WIDE);
+});
+
+app.scene("a link to no page leaves the desk and the history as they are", async () => {
+  await app.page.viewport(1440, 900);
+  await open("/note/1");
+  await shows("Notes", NOTE);
+  const [before, length] = [await at(), await app.page.evaluate<number>("history.length")];
+  await stands();
+  // In the list, which is not the page in focus.
+  await app.page.evaluate(`(() => {
+    const a = ${tiles}[0].querySelector('a[href^="#/note/"]');
+    a.setAttribute("href", "#/note/9");
+    a.click();
+    return true;
+  })()`);
+  await press("The letter it came from");
+  await shows("Notes", NOTE, LETTER);
+  assert.equal(before, "/note/1");
+  assert.equal(await app.page.evaluate<number>("history.length"), length + 1, "one entry, of the letter");
+  await app.page.viewport(...WIDE);
+});
+
+app.scene("Beside… goes with the room for it, and is shut when the room is back", async () => {
+  await app.page.viewport(1440, 900);
+  await open("/note/1");
+  await press("Beside…");
+  await app.page.waitFor(`document.querySelector(".prosopon-sheet") !== null`);
+  await app.page.viewport(412, 892);
+  await app.page.waitFor(`document.querySelector(".prosopon-sheet") === null`);
+  await app.page.viewport(1440, 900);
+  await app.page.waitFor(`[...document.querySelectorAll("#bar button")].some((b) => b.textContent === "Beside…")`);
+  assert.equal(await app.page.evaluate(`document.querySelector(".prosopon-sheet") === null`), true);
+  await app.page.viewport(...WIDE);
+});
+
 app.scene("the outline is about the page the person came from", async () => {
   await app.page.viewport(412, 892);
   await open("/outline");
@@ -360,8 +428,6 @@ const rect = (selector: string): Promise<{ left: number; right: number; top: num
 
 app.scene("on a tiled page a notice stands in the tile it answers, and one that answers none covers no composer", async () => {
   await app.page.viewport(1440, 900);
-  // The scenes before this one left an Undo that lasts a minute.
-  await app.page.navigate("about:blank");
   await open("/note/1");
   // The tiles reach the window's bottom, so the composer is docked on the bar, and news still stands above it.
   assert.ok((await rect(".prosopon-tiled > .prosopon-tile:has(.handle)")).bottom >= 900, "the tile reaches the window's bottom");

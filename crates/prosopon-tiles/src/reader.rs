@@ -27,9 +27,18 @@ pub struct Around {
     pub about: Option<Pane>,
 }
 
+/// The page a program is made for.
+#[derive(Debug, Clone, FromJson)]
+pub struct Flags {
+    pub pane: Pane,
+    /// Its number among the pages this document made: a note can stand on the desk twice, and an element's id only once.
+    pub made: u32,
+}
+
 #[derive(Debug, Clone)]
 pub struct Model {
     pane: Pane,
+    made: u32,
     around: Around,
     /// What Ada has typed on the note, which only the page holds.
     scratch: String,
@@ -49,11 +58,11 @@ impl Program for Reader {
     type Model = Model;
     type Msg = Msg;
     type Effect = Effect;
-    type Flags = Pane;
+    type Flags = Flags;
     type Slot = Never;
     type Sub = Never;
 
-    fn init(pane: Pane) -> (Model, Vec<Effect>) {
+    fn init(Flags { pane, made }: Flags) -> (Model, Vec<Effect>) {
         let around = Around {
             closes: None,
             about: None,
@@ -62,6 +71,7 @@ impl Program for Reader {
         (
             Model {
                 pane,
+                made,
                 around,
                 scratch,
             },
@@ -110,7 +120,7 @@ fn body(model: &Model) -> Node<Msg> {
         Pane::Talks => list(Pane::Talk),
         Pane::Note(nth) => {
             let lines = Unkeyed::Lines { most: MOST };
-            let id = format!("scratch-{}", nth.number());
+            let id = format!("scratch-{}", model.made);
             let scratch = Field::new(id, "Ada's scratch", lines, model.scratch.as_str());
             let paragraph = |i| {
                 let words = format!(

@@ -2,7 +2,6 @@
 // program of that crate, and so is the bar. The address is kept in the URL's fragment, so a reload of this static page
 // opens the same desk. It reaches the framework alone.
 
-import floor from "../prosopon/floor"
 import leaving from "../prosopon/leaving"
 import names from "../prosopon/names"
 import plain from "../prosopon/plain"
@@ -90,12 +89,16 @@ const composer = (draft: string, close: () => void, send: (words: string) => voi
   return layer
 }
 
-const desk = new Desk()
+// The desk is kept on this device, so a reload has the lines and the applications on no pane, which no address says.
+const KEPT = "prosopon-tiles"
+const desk = new Desk(localStorage.getItem(KEPT) ?? undefined)
+const keep = (): void => localStorage.setItem(KEPT, desk.kept())
 // The desk was drawn again: the outline is about another page, and the bar has other applications on the screen.
 const heard = new Set<() => void>()
 const hear = (moved: () => void): (() => void) => (heard.add(moved), () => heard.delete(moved))
 
 // A page is the program of its leaf, in an element of its own beside what stands at the foot of a note.
+let made = 0
 const page = (leaf: Leaf, { box, place }: tiles.Mount<Leaf>) => (root: HTMLElement): tiles.Mounted => {
   const body = document.createElement("div")
   root.append(body)
@@ -103,7 +106,7 @@ const page = (leaf: Leaf, { box, place }: tiles.Mount<Leaf>) => (root: HTMLEleme
     page: "tiles",
     root: body,
     make: flags => new ReaderPage(flags),
-    flags: () => JSON.stringify(leaf.address),
+    flags: () => JSON.stringify({ pane: leaf.address, made: ++made }),
     surroundings: { input: () => ({ type: "Context", closes: place.closes(), about: desk.about() ?? null }), hear: [place.hear, hear] },
     handlers: { Go },
     box,
@@ -122,12 +125,19 @@ let host: tiles.Host<Leaf>
 
 // The desk as the host's circuit: a request is answered by the address it comes to, which the host then draws.
 const circuit: tiles.Circuit<Leaf> = {
-  changed: url => desk.changed(url),
+  changed: url => {
+    desk.changed(url)
+    keep()
+  },
   room: ({ w, h }) => desk.room(w, h),
-  pull: (before, after, by) => desk.pull(before, after, JSON.stringify(by)),
+  pull: (before, after, by) => {
+    desk.pull(before, after, JSON.stringify(by))
+    keep()
+  },
   pulling: (before, after, by) => JSON.parse(desk.pulling(before, after, JSON.stringify(by))) as Drawing<Leaf>,
   requested: (from, to) => {
     const next = desk.requested(from ?? undefined, address(to.url))
+    if (next === undefined) return
     const url = `#${encodeURIComponent(next)}`
     if (to.type === "Push") history.pushState(null, "", url)
     else history.replaceState(null, "", url)
@@ -166,6 +176,5 @@ plain.mount({
   handlers: { Go },
 })
 
-floor.watch()
 window.addEventListener("popstate", () => void host.go(address(location.hash), false, true))
 await host.go(address(location.hash), false, false)
