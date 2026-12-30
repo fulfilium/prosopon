@@ -428,24 +428,23 @@ and `sum` adds down eight lanes.
 to go past them (§8). The circuit has one more input, a truth for each key that says whether its damper is up. A key is
 worked out when it is struck, when its partials had more than a small energy at the sample before, or when its damper is up
 and some other key moves. Else its partials are 0, by an `if` on the truth of the key. The machine was an Intel Xeon at 2.30
-GHz with Node 22.24.0, and the numbers are medians of 375 blocks of 128 ticks, in µs a tick. All four modules took each
+GHz with Node 22.24.0, and the numbers are medians of 525 blocks of 128 ticks, in µs a tick. All four modules took each
 block in turn. Two circuits with the same equations gave the same bits.
 
 | | No `if`, before | No `if`, now | With the `if`, before | With the `if`, now |
 |---|---|---|---|---|
-| all keys are at rest | 8.05 | 7.07 | 13.44 | 1.11 |
-| ten keys are struck and held, the others are damped | 7.96 | 7.05 | 14.14 | 2.62 |
-| ten keys are struck and held, all dampers are up | 7.96 | 7.06 | 17.27 | 8.68 |
-| all keys are struck, all dampers are up | 7.85 | 6.98 | 16.95 | 8.42 |
-| the bytes of the module | 35,028 | 25,504 | 38,254 | 28,807 |
+| all keys are at rest | 8.00 | 6.89 | 14.92 | 0.92 |
+| ten keys are struck and held, the others are damped | 8.01 | 6.84 | 15.62 | 2.47 |
+| ten keys are struck and held, all dampers are up | 7.63 | 6.86 | 18.00 | 8.85 |
+| all keys are struck, all dampers are up | 7.82 | 6.91 | 16.32 | 8.24 |
+| the bytes of the module | 35,028 | 25,504 | 38,254 | 28,752 |
 
 A circuit in which nothing rests is faster too, because its loops read what belongs to an owner once for a run and not once
 for each eight. The circuits of the two tables before the hammers have no long runs, and their modules have the same bytes
 as before.
 
 The least that is worked out for a key at rest is its hammer and the constants of its rows in the first tick of a block. With
-all dampers up nothing rests, and the rule itself costs what the circuit takes more: the energy of each partial, and the
-hammer's push in a second pass. The equations can give each partial its push when the next tick begins, in the pass that
+all dampers up nothing rests, and the rule makes the circuit dearer by 2 µs than it is now without the rule. That is the energy of each partial, and the hammer's push in a second pass. The equations can give each partial its push when the next tick begins, in the pass that
 turns it. Then the energy is known one tick later, so whether a key sleeps is decided one tick later too.
 
 **From which length a stop at a run pays** was measured on loops over 1,536 places with an `if` on the owner of each run,
@@ -454,13 +453,14 @@ without. The small loop has one delay, a product and a sum, and the large one tu
 
 | Places of a run | small: all awake | all at rest | half, new at each tick | large: all awake | all at rest | half, new at each tick |
 |---|---|---|---|---|---|---|
-| 8 | 0.73 | 0.38 | 3.14 | 0.77 | 0.16 | 0.68 |
-| 16 | 0.52 | 0.20 | 1.30 | 0.63 | 0.12 | 0.42 |
-| 24 | 0.45 | 0.15 | 0.35 | 0.57 | 0.10 | 0.34 |
-| 48 | 0.43 | 0.10 | 0.29 | 0.62 | 0.07 | 0.38 |
+| 8 | 0.76 | 0.46 | 3.26 | 0.77 | 0.16 | 0.72 |
+| 16 | 0.55 | 0.31 | 1.37 | 0.63 | 0.12 | 0.40 |
+| 24 | 0.49 | 0.28 | 0.42 | 0.57 | 0.10 | 0.34 |
+| 48 | 0.43 | 0.27 | 0.35 | 0.61 | 0.07 | 0.36 |
 
 What makes short runs dear is a truth that changes at random at each tick, because the processor guesses it wrong at each
-run. From 24 places on the stop was never dearer, so a loop stops where the runs have that many on average.
+run. From 24 places on the stop was never dearer, so a loop stops where the runs that are not empty have
+that many on average.
 
 ## 8. The syntax as a type
 
@@ -749,8 +749,8 @@ circuit.
    hammers rest, and half of it while they are on their strings (§7). It was to take at most twice. For that a loop skips a
    side of an `if` that no place of the eight needs, and a `sum` is added up in the loop over its places (§8).
 7. Done: a loop goes past a run whose owner is silent (§4, §8). It brought no function, no type and no construct: the author
-   writes an `if` on the truth of the owner. The 88 keys take 1.1 µs a tick at rest and 2.6 with ten of them held, where
-   they took 8 (§7).
+   writes an `if` on the truth of the owner. The 88 keys take 0.9 µs a tick at rest and 2.5 with ten of them held, where
+   they took 8 (§7). With all dampers up nothing rests and they take 8.9.
 
 ## 10. Not taken
 
