@@ -36,6 +36,10 @@ missing_docs = "allow"
 [profile.test.package.prosopon-balancingpole]
 opt-level = 3
 
+# Its laws run 500 random circuits each: two minutes, and nine without this.
+[profile.test.package.circuits]
+opt-level = 3
+
 # The tests of a signed store sign and check thousands of letters, and without this they spend their time in that.
 [profile.dev.package.curve25519-dalek]
 opt-level = 3

@@ -53,6 +53,10 @@ pub const PLACES: usize = 11;
 const FEW: usize = 3;
 /// Groups of eight without a rest.
 const WHOLE: usize = 16;
+/// Two rows of `PLACES`.
+const DOUBLE: usize = 22;
+/// Long enough for runs of more than eight.
+const LONG: usize = 24;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Sound;
@@ -146,6 +150,24 @@ impl<'a> Tape<'a> {
             self.row::<S, _, PLACES>(),
             self.row::<S, _, 1>(),
         )
+    }
+
+    /// Runs of one length now and then, and else of any, with runs of one place and of none among them. Some end at whole
+    /// eights alone, or at whole pairs.
+    fn runs<const MANY: usize, const FEW: usize>(&mut self) -> Spans<MANY, FEW> {
+        let grain = [1, 1, 2, 8][self.below(4)];
+        let grain = if MANY.is_multiple_of(grain) { grain } else { 1 };
+        let mut lengths = [0; FEW];
+        if MANY.is_multiple_of(FEW) && self.below(3) == 0 {
+            lengths = [MANY / FEW; FEW];
+        } else {
+            for _ in 0..MANY / grain {
+                lengths[self.below(FEW)] += grain;
+            }
+        }
+        // The first is a name of an input too.
+        let name = ["a", "key", "string"][self.below(3)];
+        Spans::new(name, lengths).expect("each place is counted once")
     }
 
     fn row<S: Grows, K: Drawn<S>, const N: usize>(&mut self) -> [K; N] {
@@ -246,13 +268,17 @@ impl<K> Another for All<K> {
     }
 }
 
-/// Puts something else in the place of one of the equations of a circuit itself, and not of the definitions that it calls.
+/// Puts something else in the place of one of the equations of a circuit itself, 1 time of 4 of a delay or a crossing, and
+/// not of the definitions that it calls.
 pub fn change<S: Grows, F: Faces<S>>(circuit: &mut Circuit<S, F>, tape: &mut Tape<'_>) {
     let nodes = &mut Arc::make_mut(&mut circuit.definition).table.nodes;
     let mut written: Vec<_> = nodes
         .iter_mut()
         .filter(|node| !matches!(node.shape(), Shape::Input | Shape::Output { .. }))
         .collect();
+    if tape.below(4) == 0 && written.iter().any(|node| node.is_cut()) {
+        written.retain(|node| node.is_cut());
+    }
     if !written.is_empty() {
         let at = tape.below(written.len());
         written[at].layer = S::answer(&written[at].layer, Changed(tape));
@@ -393,6 +419,21 @@ impl<'p, S: Grows, C: Clock> Pool<'p, S, C> {
     }
 }
 
+impl<'p, S: Grows, C: Clock> Shelves<'p, S, C, 1> {
+    /// Shelves of `N` places, with one of these signals of each kind in all places.
+    fn in_each<const N: usize>(
+        &mut self,
+        sheet: Sheet<'p, S>,
+        tape: &mut Tape<'_>,
+    ) -> Shelves<'p, S, C, N> {
+        let mut many = Shelves::new();
+        many.put(self.pick::<S::Value>(sheet, tape).each());
+        many.put(self.pick::<S::Other>(sheet, tape).each());
+        many.put(self.pick::<bool>(sheet, tape).each());
+        many
+    }
+}
+
 impl<'p, S: Grows, C: Clock, const N: usize> Shelves<'p, S, C, N> {
     fn new() -> Self {
         Shelves {
@@ -425,6 +466,12 @@ impl<'p, S: Grows, C: Clock, const N: usize> Shelves<'p, S, C, N> {
         let when = self.pick(sheet, tape);
         let (then, otherwise) = (self.pick::<K>(sheet, tape), self.pick::<K>(sheet, tape));
         self.put(choose(when, then, otherwise));
+    }
+
+    /// A delay of one of these signals.
+    fn held<K: Drawn<S>>(&mut self, sheet: Sheet<'p, S>, tape: &mut Tape<'_>) {
+        let now = self.pick::<K>(sheet, tape);
+        self.put(latest(tape.value()).of(now));
     }
 
     /// A signal of the kind `K` that needs `cut` for most tapes, so that the loop comes back to itself.
@@ -564,7 +611,7 @@ impl<'t, 'c> Growth<'t, 'c> {
             &mut pool.many
         }
         let calls = if self.callable == 0 { 0 } else { 3 };
-        match self.tape.below(12 + calls) {
+        match self.tape.below(13 + calls) {
             0..=2 => S::operation(&mut C::pool(pools).one, sheet, self.tape),
             3 | 4 => S::operation(&mut C::pool(pools).many, sheet, self.tape),
             5 => {
@@ -598,7 +645,15 @@ impl<'t, 'c> Growth<'t, 'c> {
                 2 => self.feedback::<S, C, F, bool, S::Value, 1>(sheet, pools, one, one),
                 _ => self.feedback::<S, C, F, S::Value, S::Other, PLACES>(sheet, pools, many, many),
             },
-            12 | 13 => self.call(sheet, C::pool(pools)),
+            12 => {
+                let pool = C::pool(pools);
+                match self.tape.below(4) {
+                    0 => self.of_runs::<S, C, PLACES, PLACES>(sheet, pool),
+                    1 => self.of_runs::<S, C, DOUBLE, PLACES>(sheet, pool),
+                    _ => self.of_runs::<S, C, LONG, FEW>(sheet, pool),
+                }
+            }
+            13 | 14 => self.call(sheet, C::pool(pools)),
             _ => match self.tape.below(4) {
                 0 => self.of_size::<S, C, FEW>(sheet, &mut C::pool(pools).one),
                 1 => self.of_size::<S, C, WHOLE>(sheet, &mut C::pool(pools).one),
@@ -635,18 +690,44 @@ impl<'t, 'c> Growth<'t, 'c> {
         }
     }
 
+    /// Signals of two sizes that hear each other in runs, and those of the pool too.
+    fn of_runs<'p, S: Grows, C: Side, const MANY: usize, const FEW: usize>(
+        &mut self,
+        sheet: Sheet<'p, S>,
+        pool: &mut Pool<'p, S, C>,
+    ) {
+        let mut few = pool.one.in_each::<FEW>(sheet, self.tape);
+        let mut many = pool.one.in_each::<MANY>(sheet, self.tape);
+        self.in_runs(sheet, &mut many, &mut few);
+        many.held::<S::Value>(sheet, self.tape);
+        few.held::<S::Value>(sheet, self.tape);
+        self.in_runs(sheet, &mut many, &mut few);
+        self.in_runs(sheet, &mut pool.many, &mut few);
+    }
+
+    /// One more signal of each size that hears the other in runs.
+    fn in_runs<'p, S: Grows, C: Side, const MANY: usize, const FEW: usize>(
+        &mut self,
+        sheet: Sheet<'p, S>,
+        many: &mut Shelves<'p, S, C, MANY>,
+        few: &mut Shelves<'p, S, C, FEW>,
+    ) {
+        let runs = self.tape.runs();
+        S::across(few, many, &runs, sheet, self.tape);
+        match self.tape.below(4) {
+            0 => many.put(few.pick::<S::Other>(sheet, self.tape).along(&runs)),
+            1 => many.put(few.pick::<bool>(sheet, self.tape).along(&runs)),
+            _ => many.put(few.pick::<S::Value>(sheet, self.tape).along(&runs)),
+        }
+    }
+
     /// A definition in each of `N` places, which nothing else in the circuit has.
     fn of_size<'p, S: Grows, C: Side, const N: usize>(
         &mut self,
         sheet: Sheet<'p, S>,
         one: &mut Shelves<'p, S, C, 1>,
     ) {
-        let mut many = Shelves::<S, C, N>::new();
-        many.put(one.pick::<S::Value>(sheet, self.tape).each());
-        many.put(one.pick::<S::Other>(sheet, self.tape).each());
-        many.put(one.pick::<bool>(sheet, self.tape).each());
-        many.put::<S::Value>(sheet.always(self.tape.value()));
-        many.put::<bool>(sheet.always(self.tape.value::<S, _>()));
+        let mut many = one.in_each::<N>(sheet, self.tape);
         many.choice::<S::Value>(sheet, self.tape);
         self.call_each(sheet, &mut many);
         many.choice::<S::Value>(sheet, self.tape);
