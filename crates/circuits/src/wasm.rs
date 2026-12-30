@@ -10,6 +10,9 @@
 //! in the loop over the places that it joins, which stops at the end of each run. A loop that hears the owners of long runs
 //! stops at these too, and reads there once what the owner of the run has.
 //!
+//! Where the truth of an owner makes everything constant that a loop leaves of its run, or makes that nobody hears it, the
+//! loop asks for that truth at the run and goes past it: it leaves the constants and reads no row.
+//!
 //! Where the runs of a row begin and end, and which run a place belongs to, stand in tables that the module writes into its
 //! memory once.
 //!
