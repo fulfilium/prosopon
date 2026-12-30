@@ -53,7 +53,6 @@ const I64_OF_F64: Instruction = Instruction::Saturating(6);
 const BITS_OF_F64: Instruction = Instruction::Plain(0xbd);
 const F64_OF_BITS: Instruction = Instruction::Plain(0xbf);
 
-const V128_AND: Instruction = Instruction::Vector(0x4e);
 const F32X4_OF_F64X2: Instruction = Instruction::Vector(0x5e);
 const F64X2_OF_F32X4: Instruction = Instruction::Vector(0x5f);
 const I64X2_ALL: Instruction = Instruction::Vector(0xc3);
@@ -183,7 +182,7 @@ fn exponent(x: At<f64>, code: &mut Code<'_>) {
             code.i32(FRACTION);
             code.write(I64X2_RIGHT);
             code.vector(twice(ALL));
-            code.write(V128_AND);
+            code.write(w::V128_AND);
             code.vector([0; w::VECTOR]);
             code.shuffle(LOW_OF_EACH);
             code.write(F64X2_OF_I32X4);

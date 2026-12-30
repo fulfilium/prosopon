@@ -55,8 +55,8 @@ const FEW: usize = 3;
 const WHOLE: usize = 16;
 /// Two rows of `PLACES`.
 const DOUBLE: usize = 22;
-/// Long enough for runs of more than eight.
-const LONG: usize = 24;
+/// Long enough for runs of more than eight, and for more than one way to cut it into whole eights.
+const LONG: usize = 48;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Sound;
@@ -155,7 +155,7 @@ impl<'a> Tape<'a> {
     /// Runs of one length now and then, and else of any, with runs of one place and of none among them. Some end at whole
     /// eights alone, or at whole pairs.
     fn runs<const MANY: usize, const FEW: usize>(&mut self) -> Spans<MANY, FEW> {
-        let grain = [1, 1, 2, 8][self.below(4)];
+        let grain = [1, 2, 8, 8][self.below(4)];
         let grain = if MANY.is_multiple_of(grain) { grain } else { 1 };
         let mut lengths = [0; FEW];
         if MANY.is_multiple_of(FEW) && self.below(3) == 0 {
@@ -468,6 +468,28 @@ impl<'p, S: Grows, C: Clock, const N: usize> Shelves<'p, S, C, N> {
         self.put(choose(when, then, otherwise));
     }
 
+    /// A choice by a test of `heard`, with operations that only one of its sides hears.
+    fn aside(
+        &mut self,
+        heard: Signal<'p, S, C, S::Value, N>,
+        sheet: Sheet<'p, S>,
+        tape: &mut Tape<'_>,
+    ) {
+        let mut inside = Shelves::new();
+        inside.put(self.pick::<S::Value>(sheet, tape));
+        inside.put(self.pick::<S::Other>(sheet, tape));
+        inside.put(self.pick::<bool>(sheet, tape));
+        for _ in 0..10 {
+            S::operation(&mut inside, sheet, tape);
+        }
+        let (one, other) = (inside.pick::<S::Value>(sheet, tape), self.pick(sheet, tape));
+        let when = S::Value::test(heard, self.pick(sheet, tape));
+        self.put(match tape.below(2) {
+            0 => choose(when, one, other),
+            _ => choose(when, other, one),
+        });
+    }
+
     /// A delay of one of these signals.
     fn held<K: Drawn<S>>(&mut self, sheet: Sheet<'p, S>, tape: &mut Tape<'_>) {
         let now = self.pick::<K>(sheet, tape);
@@ -611,9 +633,17 @@ impl<'t, 'c> Growth<'t, 'c> {
             &mut pool.many
         }
         let calls = if self.callable == 0 { 0 } else { 3 };
+        // A definition may be called at many places, and what it has is then as many times more.
+        let called = self.callable < DEFINITIONS.len();
         match self.tape.below(13 + calls) {
-            0..=2 => S::operation(&mut C::pool(pools).one, sheet, self.tape),
-            3 | 4 => S::operation(&mut C::pool(pools).many, sheet, self.tape),
+            0 | 1 => S::operation(&mut C::pool(pools).one, sheet, self.tape),
+            3 => S::operation(&mut C::pool(pools).many, sheet, self.tape),
+            4 if called => S::operation(&mut C::pool(pools).many, sheet, self.tape),
+            4 => {
+                let many = &mut C::pool(pools).many;
+                let heard = many.pick(sheet, self.tape);
+                many.aside(heard, sheet, self.tape);
+            }
             5 => {
                 let one = &mut C::pool(pools).one;
                 match self.tape.below(3) {
@@ -632,7 +662,7 @@ impl<'t, 'c> Growth<'t, 'c> {
                     _ => S::across(one, many, &Spans::whole(), sheet, self.tape),
                 }
             }
-            7 => match self.tape.below(5) {
+            2 | 7 => match self.tape.below(5) {
                 0 => self.earlier::<S, C, F, S::Value, 1>(sheet, pools, one, one),
                 1 => self.earlier::<S, C, F, S::Other, 1>(sheet, pools, one, one),
                 2 => self.earlier::<S, C, F, bool, 1>(sheet, pools, one, one),
@@ -650,12 +680,12 @@ impl<'t, 'c> Growth<'t, 'c> {
                 match self.tape.below(4) {
                     0 => self.of_runs::<S, C, PLACES, PLACES>(sheet, pool),
                     1 => self.of_runs::<S, C, DOUBLE, PLACES>(sheet, pool),
+                    _ if called => self.of_runs::<S, C, PLACES, FEW>(sheet, pool),
                     _ => self.of_runs::<S, C, LONG, FEW>(sheet, pool),
                 }
             }
             13 | 14 => self.call(sheet, C::pool(pools)),
-            // A definition may be called at many places itself, and its places are then as many times more.
-            _ if self.callable < DEFINITIONS.len() => {
+            _ if called => {
                 self.of_size::<S, C, FEW>(sheet, &mut C::pool(pools).one);
             }
             _ => match self.tape.below(5) {
@@ -707,6 +737,18 @@ impl<'t, 'c> Growth<'t, 'c> {
         many.held::<S::Value>(sheet, self.tape);
         few.held::<S::Value>(sheet, self.tape);
         self.in_runs(sheet, &mut many, &mut few);
+        for _ in 0..2 {
+            S::across(&mut few, &mut many, &self.tape.runs(), sheet, self.tape);
+        }
+        S::operation(&mut few, sheet, self.tape);
+        if self.callable == DEFINITIONS.len() {
+            // The truth hears places in runs, so the loop that has the side may be before the one that has the truth.
+            let heard = few.pick::<S::Value>(sheet, self.tape);
+            let heard = heard.along(&self.tape.runs());
+            many.aside(heard, sheet, self.tape);
+        }
+        S::across(&mut pool.one, &mut few, &Spans::whole(), sheet, self.tape);
+        S::across(&mut pool.one, &mut many, &Spans::whole(), sheet, self.tape);
         self.in_runs(sheet, &mut pool.many, &mut few);
     }
 
