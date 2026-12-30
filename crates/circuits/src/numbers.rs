@@ -4,6 +4,7 @@
 mod coded;
 mod exponent;
 pub(crate) mod operations;
+mod powers;
 
 use std::ops;
 

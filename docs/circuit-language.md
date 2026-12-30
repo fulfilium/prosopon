@@ -163,7 +163,7 @@ place `n` is in lane `n mod 8`, and each lane and the sum of the lanes begin at 
 WebAssembly has the bits of a number and an exact product with a power of two, so a function there gives the same.
 
 Sines, exponentials and powers are definitions in the language, from these. The platforms do not agree on their last bits,
-and the strings write their own for that reason already.
+and the strings write their own for that reason already. `exp`, `ln` and `power` stand in `circuits::numbers`.
 
 **A fulfillment is written with this set.** A term of the Prodrome is made of means, offsets, curves and deadlines, and each
 of these is a definition or a function over `f64` and truths. It brings no set of its own and no construct. §11 says how, and
@@ -226,14 +226,14 @@ ln(x: f64) -> out: f64
   out    = whole * 0.6931471805599453 + 2 * part * series
 ```
 
-In Rust it is a function for the key, which has the string, and one each for `hammer`, `power`, `exp` and `ln`, with the
-operations of §5. The body of each of these four is a `define` (§8), so the text has it as a definition, after the
+In Rust it is a function for the key, which has the string, and one for `hammer`, with the operations of §5. `power`, `exp`
+and `ln` are methods of `circuits::numbers`, because a mean (§11) needs them too. The body of each of these four is a `define` (§8), so the text has it as a definition, after the
 circuit that calls it. `positive` is a function without a `define`, and leaves its `if wind > 0` in `winding`. The two
 series are written by a `fold`. The string of the key is eight modes at once and calls one hammer for all of them, so no
 definition here is on one place and called with eight.
 
-Another series can be put into `exp` from outside, with `Circuit::replace`. With three terms the key gives other samples,
-and a count of the ticks that stands beside the key keeps its class.
+Another `power` can be put in from outside, with `Circuit::replace`. With a square root in its place the key gives other
+samples, and a count of the ticks that stands beside the key keeps its class.
 
 `strike` is heard in `out` after one tick, and `cos` in the same tick, by `Definition::delay`. A tick takes 237 operations, by
 `Circuit::work`. A bank of eight counts eight for each of its equations, and both sides of an `if` count.
@@ -285,7 +285,7 @@ two ways: with its calls, and with the function of Rust that writes a definition
 | a circuit in which a shared value is written out at each use has the run of the one that shares it, and each copy is in the class of its original by `Circuit::same` | the same kind of circuits |
 | a circuit started again is a new one that hears its inputs from there, also in what it calls | 500 random circuits on one clock |
 | the circuit of §6 is the looper's hammer on a group of eight modes, and its text is the one above | 48,000 samples |
-| another series in `exp` is heard in the key, and a count beside the key keeps its class | the circuit of §6 with a count beside it |
+| another `power` is heard in the key, and a count beside the key keeps its class | the circuit of §6 with a count beside it |
 | a change of one input from some tick on is not heard in a layer before that tick and the layer's delay from the input | the circuits on two clocks |
 | what `Circuit::same` pairs has the same value at each tick, also within one circuit | the circuits on two clocks, each beside itself with one equation changed, of its own or of a definition: a constant, another first value, the other way of a choice, or another operation |
 | the work of a tick is how many operations the meaning of §1 does for it, worked out on the circuit that has no calls | the circuits on two clocks |
@@ -463,8 +463,8 @@ What follows:
   it. `calls` gives each `Call` with its `definition`, the layers that its `inputs` hear and those that are its `outputs`,
   so a reading that goes on into what a circuit calls is one function of a definition. `names` gives the layers that the
   text names, and `equations` the text of one definition, without those that it calls (the law is in §7).
-- **A call is a call of a function in Rust.** `power(middle, half)` is written so. The body of the function says
-  `define("power", (("x", "y"), "out"), (x, y), |_, (x, y)| exp(y * ln(x)))`, and Rust refuses a body that uses a signal of
+- **A call is a call of a function in Rust.** `middle.power(half)` is written so. The body of the function says
+  `define("power", (("x", "y"), "out"), (x, y), |_, (x, y)| (y * x.ln()).exp())`, and Rust refuses a body that uses a signal of
   the caller. The body runs at each call, and what it gives is compared. So when one function gives other equations at its
   second call, because of a number it was given, that is a second definition, and the text calls it `power2`. Two functions
   that give one name to other equations are two definitions for the same reason. A function without `define` leaves its
