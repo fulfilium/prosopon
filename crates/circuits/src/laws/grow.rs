@@ -468,17 +468,22 @@ impl<'p, S: Grows, C: Clock, const N: usize> Shelves<'p, S, C, N> {
         self.put(choose(when, then, otherwise));
     }
 
-    /// A choice with operations that only one of its sides hears.
-    fn aside(&mut self, sheet: Sheet<'p, S>, tape: &mut Tape<'_>) {
+    /// A choice by a test of `heard`, with operations that only one of its sides hears.
+    fn aside(
+        &mut self,
+        heard: Signal<'p, S, C, S::Value, N>,
+        sheet: Sheet<'p, S>,
+        tape: &mut Tape<'_>,
+    ) {
         let mut inside = Shelves::new();
         inside.put(self.pick::<S::Value>(sheet, tape));
         inside.put(self.pick::<S::Other>(sheet, tape));
         inside.put(self.pick::<bool>(sheet, tape));
-        for _ in 0..12 {
+        for _ in 0..10 {
             S::operation(&mut inside, sheet, tape);
         }
-        let when = self.pick(sheet, tape);
         let (one, other) = (inside.pick::<S::Value>(sheet, tape), self.pick(sheet, tape));
+        let when = S::Value::test(heard, self.pick(sheet, tape));
         self.put(match tape.below(2) {
             0 => choose(when, one, other),
             _ => choose(when, other, one),
@@ -634,7 +639,11 @@ impl<'t, 'c> Growth<'t, 'c> {
             0 | 1 => S::operation(&mut C::pool(pools).one, sheet, self.tape),
             3 => S::operation(&mut C::pool(pools).many, sheet, self.tape),
             4 if called => S::operation(&mut C::pool(pools).many, sheet, self.tape),
-            4 => C::pool(pools).many.aside(sheet, self.tape),
+            4 => {
+                let many = &mut C::pool(pools).many;
+                let heard = many.pick(sheet, self.tape);
+                many.aside(heard, sheet, self.tape);
+            }
             5 => {
                 let one = &mut C::pool(pools).one;
                 match self.tape.below(3) {
@@ -732,6 +741,12 @@ impl<'t, 'c> Growth<'t, 'c> {
             S::across(&mut few, &mut many, &self.tape.runs(), sheet, self.tape);
         }
         S::operation(&mut few, sheet, self.tape);
+        if self.callable == DEFINITIONS.len() {
+            // The truth hears places in runs, so the loop that has the side may be before the one that has the truth.
+            let heard = few.pick::<S::Value>(sheet, self.tape);
+            let heard = heard.along(&self.tape.runs());
+            many.aside(heard, sheet, self.tape);
+        }
         S::across(&mut pool.one, &mut few, &Spans::whole(), sheet, self.tape);
         S::across(&mut pool.one, &mut many, &Spans::whole(), sheet, self.tape);
         self.in_runs(sheet, &mut pool.many, &mut few);

@@ -79,17 +79,12 @@ pub fn steps<S: Compiles>(
 ) -> Vec<Step> {
     let over = |id: Id| over(table, sizes, id);
     let heard = heard(table, sizes, roots);
-    let tests = |id: &Id, inside: bool| {
-        let tests = heard[id].iter().copied();
-        let in_loop = |truth| table.node(truth).places != 1 && over(truth).is_some();
-        let tests = tests.filter(|(truth, _)| in_loop(*truth) == inside);
-        (*id, tests.collect::<Heard>())
-    };
-    let outside = heard.keys().map(|id| tests(id, false)).collect();
-    let mut steps = in_order(table, sizes, &outside, over);
+    let in_loop = |truth: Id| table.node(truth).places != 1 && over(truth).is_some();
+    let mut steps = in_order(table, sizes, &heard, |truth| !in_loop(truth), over);
     loops(&mut steps, &|steps| {
-        let inside = layers(steps).iter().map(|id| tests(id, true)).collect();
-        in_order(table, sizes, &inside, |_| None)
+        let layers = layers(steps).into_iter();
+        let inside = layers.map(|id| (id, heard[&id].clone())).collect();
+        in_order(table, sizes, &inside, in_loop, |_| None)
     });
     steps
 }
@@ -129,13 +124,30 @@ pub fn joined<S: Set>(table: &Table<S>, sizes: &BTreeSet<usize>, id: Id) -> Opti
     (one && whole && sizes.contains(places)).then_some(*places)
 }
 
-/// The steps that work out these layers, each inside its tests, and in a loop when `over` says over how many places.
+/// Where the next layer goes, the best first: in the loop that is open, in no loop, or in one that begins with it. So the
+/// next loop has all it can.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Stands {
+    InOpen,
+    Alone,
+    InNext,
+}
+
+/// The steps that work out these layers, each inside those of its tests whose truth `tested` takes, and in a loop when `over`
+/// says over how many places. A layer comes after the truths of its other tests too, because the loop that it is in tests
+/// them.
 fn in_order<S: Set>(
     table: &Table<S>,
     sizes: &BTreeSet<usize>,
     heard: &BTreeMap<Id, Heard>,
+    tested: impl Fn(Id) -> bool,
     over: impl Fn(Id) -> Option<usize>,
 ) -> Vec<Step> {
+    let tests = heard.iter().map(|(id, tests)| {
+        let tests = tests.iter().copied().filter(|(truth, _)| tested(*truth));
+        (*id, tests.collect())
+    });
+    let opened: BTreeMap<Id, Heard> = tests.collect();
     let joined = |id: Id| joined(table, sizes, id).is_some();
     let step = |id: Id| {
         if joined(id) {
@@ -149,12 +161,13 @@ fn in_order<S: Set>(
     let mut next = BTreeMap::<Id, Vec<Id>>::new();
     // Those that wait for nothing more, by their tests and by the places of their loop.
     let mut ready = BTreeMap::<(&Heard, Option<usize>), BTreeSet<Id>>::new();
-    for (id, tests) in heard {
+    for (id, all) in heard {
         let parts = table.parts(*id).into_iter();
-        let needs = parts.chain(tests.iter().map(|(truth, _)| *truth));
+        let needs = parts.chain(all.iter().map(|(truth, _)| *truth));
         let needs: BTreeSet<Id> = needs.filter(|part| heard.contains_key(part)).collect();
         if needs.is_empty() {
-            ready.entry((tests, over(*id))).or_default().insert(*id);
+            let group = (&opened[id], over(*id));
+            ready.entry(group).or_default().insert(*id);
         }
         waits.insert(*id, needs.len());
         for need in needs {
@@ -171,9 +184,8 @@ fn in_order<S: Set>(
     // How many are before each layer, and those of the loop that is open.
     let mut done = BTreeMap::<Id, usize>::new();
     let mut inside = BTreeSet::<Id>::new();
-    // The first of those that need the fewest tests opened and closed: of the loop that is open, or else of no loop, so that
-    // the next loop has all it can.
-    while let Some(((_, opens), id, stay, (tests, places))) = ready
+    // The first of those that need the fewest tests opened and closed, and of them of those that stand best.
+    while let Some(((_, stands), id, stay, (tests, places))) = ready
         .iter()
         .filter_map(|((tests, places), ids)| {
             let stays = open.iter().take_while(|(test, _)| tests.contains(test));
@@ -182,16 +194,16 @@ fn in_order<S: Set>(
                 let mut heard = table.hears(**id).into_iter();
                 joined(**id) || !heard.any(|(part, runs)| runs.is_some() && inside.contains(&part))
             };
-            let (opens, first) = match (places, steps.last()) {
+            let (stands, first) = match (places, steps.last()) {
                 (Some(places), Some(Step::Loop(open, _))) if places == open => {
                     let joins = ids.iter().find(joins);
-                    joins.map_or((2, ids.first()?), |id| (0, id))
+                    joins.map_or((Stands::InNext, ids.first()?), |id| (Stands::InOpen, id))
                 }
-                (None, _) => (1, ids.first()?),
-                (Some(_), _) => (2, ids.first()?),
+                (None, _) => (Stands::Alone, ids.first()?),
+                (Some(_), _) => (Stands::InNext, ids.first()?),
             };
             let tested = open.len() + tests.len() - 2 * stay;
-            Some(((tested, opens), *first, stay, (*tests, *places)))
+            Some(((tested, stands), *first, stay, (*tests, *places)))
         })
         .min()
     {
@@ -199,15 +211,15 @@ fn in_order<S: Set>(
             close(&mut steps, test);
         }
         let is_open = |test: &(Id, bool)| open.iter().any(|(open, _)| open == test);
-        let mut opened: Vec<_> = tests.iter().filter(|test| !is_open(test)).collect();
+        let mut begun: Vec<_> = tests.iter().filter(|test| !is_open(test)).collect();
         // One that another test stands inside is worked out first.
-        opened.sort_by_key(|(truth, _)| done.get(truth));
-        for test in opened {
+        begun.sort_by_key(|(truth, _)| done.get(truth));
+        for test in begun {
             open.push((*test, std::mem::take(&mut steps)));
         }
         match (places, steps.last_mut()) {
             (None, _) => steps.push(step(id)),
-            (Some(places), Some(Step::Loop(open, layers))) if places == *open && opens == 0 => {
+            (Some(_), Some(Step::Loop(_, layers))) if stands == Stands::InOpen => {
                 layers.push(step(id));
                 inside.insert(id);
             }
@@ -227,7 +239,7 @@ fn in_order<S: Set>(
             let left = waits.get_mut(&after).expect("each layer waits");
             *left -= 1;
             if *left == 0 {
-                let group = (&heard[&after], over(after));
+                let group = (&opened[&after], over(after));
                 ready.entry(group).or_default().insert(after);
             }
         }
@@ -320,13 +332,14 @@ fn heard<S: Compiles>(
     heard
 }
 
-/// Whether a truth can be tested where a layer is worked out: it has one place, or the layer has its places and is worked
-/// out with them. A layer that joins places has its own only at the ends of runs.
+/// Whether a truth can be tested where a layer is worked out: it has one place, or it has some, and the layer has as many and
+/// is worked out with them. A layer that joins places has its own only at the ends of runs.
 fn can_test<S: Set>(table: &Table<S>, sizes: &BTreeSet<usize>, truth: Id, id: Id) -> bool {
     let places = |id: Id| table.node(id).places;
     let over = |id: Id| over(table, sizes, id);
     let with = || (places(truth), over(truth)) == (places(id), over(id));
-    places(truth) == 1 || (joined(table, sizes, id).is_none() && with())
+    let some = places(truth) > 0;
+    places(truth) == 1 || (some && joined(table, sizes, id).is_none() && with())
 }
 
 /// The layer that a truth has its values from: when all its places have the value of one, that one.

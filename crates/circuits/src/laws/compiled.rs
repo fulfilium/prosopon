@@ -9,10 +9,11 @@ use proptest::test_runner::TestRunner;
 use super::engine::Plays;
 use super::grow::{self, Calls, Drawn, Tape, Told, Two};
 use super::{Heard, TICKS, choices, clocks, history, sample};
-use crate::circuit::{Circuit, ClockName, Faces};
+use crate::circuit::{Circuit, ClockName, Faces, On};
 use crate::layer::Id;
 use crate::numbers::Numbers;
 use crate::set::Answers;
+use crate::signal::choose;
 use crate::wasm::order::{self, Step};
 use crate::wasm::{Before, Begins, Blocks, Compiled, Lane, sizes};
 
@@ -157,6 +158,17 @@ proptest! {
     fn of_random_circuits(tape in choices(300), order in order_in_runs(), ports in choices(200), lengths in choices(TICKS)) {
         a_compiled_circuit_gives_the_bits_of_the_run(&tape, &order, &ports, &lengths)?;
     }
+}
+
+/// The random circuits seldom have a choice between rows without a place that has enough to work out for a test.
+#[test]
+fn a_choice_between_no_places_compiles() {
+    type Empty = On<grow::Sound, [f32; 0], [f32; 0]>;
+    let circuit = Circuit::<Numbers, Empty>::new("empty", ("x", "y"), |sheet, x| {
+        let worked_out = (0..8).fold(x, |x, _| x * x);
+        choose(x.above(sheet.always(0.0)), worked_out, x)
+    });
+    Plays::new(&circuit.compile());
 }
 
 /// The loops of the function for each clock, each with its steps.
