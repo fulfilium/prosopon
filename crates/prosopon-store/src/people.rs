@@ -330,10 +330,9 @@ impl Believes<Signed> for People {
         &mut self,
         objects: &mut Objects<E, Signed>,
         change: impl FnOnce(&mut Self, &mut Objects<E, Signed>),
-    ) -> Result<(), String> {
+    ) {
         self.pass();
         change(self, objects);
-        Ok(())
     }
 
     fn join<E: Schema>(

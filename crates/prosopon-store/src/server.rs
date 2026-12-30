@@ -332,10 +332,9 @@ impl<P: Proves> Believes<P> for Server {
         &mut self,
         objects: &mut Objects<E, P>,
         change: impl FnOnce(&mut Self, &mut Objects<E, P>),
-    ) -> Result<(), String> {
+    ) {
         self.settled();
         change(self, objects);
-        Ok(())
     }
 
     fn join<E: Schema>(
