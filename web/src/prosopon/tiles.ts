@@ -128,9 +128,11 @@ export namespace tiles {
     pressed: Element | null
   }
 
-  type Mark = { readonly root: HTMLElement; placed: string; drew: string }
+  // An element of the lines' layer, and what it lets go of as it is removed.
+  type Made = { readonly root: HTMLElement; readonly gone: () => void }
+  type Mark = Made & { placed: string; drew: string }
   // A mark the drawing names: `drew` is what `fill` writes, compared before it is written again.
-  type Want = { readonly key: string; readonly rect: Area; readonly drew: string; readonly make: () => HTMLElement; readonly fill: (e: HTMLElement) => void }
+  type Want = { readonly key: string; readonly rect: Area; readonly drew: string; readonly make: () => Made; readonly fill: (e: HTMLElement) => void }
 
   // Nothing drawn yet; the tiles of an address; or a page that could not load, drawn alone until the address moves.
   type State<M> = { readonly type: "Waiting" } | { readonly type: "Tiles"; readonly address: string; readonly circuit: M } | { readonly type: "Failed" }
@@ -224,11 +226,12 @@ export namespace tiles {
     const tileOf = (d: Drawn<L>): placing.Tile => ({ id: d.key, rect: d.rect, fill: d.fill })
     const placeOf = (d: Drawn<L>): string => [at(d.rect), placing.inset(tileOf(d), 16)].filter(x => x !== "").join(";")
 
+    const unmark = (m: Mark): void => (m.root.remove(), m.gone())
     const mark = (want: readonly Want[]): void => {
       const named = new Set(want.map(w => w.key))
-      for (const [k, m] of marks) if (!named.has(k)) (m.root.remove(), marks.delete(k))
+      for (const [k, m] of marks) if (!named.has(k)) (unmark(m), marks.delete(k))
       want.forEach(({ key, rect, drew, make, fill }, i) => {
-        const m = marks.get(key) ?? { root: make(), placed: "", drew: "" }
+        const m = marks.get(key) ?? { ...make(), placed: "", drew: "" }
         marks.set(key, m)
         m.placed = restyle(m.root, m.placed, at(rect))
         if (m.drew !== drew) (fill(m.root), (m.drew = drew))
@@ -319,7 +322,7 @@ export namespace tiles {
             key: `row ${r.node.join(".")}`,
             rect: r.rect,
             drew: JSON.stringify(r.crumbs),
-            make: () => element("nav", { class: names.of("crumbs"), "aria-label": words.crumbs }),
+            make: () => ({ root: element("nav", { class: names.of("crumbs"), "aria-label": words.crumbs }), gone: () => {} }),
             fill: e => e.replaceChildren(...spec.crumbs(r)),
           }),
         ),
@@ -419,9 +422,9 @@ export namespace tiles {
       })
 
     // A divider. Dragged, its line moves as far as the pointer does, from where it was drawn as the press began; it is
-    // kept where it is let go, and Escape or a press the browser takes away puts it back. A tap on the handle and the keys
-    // step it. Where a line may stop is `tiles::Divider::pulled`'s to say.
-    function divider(): HTMLElement {
+    // kept where it is let go, and Escape, a press the browser takes away or a drawing without the line puts it back. A
+    // tap on the handle and the keys step it. Where a line may stop is `tiles::Divider::pulled`'s to say.
+    function divider(): Made {
       const e = element("div", { class: names.of("tileline"), role: "separator", tabindex: "0", "aria-label": words.divider })
       // No press; a press not yet moved past a tap's slop, by its pointer, from where it went down, on which line, and
       // whether it went down on the handle; or a drag of the line by its pointer, now `at`. A second finger is not the press.
@@ -493,7 +496,7 @@ export namespace tiles {
         k.preventDefault()
         pull(l, by)
       })
-      return e
+      return { root: e, gone: putBack }
     }
 
     type Arranged = { readonly room: Room; readonly drawing: Drawing<L> }
@@ -514,9 +517,9 @@ export namespace tiles {
       live.forEach(leave)
       live = []
       counted()
+      marks.forEach(unmark)
       marks.clear()
       dividers.clear()
-      lines.replaceChildren()
     }
 
     // Which of the pages running `at` keeps (`tiles::running_kept`): each it draws and the `keep` drawn last of those behind,
