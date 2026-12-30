@@ -44,6 +44,8 @@ pub struct Objects<E: Schema, P: Proves> {
     /// The writes of other actors that the device gave and that nobody has signed here yet. No other holder hears of
     /// them, because it would drop them.
     unproved: BTreeSet<Hash>,
+    /// Objects that came in and have no print, see [`Self::printed`].
+    unprinted: BTreeSet<Hash>,
     waits: Waits,
 }
 
@@ -59,6 +61,7 @@ impl<E: Schema, P: Proves> Clone for Objects<E, P> {
             refused: self.refused.clone(),
             unsigned: self.unsigned.clone(),
             unproved: self.unproved.clone(),
+            unprinted: self.unprinted.clone(),
             waits: self.waits.clone(),
         }
     }
@@ -77,6 +80,7 @@ impl<E: Schema, P: Proves> Objects<E, P> {
             refused: BTreeMap::new(),
             unsigned: BTreeSet::new(),
             unproved: BTreeSet::new(),
+            unprinted: BTreeSet::new(),
             waits: Waits::default(),
         }
     }
@@ -115,8 +119,8 @@ impl<E: Schema, P: Proves> Objects<E, P> {
         &self.history
     }
 
-    /// The history as another holder may hear of it: without what waits and what nobody has signed yet, and without what
-    /// rests on either.
+    /// The history as another holder may hear of it: without what waits, what nobody has signed yet and what has no
+    /// print, and without what rests on any of these.
     pub(crate) fn offered(&self) -> Cow<'_, Dag<E>> {
         let mut names: BTreeSet<Hash> = self.unsigned.union(&self.unproved).copied().collect();
         if !names.is_empty() {
@@ -126,6 +130,7 @@ impl<E: Schema, P: Proves> Objects<E, P> {
             }
         }
         names.extend(self.waits.waiting());
+        names.extend(&self.unprinted);
         without(&self.history, names)
     }
 
@@ -313,11 +318,13 @@ impl<E: Schema, P: Proves> Objects<E, P> {
         &mut self,
         texts: impl IntoIterator<Item = impl Into<Vec<u8>>>,
         refused: BTreeMap<Hash, String>,
-    ) {
+    ) -> BTreeSet<Hash> {
         let mut arrived = self.new_of(texts);
         let signed = self.signed(&arrived);
         arrived.retain(|name, object| !P::needs(object) || signed.contains(name));
+        let came = arrived.keys().copied().collect();
         self.join(arrived, refused);
+        came
     }
 
     /// Joins `texts` from where only this person writes, and the words that holders refused objects in. Of what has no
@@ -327,8 +334,11 @@ impl<E: Schema, P: Proves> Objects<E, P> {
         &mut self,
         texts: impl IntoIterator<Item = impl Into<Vec<u8>>>,
         refused: BTreeMap<Hash, String>,
-    ) {
-        self.restores(self.new_of(texts), refused);
+    ) -> BTreeSet<Hash> {
+        let arrived = self.new_of(texts);
+        let came = arrived.keys().copied().collect();
+        self.restores(arrived, refused);
+        came
     }
 
     /// As [`Self::restore`], of `texts` that are all there is. So nobody will ever sign a write of another actor that
@@ -345,6 +355,25 @@ impl<E: Schema, P: Proves> Objects<E, P> {
             !P::needs(object) || signed.contains(name) || object.event().is_none_or(mine)
         });
         self.restores(arrived, refused);
+    }
+
+    /// Notes which of `came`, objects that just came in, have no print: a schema's reader that keeps less than a
+    /// print holds makes none (prodrome law 209). A letter sends prints, so [`Self::offered`] leaves these out. A husk,
+    /// held by its name alone, is not one of them.
+    ///
+    /// # Errors
+    /// One of `came` has no print.
+    pub(crate) fn printed(&mut self, came: &BTreeSet<Hash>) -> Result<(), String> {
+        let held = self.held.dag();
+        let unprinted = came
+            .iter()
+            .filter(|name| held.get(name).is_some() && held.print(name).is_none());
+        let unprinted: Vec<Hash> = unprinted.copied().collect();
+        self.unprinted.extend(&unprinted);
+        match unprinted.first() {
+            Some(name) => Err(format!("object {name} has no print to send")),
+            None => Ok(()),
+        }
     }
 
     fn restores(

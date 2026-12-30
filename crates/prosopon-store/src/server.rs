@@ -173,9 +173,9 @@ pub struct Server {
     told: Told,
     /// The last letter that was read before the latest change. The peer is past its place.
     ///
-    /// A copy numbers its letters as the shelf that it was copied from does, so of the two only one is posted from: a
-    /// copy is for a trial that nothing is posted from, as in [`Shelf::comes_in`], or it takes the first one's place
-    /// after the first one's letter was read, as [`Live`](viewtree::live::Live) reads after each step.
+    /// A copy numbers its letters as the shelf that it was copied from does, so only one of the two is posted from:
+    /// the other is for a trial, as in [`Shelf::comes_in`], or the copy was made after the first one's letter for its
+    /// latest state was read, as [`Live`](viewtree::live::Live) reads it after each step, and it replaces the first.
     given: Posted,
     /// The letter for this state, once it was read.
     says: OnceCell<Posted>,
@@ -254,9 +254,10 @@ impl Server {
         let Posted(Letter { report, prints }) = &answer.letter;
         let refused = named_words(&answer.refused)?;
         self.settled();
-        objects.take(prints.iter().map(String::as_str), refused);
+        let came = objects.take(prints.iter().map(String::as_str), refused);
         self.told.reports(names(report), objects.held());
         self.told.peer.hear(report.clone());
+        objects.printed(&came)?;
         Ok(Joined::Took)
     }
 }

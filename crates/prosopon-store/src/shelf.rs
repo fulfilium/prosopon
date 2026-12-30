@@ -327,6 +327,7 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
     fn device(&mut self, line: &Line) -> Result<Joined, String> {
         match line {
             Line::Opened { things } | Line::Heard { things } => {
+                let mut came = BTreeSet::new();
                 self.others.change(&mut self.objects, |others, objects| {
                     let mut refused = BTreeMap::new();
                     for note in things.iter().filter_map(Note::read) {
@@ -360,8 +361,9 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
                             }
                         }
                     }
-                    objects.restore(things.iter().map(Thing::bytes), refused);
+                    came = objects.restore(things.iter().map(Thing::bytes), refused);
                 });
+                self.objects.printed(&came)?;
                 self.keep(things);
                 Ok(Joined::Brought)
             }
@@ -370,9 +372,11 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
                 Ok(Joined::Took)
             }
             Line::Signed { things } => {
+                let mut came = BTreeSet::new();
                 self.others.change(&mut self.objects, |_, objects| {
-                    objects.take(things.iter().map(Thing::bytes), BTreeMap::new());
+                    came = objects.take(things.iter().map(Thing::bytes), BTreeMap::new());
                 });
+                self.objects.printed(&came)?;
                 self.follow();
                 Ok(Joined::Brought)
             }
@@ -528,7 +532,7 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
     /// each write of theirs in it that nobody signed.
     ///
     /// # Errors
-    /// A name in the record is not a name, or what is held has no honest reading.
+    /// A name in the record is not a name.
     pub fn comes_in(&self, record: &Record) -> Result<CameIn, String> {
         let mut with = self.clone();
         let refused = named_words(&record.refused)?;
@@ -561,7 +565,7 @@ impl<R: Recorded, O: Believes<Signed>> Shelf<R, Signed, O> {
     /// Signs with `secret` what this shelf gives its device to sign, in a program that has the secret itself.
     ///
     /// # Errors
-    /// Those of [`signed`], and the history has no honest reading.
+    /// Those of [`signed`], and a signature has no print.
     pub fn sign(&mut self, secret: &Secret) -> Result<(), String> {
         let unsigned = self.objects.unsigned().into_iter();
         let things = unsigned.map(|unsigned| signed(&unsigned, secret));
