@@ -505,6 +505,8 @@ circuit.
 3. The looper's page: the equations of a string beside its sound and its diagram, with the signals on its wires. Nothing
    is typed in.
 4. Done: a fulfillment and what it judges, in one arithmetic (§11). It brought no set and no construct.
+5. Being built: a definition used at each of many places, each with its own state, compiled as one loop. The looper's
+   strings need it: written out, their 1,293 groups of partials pass what a function of a module may hold (§8).
 
 ## 10. Not taken
 
