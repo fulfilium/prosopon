@@ -80,10 +80,10 @@ impl Held for f64 {
 }
 
 fn arithmetic<K: Numeric + Held>(of: &Over<K>, is: &Instructions, code: &mut Code<'_>) {
-    match *of {
+    match of {
         Arithmetic::Of(sign, x, y) => {
-            code.at(x);
-            code.at(y);
+            code.at(*x);
+            code.at(*y);
             code.both(match sign {
                 Sign::Add => is.add,
                 Sign::Subtract => is.subtract,
@@ -92,7 +92,7 @@ fn arithmetic<K: Numeric + Held>(of: &Over<K>, is: &Instructions, code: &mut Cod
             });
         }
         Arithmetic::Root(x) => {
-            code.at(x);
+            code.at(*x);
             code.both(is.root);
         }
         Arithmetic::Sum(x) => code.all(x, &K::NOTHING, is.add),
@@ -114,10 +114,10 @@ const LOW_OF_EACH: [u8; w::VECTOR] = [0, 1, 2, 3, 8, 9, 10, 11, 16, 17, 18, 19, 
 
 impl Coded for Narrow {
     fn code(&self, code: &mut Code<'_>) {
-        match *self {
-            Narrow::Arithmetic(of) => arithmetic(&of, &F32, code),
+        match self {
+            Narrow::Arithmetic(of) => arithmetic(of, &F32, code),
             Narrow::OfWide(x) => code.halves(LOW, |code| {
-                code.at(x);
+                code.at(*x);
                 code.both(NARROW);
             }),
         }
@@ -126,18 +126,18 @@ impl Coded for Narrow {
 
 impl Coded for Wide {
     fn code(&self, code: &mut Code<'_>) {
-        match *self {
-            Wide::Arithmetic(of) => arithmetic(&of, &F64, code),
+        match self {
+            Wide::Arithmetic(of) => arithmetic(of, &F64, code),
             Wide::OfNarrow(x) => {
-                code.low(x);
+                code.low(*x);
                 code.both(WIDE);
             }
             Wide::Floor(x) => {
-                code.at(x);
+                code.at(*x);
                 code.both(F64_FLOOR);
             }
-            Wide::Exponent(x) => exponent(x, code),
-            Wide::Scale(x, n) => scale(x, n, code),
+            Wide::Exponent(x) => exponent(*x, code),
+            Wide::Scale(x, n) => scale(*x, *n, code),
         }
     }
 }

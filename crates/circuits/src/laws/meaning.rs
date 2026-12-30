@@ -4,6 +4,7 @@
 use std::any::Any;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::iter;
 use std::rc::Rc;
 
 use super::grow::Grows;
@@ -27,12 +28,15 @@ pub struct There<'a, S: Grows> {
 
 impl<S: Grows> There<'_, S> {
     pub fn at<K: Kind<S>>(&self, part: At<K>) -> K {
-        self.meaning.at(part, self.place, self.tick)
+        self.meaning.at(&part, self.place, self.tick)
     }
 
-    pub fn all<K: Kind<S>>(&self, part: All<K>) -> Vec<K> {
-        let places = 0..self.meaning.table.node(part.id()).places;
-        places
+    /// The lengths say where a run begins: after all that are before it.
+    pub fn all<K: Kind<S>>(&self, part: &All<K>) -> Vec<K> {
+        let mut lengths = part.runs().lengths();
+        let start: usize = lengths.by_ref().take(self.place).sum();
+        let length = lengths.next().expect("each place has a run");
+        (start..start + length)
             .map(|place| self.meaning.at(part, place, self.tick))
             .collect()
     }
@@ -178,7 +182,7 @@ impl<'a, S: Grows> Meaning<'a, S> {
                 Shape::Is
                 | Shape::Choose { .. }
                 | Shape::Earlier(_)
-                | Shape::Each(_)
+                | Shape::Each(..)
                 | Shape::Operation,
                 _,
             ) => {
@@ -193,7 +197,7 @@ impl<'a, S: Grows> Meaning<'a, S> {
         }
     }
 
-    fn at<K: Kind<S>, Heard>(&self, at: At<K, Heard>, place: usize, tick: usize) -> K {
+    fn at<K: Kind<S>, Heard>(&self, at: &At<K, Heard>, place: usize, tick: usize) -> K {
         let value = S::answer(&self.value(at.id(), place, tick), Value);
         *value.downcast().expect("a layer has one kind")
     }
@@ -243,10 +247,15 @@ where
                 let clock = |id| meaning.table.node(id).clock;
                 match meaning.before(clock(there.id), tick, clock(of.id())) {
                     0 => first.clone(),
-                    ticks => meaning.at(*of, there.place, ticks - 1),
+                    ticks => meaning.at(of, there.place, ticks - 1),
                 }
             }
-            Layer::Each(one) => meaning.at(*one, 0, tick),
+            Layer::Each(one, runs) => {
+                let lengths = runs.lengths().enumerate();
+                let mut owners = lengths.flat_map(|(run, length)| iter::repeat_n(run, length));
+                let owner = owners.nth(there.place);
+                meaning.at(one, owner.expect("each place has a run"), tick)
+            }
             Layer::Operation(operation) => operation.meant(&there),
         }))
     }
@@ -259,7 +268,7 @@ pub fn constant<S: Set, K: Kind<S>>(layer: &Layer<S, K>) -> &K {
         Layer::Input
         | Layer::Choose { .. }
         | Layer::Earlier { .. }
-        | Layer::Each(_)
+        | Layer::Each(..)
         | Layer::Operation(_)
         | Layer::Output { .. } => unreachable!("a value is a constant"),
     }

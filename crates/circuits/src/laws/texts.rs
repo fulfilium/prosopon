@@ -10,12 +10,13 @@ use proptest::prelude::*;
 use super::grow::{self, Another, Calls, Drawn, Frame, Grows, Shelves, Sound, Tape, Told};
 use super::meaning::{Meant, There};
 use crate::circuit::{Circuit, Definition, On};
-use crate::layer::{All, At, Id, Shape};
+use crate::layer::{All, At, Id, Shape, To};
 use crate::readings::Counted;
 use crate::run::{Does, Here};
 use crate::set::{Kind, Operation};
 use crate::signal::{Given, Sheet, Signal, choose, delay, latest};
-use crate::text::{Close, Constant, Piece, Writes, Written};
+use crate::spans::Spans;
+use crate::text::{Close, Constant, Parts, Piece, Writes, Written};
 
 /// Texts, which are put after each other.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -33,7 +34,7 @@ const LONGEST: usize = 32;
 pub enum Put {
     /// The first text put after the second.
     After(At<String>, At<String>),
-    /// All places, one after the other.
+    /// A run of places, one after the other.
     Joined(All<String>),
 }
 
@@ -49,7 +50,7 @@ impl Kind<Texts> for String {
 }
 
 impl Operation for Put {
-    fn moved(&self, to: &dyn Fn(Id) -> Id) -> Self {
+    fn moved(&self, to: &To<'_>) -> Self {
         match self {
             Put::After(x, y) => Put::After(x.moved(to), y.moved(to)),
             Put::Joined(x) => Put::Joined(x.moved(to)),
@@ -58,7 +59,7 @@ impl Operation for Put {
 }
 
 impl Operation for Empty {
-    fn moved(&self, to: &dyn Fn(Id) -> Id) -> Self {
+    fn moved(&self, to: &To<'_>) -> Self {
         Empty(self.0.moved(to))
     }
 }
@@ -67,7 +68,7 @@ impl Does<Texts, String> for Put {
     fn run(&self, here: &Here<'_, Texts>) -> String {
         let mut text = match self {
             Put::After(x, y) => format!("{}{}", here.at(*y), here.at(*x)),
-            Put::Joined(x) => here.all(*x).concat(),
+            Put::Joined(x) => here.all(x).concat(),
         };
         if let Some((end, _)) = text.char_indices().nth(LONGEST) {
             text.truncate(end);
@@ -97,45 +98,42 @@ impl Constant<Texts> for String {
 }
 
 impl Written for Put {
-    fn write(&self, part: &dyn Fn(Id, Close) -> String) -> Piece {
+    fn write(&self, parts: &Parts<'_>) -> Piece {
         match self {
             Put::After(x, y) => (
                 AFTER,
                 format!(
                     "{} after {}",
-                    part(x.id(), AFTER),
-                    part(y.id(), Close::Applied)
+                    parts.at(*x, AFTER),
+                    parts.at(*y, Close::Applied)
                 ),
             ),
-            Put::Joined(x) => (
-                Close::Open,
-                format!("joined n: {}", part(x.id(), Close::Open)),
-            ),
+            Put::Joined(x) => (Close::Open, format!("joined {}", parts.all(x, Close::Open))),
         }
     }
 }
 
 impl Written for Empty {
-    fn write(&self, part: &dyn Fn(Id, Close) -> String) -> Piece {
+    fn write(&self, parts: &Parts<'_>) -> Piece {
         (
             Close::Atom,
-            format!("empty({})", part(self.0.id(), Close::Open)),
+            format!("empty({})", parts.at(self.0, Close::Open)),
         )
     }
 }
 
 impl Counted for Put {
-    fn count(&self, places: &dyn Fn(Id) -> usize) -> usize {
+    fn count(&self, places: usize) -> usize {
         match self {
-            Put::After(..) => 1,
-            Put::Joined(x) => places(x.id()) - 1,
+            Put::After(..) => places,
+            Put::Joined(x) => x.joins(places),
         }
     }
 }
 
 impl Counted for Empty {
-    fn count(&self, _: &dyn Fn(Id) -> usize) -> usize {
-        1
+    fn count(&self, places: usize) -> usize {
+        places
     }
 }
 
@@ -144,7 +142,7 @@ type Text<'p, C, const N: usize = 1> = Signal<'p, Texts, C, String, N>;
 trait Texting<'p, C, const N: usize> {
     fn after(self, first: impl Given<'p, Texts, C, String, N>) -> Self;
     fn empty(self) -> Signal<'p, Texts, C, bool, N>;
-    fn joined(self) -> Text<'p, C>;
+    fn joined<const FEW: usize>(self, runs: &Spans<N, FEW>) -> Text<'p, C, FEW>;
 }
 
 impl<'p, C: Clock, const N: usize> Texting<'p, C, N> for Text<'p, C, N> {
@@ -156,8 +154,8 @@ impl<'p, C: Clock, const N: usize> Texting<'p, C, N> for Text<'p, C, N> {
         self.apply(Empty)
     }
 
-    fn joined(self) -> Text<'p, C> {
-        self.across(Put::Joined)
+    fn joined<const FEW: usize>(self, runs: &Spans<N, FEW>) -> Text<'p, C, FEW> {
+        self.across(runs, Put::Joined)
     }
 }
 
@@ -208,21 +206,22 @@ impl Grows for Texts {
         }
     }
 
-    fn across<'p, C: Clock, const N: usize>(
-        one: &mut Shelves<'p, Self, C, 1>,
-        many: &mut Shelves<'p, Self, C, N>,
+    fn across<'p, C: Clock, const MANY: usize, const FEW: usize>(
+        few: &mut Shelves<'p, Self, C, FEW>,
+        many: &mut Shelves<'p, Self, C, MANY>,
+        runs: &Spans<MANY, FEW>,
         sheet: Sheet<'p, Self>,
         tape: &mut Tape<'_>,
     ) {
-        one.put(many.pick::<String>(sheet, tape).joined());
+        few.put(many.pick::<String>(sheet, tape).joined(runs));
     }
 }
 
 impl Another for Put {
     fn another(&self) -> Self {
-        match *self {
-            Put::After(x, y) => Put::After(y, x),
-            Put::Joined(x) => Put::Joined(x),
+        match self {
+            Put::After(x, y) => Put::After(*y, *x),
+            Put::Joined(x) => Put::Joined(x.another()),
         }
     }
 }
@@ -235,7 +234,7 @@ impl Another for Empty {
 
 /// The characters of `texts` in their order, and an operation between each two of them.
 fn together(texts: &[String], there: &There<'_, Texts>) -> String {
-    there.did(texts.len() - 1);
+    there.did(texts.len().saturating_sub(1));
     let characters = texts.iter().flat_map(|text| text.chars());
     characters.take(LONGEST).collect()
 }
@@ -244,7 +243,7 @@ impl Meant<Texts, String> for Put {
     fn meant(&self, there: &There<'_, Texts>) -> String {
         match self {
             Put::After(x, y) => together(&[there.at(*y), there.at(*x)], there),
-            Put::Joined(x) => together(&there.all(*x), there),
+            Put::Joined(x) => together(&there.all(x), there),
         }
     }
 }
@@ -267,7 +266,9 @@ fn a_circuit_of_texts_is_written_as_equations() {
         "desk",
         ((("letters", "stop"), ("line", "page")), ("title", "blank")),
         |p, ((letters, stop), title)| {
-            let word = letters.after(stop_mark(stop).each()).joined();
+            let word = letters
+                .after(stop_mark(stop).each())
+                .joined(&Spans::whole());
             p.feedback(delay(String::new()), |page| {
                 let line = word.after(latest("untitled".to_owned()).of(title));
                 let more = choose(stop, page, line.after(page));

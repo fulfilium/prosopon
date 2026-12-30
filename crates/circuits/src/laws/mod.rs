@@ -68,7 +68,7 @@ impl<S: Set> Question<S> for Row<'_, S> {
 
 impl<S: Grows, K: Drawn<S>> Ask<S, K> for Row<'_, S> {
     fn ask(self, _: &Layer<S, K>) -> Vec<Told> {
-        let values = self.store.row::<K, _>(At::new(self.id));
+        let values = self.store.row::<K, _>(&At::new(self.id));
         values.iter().map(K::told).collect()
     }
 }
@@ -605,11 +605,11 @@ fn changed<S: Grows>(tape: &[u32]) -> (Circuit<S, Two<S>>, Circuit<S, Two<S>>) {
 /// How many of 500 circuits do what the laws are about: a choice goes both ways, a crossing brings a value and then
 /// another, a loop comes back to itself with a value that changes, one change leaves a delay the same and not another, a
 /// change of the inputs is heard in a delay or a crossing as soon as its delay says, and a definition with a state is called
-/// more than once, and is called at many places.
+/// more than once, and is called at many places, and a layer hears a run of one place where another place hears a longer one.
 fn the_random_circuits_branch_cross_loop_and_call<S: Grows>() {
     let mut runner = TestRunner::deterministic();
     let (mut branch, mut cross, mut back, mut split) = (0, 0, 0, 0);
-    let (mut late, mut twice, mut many) = (0, 0, 0);
+    let (mut late, mut twice, mut many, mut runs) = (0, 0, 0, 0);
     for _ in 0..500 {
         let mut sample = |strategy: BoxedStrategy<Vec<u32>>| {
             strategy
@@ -667,13 +667,19 @@ fn the_random_circuits_branch_cross_loop_and_call<S: Grows>() {
             }
             seen.contains(&id)
         };
-        let some = |does: &dyn Fn(Id, Shape) -> bool| {
+        let some = |does: &dyn Fn(Id, Shape<'_>) -> bool| {
             usize::from(circuit.layers().any(|(id, node)| does(id, node.shape())))
         };
         branch += some(&|_, shape| matches!(shape, Shape::Choose { when, .. } if changes(when)));
         cross += some(&|id, shape| {
             matches!(shape, Shape::Earlier(of) if circuit.layer(of).clock != circuit.layer(id).clock)
                 && changes(id)
+        });
+        runs += some(&|id, _| {
+            let heard = circuit.definition.table.hears(id).into_iter();
+            let mut lengths =
+                heard.filter_map(|(_, runs)| Some(runs?.lengths().collect::<Vec<_>>()));
+            lengths.any(|lengths| lengths.contains(&1) && lengths.iter().any(|length| *length > 1))
         });
         let (_, new) = changed::<S>(&tape);
         let alike = circuit.same(&new);
@@ -685,11 +691,11 @@ fn the_random_circuits_branch_cross_loop_and_call<S: Grows>() {
             some(&|id, shape| matches!(shape, Shape::Earlier(_)) && comes_back(id) && changes(id));
     }
     let counts = format!(
-        "of 500 circuits {branch} branch, {cross} cross, {back} loop, {split} split, {late} hear late, {twice} call twice and {many} call at many places"
+        "of 500 circuits {branch} branch, {cross} cross, {back} loop, {split} split, {late} hear late, {twice} call twice, {many} call at many places and {runs} have a run of one place beside longer ones"
     );
     println!("{counts}");
     assert!(
-        [branch, cross, back, split, late, twice, many]
+        [branch, cross, back, split, late, twice, many, runs]
             .iter()
             .all(|count| *count > 150),
         "{counts}"

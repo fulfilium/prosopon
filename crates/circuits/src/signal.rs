@@ -9,6 +9,7 @@ use clocked::Clock;
 use crate::circuit::{Call, Circuit, ClockName, Node, On, Single, Table, Values};
 use crate::layer::{All, At, Id, Layer, listed};
 use crate::set::{Kind, Set};
+use crate::spans::Spans;
 
 /// The table that a circuit is written in. `'p` belongs to one table, so signals of two circuits do not meet.
 #[derive(Clone, Copy)]
@@ -90,8 +91,11 @@ impl<'p, S: Set> Sheet<'p, S> {
             definition: circuit.definition.clone(),
             places,
             first,
-            inputs: listed(|to| {
-                I::moved(inputs, to);
+            inputs: listed(|list| {
+                I::moved(inputs, &|id| {
+                    list(id);
+                    id
+                });
             }),
         });
         Source::Call {
@@ -345,7 +349,7 @@ impl<'p, S: Set, C: Clock, K: Kind<S>> Signal<'p, S, C, K> {
     /// This signal in each of `N` places.
     #[must_use]
     pub fn each<const N: usize>(self) -> Signal<'p, S, C, K, N> {
-        self.sheet.write(Layer::Each(self.at))
+        self.along(&Spans::whole())
     }
 }
 
@@ -371,13 +375,21 @@ impl<'p, S: Set, C: Clock, K: Kind<S>, const N: usize> Signal<'p, S, C, K, N> {
             .write(Layer::Operation(operation(self.at, other)))
     }
 
-    /// An operation of the set on all places of this signal, such as a sum.
+    /// An operation of the set on each run of places of this signal, such as a sum: one value for each run.
     #[must_use]
-    pub fn across<L: Kind<S>>(
+    pub fn across<L: Kind<S>, const FEW: usize>(
         self,
+        spans: &Spans<N, FEW>,
         operation: impl FnOnce(All<K>) -> L::Operation,
-    ) -> Signal<'p, S, C, L> {
-        self.sheet.write(Layer::Operation(operation(self.at.all())))
+    ) -> Signal<'p, S, C, L, FEW> {
+        let operation = operation(self.at.all(spans.0.clone()));
+        self.sheet.write(Layer::Operation(operation))
+    }
+
+    /// The value of this signal for the run that each place belongs to: the force of its key, at each partial.
+    #[must_use]
+    pub fn along<const MANY: usize>(self, spans: &Spans<MANY, N>) -> Signal<'p, S, C, K, MANY> {
+        self.sheet.write(Layer::Each(self.at, spans.0.clone()))
     }
 }
 

@@ -7,8 +7,9 @@ use std::sync::Arc;
 use clocked::Clock;
 
 use crate::circuit::{Call, Circuit, ClockName, Definition, Faces, Node, On, Table, Values};
-use crate::layer::{At, Id, Layer, Shape};
+use crate::layer::{At, Id, Layer, Shape, To};
 use crate::set::Set;
+use crate::spans::Lengths;
 
 impl<S: Set> Table<S> {
     /// Writes the layers of `definition` after those that are here, with the layers `given` in the places of its inputs, and
@@ -29,7 +30,7 @@ impl<S: Set> Table<S> {
                 Shape::Is
                 | Shape::Choose { .. }
                 | Shape::Earlier(_)
-                | Shape::Each(_)
+                | Shape::Each(..)
                 | Shape::Operation => {
                     own.push(at);
                     self.nodes.push(Node {
@@ -47,7 +48,7 @@ impl<S: Set> Table<S> {
         // What a delay hears may be later in the table, so the parts move once each layer has its place.
         for at in own {
             let node = &mut self.nodes[went[at].0];
-            node.layer = S::moved(&node.layer, &|part| went[part.0]);
+            node.layer = S::moved(&node.layer, &To(&|part, _| went[part.0]));
         }
         went
     }
@@ -93,8 +94,8 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
 
 impl<S: Set, F: Faces<S>> Circuit<S, F> {
     /// The circuit with `new` in the place of `old` in each call, also in the definitions that it calls. `old` is each
-    /// definition that is equal to it: the name, the equations, the names in them, their clocks and the definitions that
-    /// they call. A circuit that does not call it stays as it is. So of two definitions replace the one that calls the other
+    /// definition that is equal to it: the name, the equations, the names of the signals in them, their clocks and the
+    /// definitions that they call. A circuit that does not call it stays as it is. So of two definitions replace the one that calls the other
     /// first, because it is another one after the other is replaced.
     ///
     /// [`restart`](Circuit::restart) gives a definition with a delay one more input, which makes it another one, so replace
@@ -197,7 +198,7 @@ impl<S: Set> Definition<S> {
         };
         let row = |last: &mut usize, (at, node): (usize, &Node<S>)| {
             *last += calls(at).filter(|call| spread(call)).count();
-            *last += S::started(node.layer.clone(), At::new(Id(0)), 0).len();
+            *last += S::started(node.layer.clone(), At::new(Id(0)), node.places, 0).len();
             Some(Id(*last))
         };
         let nodes = self.table.nodes.iter().enumerate();
@@ -225,7 +226,7 @@ impl<S: Set> Definition<S> {
                 table.nodes.push(Node {
                     clock,
                     places: call.places,
-                    layer: S::truth(Layer::Each(input)),
+                    layer: S::truth(Layer::Each(input, Lengths::whole(call.places))),
                 });
             }
             table.calls.push(Call {
@@ -237,7 +238,12 @@ impl<S: Set> Definition<S> {
         };
         for (at, node) in self.table.nodes.iter().enumerate() {
             calls(at).for_each(|call| start(call, &mut table));
-            let layers = S::started(S::moved(&node.layer, &to), input, table.nodes.len());
+            let layers = S::started(
+                S::moved(&node.layer, &To(&|part, _| to(part))),
+                input,
+                node.places,
+                table.nodes.len(),
+            );
             let nodes = layers.into_iter().map(|layer| Node { layer, ..*node });
             table.nodes.extend(nodes);
         }
