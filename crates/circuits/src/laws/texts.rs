@@ -1,14 +1,16 @@
 //! A second set, of texts, for the laws of the core: its kind is not a number and not `Copy`, and `after` hears its parts
 //! in an order. It says all that a use has to say.
 
+use std::collections::BTreeSet;
 use std::hash::Hash;
 
 use clocked::Clock;
+use proptest::prelude::*;
 
-use super::grow::{Another, Drawn, Frame, Grows, Pool, Shelves, Sound, Tape, Told};
+use super::grow::{self, Another, Calls, Drawn, Frame, Grows, Pool, Shelves, Sound, Tape, Told};
 use super::meaning::{Meant, There};
-use crate::circuit::{Circuit, On};
-use crate::layer::{All, At, Id};
+use crate::circuit::{Circuit, Definition, On};
+use crate::layer::{All, At, Id, Shape};
 use crate::readings::Counted;
 use crate::run::{Does, Here};
 use crate::set::{Kind, Operation};
@@ -285,4 +287,42 @@ fn a_circuit_of_texts_is_written_as_equations() {
 
 fn stop_mark<C: Clock>(stop: Signal<'_, Texts, C, bool>) -> Text<'_, C> {
     choose(stop, ".".to_owned(), String::new())
+}
+
+/// Puts in `all`, each once, `definition` and those whose calls its text says, and theirs: a text says a call that an
+/// output or a named layer hears.
+fn said<'a, S: Writes>(definition: &'a Definition<S>, all: &mut Vec<&'a Definition<S>>) {
+    if all.contains(&definition) {
+        return;
+    }
+    all.push(definition);
+    let mut open: Vec<Id> = definition.names().into_keys().collect();
+    let mut heard = BTreeSet::new();
+    while let Some(id) = open.pop() {
+        if heard.insert(id) {
+            if let Shape::Output { call, output: _ } = definition.layer(id).shape() {
+                said(&definition.calls()[call].definition, all);
+            }
+            open.extend(definition.parts(id));
+        }
+    }
+}
+
+/// On one clock, the text of a circuit is the equations of the definitions that it says. In these circuits, those with
+/// other equations have other names.
+pub fn a_text_is_the_equations_of_what_it_calls<S: Grows>(
+    tape: &[u32],
+) -> Result<(), TestCaseError> {
+    let circuit = grow::one::<S>(&mut Tape::new(tape), Calls::Kept);
+    let mut definitions = vec![];
+    said(&circuit, &mut definitions);
+    let mut equations: Vec<String> = definitions.iter().map(|one| one.equations()).collect();
+    // With one more line end, each definition ends with the empty line that stands between two.
+    let text = format!("{circuit}\n");
+    let blocks = text.split_inclusive("\n\n");
+    let mut blocks: Vec<&str> = blocks.map(|block| &block[..block.len() - 1]).collect();
+    equations.sort();
+    blocks.sort_unstable();
+    prop_assert_eq!(blocks, equations, "{}", circuit);
+    Ok(())
 }

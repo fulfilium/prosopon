@@ -1,6 +1,7 @@
 //! The text of a circuit: the equations of `docs/circuit-language.md`.
 //!
-//! The circuit comes first and then each definition that it calls, once, in the order in which the text calls them.
+//! The circuit comes first and then each definition that the text calls, once, in the order in which it calls them. A call
+//! that nothing hears is in no equation, so the text does not say it.
 //!
 //! There is an equation for each output, for each layer with a name, and for each layer but a constant that is used more
 //! than once, which gets a name here when it has none. All others stand where they are used. So a loop always goes
@@ -104,6 +105,20 @@ struct Book<'a, S: Set> {
     home: ClockName,
     clocks: Said<ClockName>,
     definitions: Said<&'a Definition<S>>,
+}
+
+impl<'a, S: Writes> Book<'a, S> {
+    /// One that begins with `definition`.
+    fn new(definition: &'a Definition<S>) -> Self {
+        let book = Book {
+            home: definition.home,
+            clocks: Said::new(Taken::default()),
+            definitions: Said::new(words::<S>()),
+        };
+        book.clock(book.home);
+        book.definitions.name(definition, &word(&definition.name));
+        book
+    }
 }
 
 impl<S: Set> Book<'_, S> {
@@ -404,16 +419,15 @@ impl<'a, S: Writes> Text<'a, S> {
     /// brings all of them, and the others have no equation.
     fn left(&self, id: Id, name: &str) -> Option<String> {
         match self.table.node(id).shape() {
-            Shape::Output { call, output } => {
-                let first = id.0 - output;
-                let outputs = (first..first + self.outputs_of(call)).map(Id);
-                let mut named = outputs.clone().filter(|id| self.names.contains_key(id));
+            Shape::Output { call, output: _ } => {
+                let call = &self.table.calls[call];
+                let mut named = call.outputs().filter(|id| self.names.contains_key(id));
                 (named.next() == Some(id)).then(|| {
                     let name = |id: Id| match self.names.get(&id) {
                         Some(name) => format!("{name}{}", self.clock(id)),
                         None => "_".to_owned(),
                     };
-                    outputs.map(name).collect::<Vec<_>>().join(", ")
+                    call.outputs().map(name).collect::<Vec<_>>().join(", ")
                 })
             }
             Shape::Is
@@ -460,16 +474,10 @@ impl<'a, S: Writes> Text<'a, S> {
     }
 }
 
+/// The equations of a circuit, and after them those of each definition that they call, and that those call.
 impl<S: Writes, F: Faces<S>> fmt::Display for Circuit<S, F> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let book = Book {
-            home: F::clock(),
-            clocks: Said::new(Taken::default()),
-            definitions: Said::new(words::<S>()),
-        };
-        book.clock(book.home);
-        book.definitions
-            .name(&self.definition, &word(&self.definition.name));
+        let book = Book::new(&self.definition);
         // A text says definitions that come later in the list, so the list grows while it is written.
         for at in 0.. {
             let Some((definition, name)) = book.definitions.after(at) else {
@@ -481,6 +489,26 @@ impl<S: Writes, F: Faces<S>> fmt::Display for Circuit<S, F> {
             Text::new(&book, definition).write(&name, f)?;
         }
         Ok(())
+    }
+}
+
+impl<S: Writes> Definition<S> {
+    /// Its own equations as text, without those of the definitions that it calls. The text of a [`Circuit`] is made of its
+    /// equations and those of each definition that they call, and that those call, each once, with an empty line between
+    /// them. What the circuit's text says of a definition may differ from what this gives. Each text leaves out one clock,
+    /// which here is the definition's own and there the circuit's, so on two clocks the two may say different ones. And
+    /// each text gives names of its own: where two definitions or two clocks have names that are written the same, or a
+    /// definition has a word of the language, the two may call it otherwise.
+    #[must_use]
+    pub fn equations(&self) -> String {
+        let book = Book::new(self);
+        fmt::from_fn(|f| Text::new(&book, self).write(&word(&self.name), f)).to_string()
+    }
+
+    /// The layers that have a name in the [equations](Definition::equations), each with the name that its uses there have.
+    #[must_use]
+    pub fn names(&self) -> BTreeMap<Id, String> {
+        Text::new(&Book::new(self), self).names
     }
 }
 

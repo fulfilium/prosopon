@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 use clocked::Clock;
 use clocked::wiring::Delay;
 
-use crate::circuit::{Circuit, ClockName, Face, Faces, Node};
+use crate::circuit::{Circuit, ClockName, Definition, Face, Faces, Node};
 use crate::layer::{Id, Layer, Shape};
 use crate::set::{Answers, Ask, Kind, Question, Set};
 
@@ -84,7 +84,7 @@ pub struct Same<S: Set, F: Faces<S>> {
     pub layers: BTreeMap<Id, Id>,
 }
 
-impl<S: Set, F: Faces<S>> Circuit<S, F> {
+impl<S: Set> Definition<S> {
     /// How many ticks pass before a change of `from` can be heard in `to`, over the ticks of all its clocks in the order in
     /// which they come. On one clock it is the delay of a [`Wiring`](clocked::wiring::Wiring): a `delay` is one tick and
     /// another layer none. A `latest` is one too, because it hears the ticks before its own.
@@ -136,9 +136,9 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
     /// ```
     #[must_use]
     pub fn delay(&self, from: Id, to: Id) -> Delay {
-        let (circuit, went) = self.written_out_from();
+        let (written, went) = self.written_out_from();
         let (from, to) = (went[from.0], went[to.0]);
-        let table = &circuit.definition.table;
+        let table = &written.table;
         let delays = closed(&table.nodes, Delay::Never, || {
             |id, node: &Node<S>, heard: &dyn Fn(Id) -> Delay| {
                 if id == from {
@@ -151,7 +151,9 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
         });
         delays[to.0]
     }
+}
 
+impl<S: Set, F: Faces<S>> Circuit<S, F> {
     /// How many operations a tick of `C` takes, at one for each place of a layer: a choice is one, and the set says what
     /// each of its own is. Of numbers, a sum of `n` places is `n - 1` and each other operation is one. What only brings a
     /// value has none. A layer counts once, however many layers it is a part of. One that no output hears

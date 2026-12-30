@@ -78,34 +78,11 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
     /// circuit without calls is this already, with the same layers in the same places.
     #[must_use]
     pub fn written_out(&self) -> Self {
-        self.written_out_from().0
-    }
-
-    /// The circuit written out, and where each layer of this one went.
-    pub(crate) fn written_out_from(&self) -> (Self, Vec<Id>) {
-        let Definition {
-            name,
-            table,
-            outputs,
-        } = &*self.definition;
-        let mut written = Table::new();
-        let inputs = table.nodes.iter();
-        let inputs = inputs.take_while(|node| matches!(node.shape(), Shape::Input));
-        written.nodes.extend(inputs.cloned());
-        let given: Vec<Id> = (0..written.nodes.len()).map(Id).collect();
-        let went = written.write(&self.definition, &given);
-        let to = |id: Id| went[id.0];
-        written.names.extend(renamed(&table.names, &to));
-        let definition = Definition {
-            name: name.clone(),
-            table: written,
-            outputs: renamed(outputs, &to),
-        };
-        let circuit = Circuit {
+        let (definition, went) = self.definition.written_out_from();
+        Circuit {
             definition: Arc::new(definition),
-            ports: F::moved(&self.ports.0, &self.ports.1, &to),
-        };
-        (circuit, went)
+            ports: F::moved(&self.ports.0, &self.ports.1, &|id| went[id.0]),
+        }
     }
 }
 
@@ -159,6 +136,26 @@ impl fmt::Display for TwoClocks {
 impl std::error::Error for TwoClocks {}
 
 impl<S: Set> Definition<S> {
+    /// This one with each call written out, and where each of its layers went.
+    pub(crate) fn written_out_from(&self) -> (Self, Vec<Id>) {
+        let table = &self.table;
+        let mut written = Table::new();
+        let inputs = table.nodes.iter();
+        let inputs = inputs.take_while(|node| matches!(node.shape(), Shape::Input));
+        written.nodes.extend(inputs.cloned());
+        let given: Vec<Id> = (0..written.nodes.len()).map(Id).collect();
+        let went = written.write(self, &given);
+        let to = |id: Id| went[id.0];
+        written.names.extend(renamed(&table.names, &to));
+        let definition = Definition {
+            name: self.name.clone(),
+            home: self.home,
+            table: written,
+            outputs: renamed(&self.outputs, &to),
+        };
+        (definition, went)
+    }
+
     /// This one, and those that it calls.
     pub(crate) fn all(&self) -> Vec<&Self> {
         let called = self.table.calls.iter();
@@ -230,6 +227,7 @@ impl<S: Set> Definition<S> {
         }
         let definition = Definition {
             name: self.name.clone(),
+            home: self.home,
             table,
             outputs: renamed(&self.outputs, &to),
         };
