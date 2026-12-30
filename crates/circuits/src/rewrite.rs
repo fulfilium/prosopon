@@ -15,8 +15,8 @@ use crate::text::Writes;
 
 impl<S: Set> Table<S> {
     /// Writes the layers of `definition` after those that are here, with the layers `given` in the places of its inputs, and
-    /// says where each of its layers went, also those of each definition that it calls. Each has a row for `copies` of the definition, one after the other. This is what a
-    /// call means, and nothing else knows it.
+    /// says where each of its layers went, also those of each definition that it calls. Each has a row for `copies` of the
+    /// definition, one after the other. This is what a call means, and nothing else knows it.
     fn write(&mut self, definition: &Definition<S>, given: &[Id], copies: usize) -> Went {
         let layers = &definition.table.nodes;
         let mut went = Vec::with_capacity(layers.len());
