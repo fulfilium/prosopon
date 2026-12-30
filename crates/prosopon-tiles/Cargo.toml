@@ -1,6 +1,6 @@
 [package]
 name = "prosopon-tiles"
-description = "A notes reader in tiles: the pages of `tiles/examples/notes.rs` drawn by the browser host of `web/src/prosopon/tiles.ts`"
+description = "Notes, letters and talks on one desk: four applications whose pages link to each other, drawn by the browser host of `web/src/prosopon/tiles.ts`"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,8 +14,14 @@ path = "src/lib.rs"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+components = { path = "../components" }
+prodrome_json.workspace = true
+prosopon = { path = "../prosopon" }
+serde.workspace = true
 tiles = { path = "../tiles" }
 tileshost = { path = "../tileshost" }
+ts-rs.workspace = true
+viewtree = { path = "../viewtree", features = ["host"] }
 serde_json.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]

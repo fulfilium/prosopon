@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use super::px::Px;
 
-/// Where a line stands: a fraction of the whole width, or height, that the tiles have, in parts of
+/// Where a line stands: a fraction of the whole width, or height, of the desk, in parts of
 /// `Place::PARTS`. The whole, and not the row that holds the line: when an outer line moves, the
 /// lines inside the panes beside it stay where they are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -90,7 +90,7 @@ impl Span {
 }
 
 /// What takes places to pixels: a span of places drawn over a length of pixels. The whole is drawn
-/// over the tiles' rectangle, and a turned row's span over the pane it has.
+/// over the desk's rectangle, and a turned row's span over the pane it has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Scale {
     pub span: Span,

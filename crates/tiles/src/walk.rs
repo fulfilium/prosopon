@@ -1,21 +1,16 @@
 //! Which leaves are drawn, and where. Each row takes the first of its arrangements whose panes are
-//! all drawn whole in its rectangle, and the last one when none does. Which it takes does not
-//! depend on where its lines stand.
+//! all drawn whole in its rectangle, and the last one when none does. A path is a row of pages, and
+//! a pane is drawn whole where it has room for the page in focus, so the panes come first and then
+//! the pages in each. Which run a row takes does not depend on where its own lines stand.
 
 use super::Tile;
 use super::measures::Measures;
-use super::needs::{self, Needs};
+use super::needs::{self, Crumbs, Needs};
 use super::panes::{Axis, Pane, Panes};
+use super::path::{Path, RUNS};
 use super::place::{Place, Scale, Span, stand};
-use super::px::{Edge, Px, Rect, Size, Viewport};
+use super::px::{Px, Rect, Size, Viewport};
 use super::tree::{Area, Tree};
-
-/// A viewport's drawing: the workspaces' crumb row, where there are two or more, and the focused
-/// one.
-pub(crate) struct Whole<'t, L> {
-    pub band: Option<Rect>,
-    pub workspace: Drawn<'t, L>,
-}
 
 pub(crate) struct Drawn<'t, L> {
     pub rect: Rect,
@@ -27,12 +22,69 @@ pub(crate) enum Of<'t, L> {
     Split(Box<Split<'t, L>>),
 }
 
-/// A row as it is drawn: a run of its panes from `first` on.
+/// What a row holds: a pane, or a page where the row is a path.
+pub(crate) enum Slot<'t, L> {
+    Pane(&'t Pane<L>),
+    Page(&'t L),
+}
+
+// Derived, these would ask `L: Copy` for a value of references.
+impl<L> Clone for Slot<'_, L> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<L> Copy for Slot<'_, L> {}
+
+impl<'t, L> Slot<'t, L> {
+    pub(crate) fn focused(self) -> &'t L {
+        match self {
+            Slot::Pane(pane) => pane.focused(),
+            Slot::Page(page) => page,
+        }
+    }
+
+    pub(crate) fn first(self) -> &'t L {
+        match self {
+            Slot::Pane(pane) => pane.first(),
+            Slot::Page(page) => page,
+        }
+    }
+
+    pub(crate) fn last(self) -> &'t L {
+        match self {
+            Slot::Pane(pane) => pane.last(),
+            Slot::Page(page) => page,
+        }
+    }
+}
+
+/// A row of panes or of pages, which are drawn by one rule.
+struct Line<'t, L> {
+    own: Axis,
+    slots: Vec<Slot<'t, L>>,
+    lines: Vec<Place>,
+    focus: usize,
+}
+
+impl<'t, L> Line<'t, L> {
+    fn of<T>(row: &'t Panes<T>, own: Axis, slot: impl Fn(&'t T) -> Slot<'t, L>) -> Line<'t, L> {
+        Line {
+            own,
+            slots: row.panes().map(slot).collect(),
+            lines: row.lines().collect(),
+            focus: row.index(),
+        }
+    }
+}
+
+/// A row as it is drawn: a run of its slots from `first` on.
 pub(crate) struct Split<'t, L> {
-    pub row: &'t Panes<L>,
+    pub slots: Vec<Slot<'t, L>>,
     pub first: usize,
     pub frame: Frame,
-    /// The crumb row, where the run leaves a pane out.
+    /// The crumb row, where the run leaves a slot out and no row around it has given it one.
     pub band: Option<Rect>,
     /// What the run and the gaps between it cover.
     pub body: Rect,
@@ -52,7 +104,7 @@ pub(crate) struct Frame {
 }
 
 pub(crate) struct Kid<'t, L> {
-    pub pane: &'t Pane<L>,
+    pub slot: Slot<'t, L>,
     /// The least length it is drawn whole at along each axis, as long as it is along the other.
     pub least: Size,
     pub drawn: Drawn<'t, L>,
@@ -131,92 +183,109 @@ impl Scales {
     }
 }
 
-/// `tree`, the focused one of `workspaces`, drawn on a viewport.
-pub(crate) fn walk<'t, L: Tile>(
-    tree: &'t Tree<L>,
-    workspaces: usize,
-    at: Viewport,
-    m: &Measures,
-) -> Whole<'t, L> {
+/// `tree` drawn on a viewport.
+pub(crate) fn walk<'t, L: Tile>(tree: &'t Tree<L>, at: Viewport, m: &Measures) -> Drawn<'t, L> {
     let rect = Rect {
         x: Px(0),
         y: Px(0),
         w: at.w,
         h: at.h,
     };
-    let (band, rect) = if workspaces > 1 {
-        let (band, body) = rect.band(m.row, m.root_row.edge(at));
-        (Some(band), body)
-    } else {
-        (None, rect)
+    let on = On {
+        area: Area::WHOLE,
+        scales: Scales::over(Area::WHOLE, rect),
+        rect,
+        floor: Px(0),
+        crumbs: Crumbs::Own,
     };
-    let workspace = match tree {
-        Tree::Leaf(l) => Drawn {
-            rect,
-            of: Of::Leaf(l),
-        },
-        Tree::Row(axis, panes) => {
-            let scales = Scales::over(Area::WHOLE, rect);
-            row(panes, *axis, (Area::WHOLE, scales), rect, Px(0), m)
-        }
-    };
-    Whole { band, workspace }
+    match tree {
+        Tree::Path(p) => path(p, on, m),
+        Tree::Row(axis, panes) => row(Line::of(panes, *axis, Slot::Pane), on, m),
+    }
 }
 
-/// The arrangement a row takes in `rect`, and what each pane of its run needs there.
-fn chosen<L: Tile>(
-    panes: &Panes<L>,
-    own: Axis,
+/// Where a pane is drawn: its part of the whole, the scales of the rows around it, its rectangle,
+/// the least height of its flowing pages, and whose crumb row names what it leaves out.
+#[derive(Clone, Copy)]
+struct On {
+    area: Area,
+    scales: Scales,
     rect: Rect,
     floor: Px,
-    m: &Measures,
-) -> (Arrangement, Vec<Needs>) {
-    let of = |floor| Needs::each(panes, own, floor, m);
-    let (side, stacked) = (of(floor), of(m.tall));
+    crumbs: Crumbs,
+}
+
+fn path<'t, L: Tile>(path: &'t Path<L>, on: On, m: &Measures) -> Drawn<'t, L> {
+    match path {
+        Path::One(page) => Drawn {
+            rect: on.rect,
+            of: Of::Leaf(page),
+        },
+        Path::Row(pages) => row(Line::of(pages, RUNS, Slot::Page), on, m),
+    }
+}
+
+/// The arrangement a row takes, and what each slot of its run needs there.
+fn chosen<L: Tile>(line: &Line<'_, L>, on: On, m: &Measures) -> (Arrangement, Vec<Needs>) {
+    let count = line.slots.len();
+    let of = |slot: &Slot<'_, L>, floor, crumbs| match slot {
+        Slot::Pane(pane) => Needs::of(pane, line.own.other(), floor, crumbs, m),
+        Slot::Page(page) => Needs::page(*page, floor),
+    };
+    let each = |floor| -> Vec<Needs> {
+        let slots = line.slots.iter();
+        slots.map(|s| of(s, floor, Crumbs::Own)).collect()
+    };
+    let (side, stacked) = (each(on.floor), each(m.tall));
     let run = |a: Arrangement| {
-        let needs = if needs::under(a.axis, a.len, floor, m) == floor {
+        let needs = if needs::under(a.axis, a.len, on.floor, m) == on.floor {
             &side
         } else {
             &stacked
         };
         &needs[a.first..a.first + a.len]
     };
-    let alone = Arrangement {
-        axis: own,
-        first: panes.index(),
-        len: 1,
-    };
     let fits = |a: &Arrangement| {
         let joined = Needs::beside(run(*a), a.axis, m);
-        let joined = if a.len < panes.len() {
-            joined.under_row(m)
+        let joined = if a.len < count {
+            joined.under(on.crumbs, m)
         } else {
             joined
         };
-        joined.fits(rect)
+        joined.fits(on.rect)
     };
-    let taken = arrangements(own, panes.len(), panes.index())
-        .find(fits)
-        .unwrap_or(alone);
-    (taken, run(taken).to_vec())
+    if let Some(taken) = arrangements(line.own, count, line.focus).find(fits) {
+        return (taken, run(taken).to_vec());
+    }
+    let alone = Arrangement {
+        axis: line.own,
+        first: line.focus,
+        len: 1,
+    };
+    let slot = &line.slots[line.focus];
+    (alone, vec![of(slot, on.floor, Crumbs::Given)])
 }
 
-fn row<'t, L: Tile>(
-    panes: &'t Panes<L>,
-    own: Axis,
-    (area, scales): (Area, Scales),
-    rect: Rect,
-    floor: Px,
-    m: &Measures,
-) -> Drawn<'t, L> {
-    let (Arrangement { axis, first, len }, needs) = chosen(panes, own, rect, floor, m);
-    let within = needs::under(axis, len, floor, m);
-    let (band, body) = if len < panes.len() {
-        let (band, body) = rect.band(m.row, Edge::Top);
-        (Some(band), body)
-    } else {
-        (None, rect)
+fn row<'t, L: Tile>(line: Line<'t, L>, on: On, m: &Measures) -> Drawn<'t, L> {
+    let (Arrangement { axis, first, len }, needs) = chosen(&line, on, m);
+    let On {
+        area,
+        scales,
+        rect,
+        floor,
+        crumbs,
+    } = on;
+    let own = line.own;
+    let whole = len == line.slots.len();
+    let (band, body) = match crumbs {
+        Crumbs::Own if !whole => {
+            let (band, body) = rect.band(m.row);
+            (Some(band), body)
+        }
+        Crumbs::Own | Crumbs::Given => (None, rect),
     };
+    // One slot alone has the crumb row to itself, for what it leaves out in turn.
+    let within = if len == 1 { Crumbs::Given } else { Crumbs::Own };
     let span = area.along(own);
     let turned = axis != own;
     let scale = if turned {
@@ -229,17 +298,9 @@ fn row<'t, L: Tile>(
         scales.along(own)
     };
     let (half, other_half) = halves(m);
-    let last = len - 1;
-    let leasts: Vec<Px> = needs
-        .iter()
-        .enumerate()
-        .map(|(j, need)| {
-            let before = if j == 0 { Px(0) } else { other_half };
-            let after = if j == last { Px(0) } else { half };
-            before + need.least(axis, body) + after
-        })
-        .collect();
-    let places: Vec<Place> = panes.lines().skip(first).take(last).collect();
+    let leasts = with_gaps(needs.iter().map(|n| n.least(axis, body)).collect(), m);
+    let lines = line.lines.iter().copied();
+    let places: Vec<Place> = lines.skip(first).take(len - 1).collect();
     let (start, end) = (body.start(axis), body.start(axis) + body.length(axis));
     let asked: Vec<Px> = places.iter().map(|&p| scale.px(p)).collect();
     let stood = stand(&asked, &leasts, start..end);
@@ -248,8 +309,8 @@ fn row<'t, L: Tile>(
         .zip(stood)
         .map(|(place, at)| Stood::new(place, at, scale))
         .collect();
-    let kids = panes.panes().skip(first).zip(&needs).enumerate();
-    let kids = kids.map(|(j, (pane, need))| {
+    let kids = line.slots.iter().skip(first).zip(&needs).enumerate();
+    let kids = kids.map(|(j, (&slot, need))| {
         let before = j.checked_sub(1);
         let from = before.map_or(start, |i| lines[i].at + other_half);
         let to = lines.get(j).map_or(end, |l| l.at - half);
@@ -266,33 +327,53 @@ fn row<'t, L: Tile>(
         } else {
             scales
         };
+        let on = On {
+            area,
+            scales,
+            rect,
+            floor: needs::under(axis, len, floor, m),
+            crumbs: within,
+        };
         Kid {
-            pane,
+            slot,
             least: Size {
                 w: need.least(Axis::Across, rect),
                 h: need.least(Axis::Down, rect),
             },
-            drawn: match pane {
-                Pane::Leaf(l) => Drawn {
+            drawn: match slot {
+                Slot::Page(page) => Drawn {
                     rect,
-                    of: Of::Leaf(l),
+                    of: Of::Leaf(page),
                 },
-                Pane::Cross(c) => row(c, own.other(), (area, scales), rect, within, m),
+                Slot::Pane(Pane::Path(p)) => path(p, on, m),
+                Slot::Pane(Pane::Cross(c)) => row(Line::of(c, own.other(), Slot::Pane), on, m),
             },
         }
     });
     Drawn {
         rect,
         of: Of::Split(Box::new(Split {
-            row: panes,
             first,
             frame: Frame { own, axis, scale },
             band,
             body,
             kids: kids.collect(),
+            slots: line.slots,
             lines,
         })),
     }
+}
+
+/// What each kid of a row is owed along it: its own `leasts`, and its parts of the gaps beside it.
+fn with_gaps(mut leasts: Vec<Px>, m: &Measures) -> Vec<Px> {
+    let (half, other_half) = halves(m);
+    let last = leasts.len() - 1;
+    for (j, least) in leasts.iter_mut().enumerate() {
+        let before = if j == 0 { Px(0) } else { other_half };
+        let after = if j == last { Px(0) } else { half };
+        *least = before + *least + after;
+    }
+    leasts
 }
 
 /// The parts of the gap before its line and after it.
@@ -334,17 +415,17 @@ enum Way {
 impl<L> Kid<'_, L> {
     /// How near the pane's other end that end of it along `axis` may come, the lines in the pane
     /// left where they are. Those of a turned row are not left: they are drawn over their pane, and
-    /// go with it (`scaled`).
+    /// go with it (`scaled`). It is no nearer than the pane's least length, which is more than its
+    /// lines ask of a path that draws all its pages: that is owed the crumb row it would then need.
     fn bound(&self, axis: Axis, way: Way, scaled: bool) -> Px {
+        let (start, least) = (self.drawn.rect.start(axis), self.least.length(axis));
+        let nearest = match way {
+            Way::End => start + least,
+            Way::Start => start + self.drawn.rect.length(axis) - least,
+        };
         let split = match &self.drawn.of {
             Of::Split(s) if !scaled && s.frame.axis == s.frame.own => s,
-            Of::Split(_) | Of::Leaf(_) => {
-                let (start, least) = (self.drawn.rect.start(axis), self.least.length(axis));
-                return match way {
-                    Way::End => start + least,
-                    Way::Start => start + self.drawn.rect.length(axis) - least,
-                };
-            }
+            Of::Split(_) | Of::Leaf(_) => return nearest,
         };
         let one = |k: &Kid<'_, L>| k.bound(axis, way, false);
         let ends = |kids: &[Kid<'_, L>]| {
@@ -354,12 +435,21 @@ impl<L> Kid<'_, L> {
                 Way::Start => bounds.min(),
             }
         };
-        let last = split.kids.len().saturating_sub(1);
-        match (split.frame.axis == axis, way) {
+        let end_kid = split.kids.len().saturating_sub(1);
+        let end = match (split.frame.axis == axis, way) {
             (false, _) => ends(&split.kids),
-            (true, Way::End) => ends(&split.kids[last..]),
+            (true, Way::End) => ends(&split.kids[end_kid..]),
             (true, Way::Start) => ends(&split.kids[..1]),
         }
-        .unwrap_or(self.drawn.rect.start(axis))
+        .unwrap_or(nearest);
+        // The crumb row stands above the panes it names, and moves with their top.
+        let end = match (way, axis, split.band) {
+            (Way::Start, Axis::Down, Some(band)) => end - band.h,
+            (Way::Start | Way::End, Axis::Across | Axis::Down, _) => end,
+        };
+        match way {
+            Way::End => end.max(nearest),
+            Way::Start => end.min(nearest),
+        }
     }
 }

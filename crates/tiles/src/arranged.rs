@@ -15,7 +15,8 @@ pub struct Arranged<P> {
     /// In the tree's order.
     pub tiles: Vec<Placed<P>>,
     pub dividers: Vec<Divider>,
-    /// One for each row with panes behind, outermost first, after the root's.
+    /// One for each row that leaves a pane or a page out, outermost first. A row that draws one pane
+    /// alone names in its own what that pane leaves out too, so a narrow viewport has one.
     pub rows: Vec<Row<P>>,
 }
 
@@ -27,6 +28,24 @@ pub struct Placed<P> {
     /// Where the page stands in `rect`: all of it, or a paged leaf's centred page.
     pub fill: Rect,
     pub opens: Opens,
+    /// The application whose pane this tile is the first drawn of, while the desk has two panes or
+    /// more: what `Act::Leave` of this tile takes away.
+    pub closes: Option<P>,
+}
+
+/// Where an application stands on this viewport, which says what a press of its name does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stands {
+    /// Its pane has the focus.
+    Focused,
+    /// Its pane is drawn.
+    Drawn,
+    /// Its pane is on the desk, and not drawn.
+    Behind,
+    /// On no pane, and `Act::Beside` would draw it beside the page in focus.
+    Fits,
+    /// On no pane, and there is no room for it beside the page in focus.
+    Away,
 }
 
 /// Whether a page this tile opens would be drawn beside it, on this viewport.
@@ -36,12 +55,12 @@ pub enum Opens {
     Over,
 }
 
-/// Between two drawn panes of a row, with the line in the middle of it; `before` and `after` are
-/// the leaves of each pane nearest the line, which name it in an act.
+/// Between two drawn panes, or two drawn pages of a path, with the line in the middle of it;
+/// `before` and `after` are the pages nearest the line, which name it in an act.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Divider {
     pub rect: Rect,
-    /// The row's place: the workspace's index and each pane's index from there down.
+    /// The row's or the path's place: each pane's index from the outermost row down.
     pub node: Vec<usize>,
     /// The axis the row is drawn on, which may be the other than its own.
     pub axis: Axis,
@@ -144,14 +163,12 @@ impl Divider {
     }
 }
 
-/// A row's crumbs, every pane in order, at the top of the row's rectangle (the root's at its
-/// foot on a narrow viewport). As many as fit its width are `shown`, and the rest are `more`,
-/// with the last shown place given to the overflow.
+/// A row's crumbs, every pane or page in order, at the top of the row's rectangle. As many as fit
+/// its width are `shown`, and the rest are `more`, with the last shown place given to the overflow.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row<P> {
     pub rect: Rect,
-    /// The row's place: the workspace's index and each pane's index from there down, empty for the
-    /// root.
+    /// The row's or the path's place: each pane's index from the outermost row down.
     pub node: Vec<usize>,
     /// The axis the row is drawn on, which may be the other than its own.
     pub axis: Axis,
@@ -159,9 +176,8 @@ pub struct Row<P> {
     pub more: Vec<Crumb<P>>,
 }
 
-/// A pane of a row: the leaf it focuses, which `Act::Focus` takes, and the page that names
-/// it. A workspace is named by its declared home, so the root's crumbs carry the same pages
-/// whatever is open; any other pane by the page of that leaf.
+/// A page of a path, or a pane of a row. `to` is that page, or the pane's page in focus, for
+/// `Act::Focus`. `page` names it: that page, or the pane's application.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Crumb<P> {
     pub to: Id,
@@ -169,7 +185,7 @@ pub struct Crumb<P> {
     pub at: At,
 }
 
-/// Where a pane stands against the drawn ones.
+/// Where a pane or a page stands against the drawn ones.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum At {
     Before,

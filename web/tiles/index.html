@@ -8,27 +8,17 @@
 <title>Prosopon tiles</title>
 <style>
   body { margin: 0; }
-  .page { padding: var(--s-apart); }
-  .page h1 { margin: 0 0 var(--s-apart); font-size: 1.25rem; }
-  .page a, .page button { min-height: var(--tap); }
-  .page ul { list-style: none; margin: 0; padding: 0; }
-  .page li a { display: flex; align-items: center; }
-  .tabbar { display: flex; justify-content: space-around; background: var(--sheet); border-top: 1px solid var(--rule); }
-  .tabbar a { display: flex; align-items: center; min-height: var(--tap); padding: 0 var(--s-apart); }
+  #bar { background: var(--sheet); border-top: 1px solid var(--rule); padding: var(--s-with); }
   .handle { min-height: var(--tap); border: 0; border-top: 1px solid var(--rule); background: var(--sheet); color: var(--act); font: inherit; }
   .composer { display: flex; flex-direction: column; gap: var(--s-with); padding: var(--s-apart) var(--s-apart) max(var(--s-apart), env(safe-area-inset-bottom)); }
   .composer button { min-height: var(--tap); }
-  .composer textarea,
-  .page textarea { width: 100%; box-sizing: border-box; min-height: 6rem; font: inherit; }
+  .composer textarea { width: 100%; box-sizing: border-box; min-height: 6rem; font: inherit; }
 </style>
 </head>
 <body>
 <div id="view"></div>
 <div id="layers"></div>
-<nav class="tabbar" data-foot="bar" aria-label="Sections">
-  <a href="#%2F">Notes</a>
-  <a href="#%2Foutline">Outline</a>
-</nav>
+<nav id="bar" data-foot="bar" aria-label="Applications"></nav>
 <script type="module" src="./main.js"></script>
 </body>
 </html>

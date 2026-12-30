@@ -2313,9 +2313,15 @@ dependencies = [
 name = "prosopon-tiles"
 version = "0.0.0"
 dependencies = [
+ "components",
+ "prodrome-json",
+ "prosopon",
+ "serde",
  "serde_json",
  "tiles",
  "tileshost",
+ "ts-rs",
+ "viewtree",
  "wasm-bindgen",
 ]
 
@@ -3073,8 +3079,10 @@ dependencies = [
 name = "tileshost"
 version = "0.0.0"
 dependencies = [
+ "prodrome-json",
  "proptest",
  "serde",
+ "serde_json",
  "tiles",
  "ts-rs",
  "viewtree",

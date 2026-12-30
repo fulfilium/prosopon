@@ -6,16 +6,18 @@ use std::cell::Cell;
 use proptest::prelude::*;
 use proptest::test_runner::{FileFailurePersistence, TestRunner};
 use tiles::{
-    Act, Address, Axis, Beside, Entry, Home, Leaf, Measures, Page, Pin, Policy, Px, Shape, Tiles,
-    Tree, Viewport, act, arrange, entry, follow, parse, print,
+    Act, Address, Axis, Beside, Desk, Entry, Home, Id, Leaf, Measures, Page, Path, Place, Policy,
+    Px, Saved, Shape, Stands, Viewport, act, arrange, entry, load, open, parse, print, stands,
 };
 
 use super::check::{
-    Part, axis_of, beside, bounds, covers, drawn, floor_at, given, inside, least_of,
+    Along, Of, Part, axis_of, beside, covers, drawn, floor_at, given, inside, least_of,
     nothing_between, other, pages, pieces, region, rows, screen, shape,
 };
 use super::page::Pg;
-use super::runs::{Made, Sketch, ids, measures, page, run, states, tabs, viewport};
+use super::runs::{
+    Sketch, bare, bound, desk, ids, measures, page, policy, run, start, states, viewport,
+};
 
 /// The count a law over runs affords in the suite; `PROPTEST_CASES` raises it for one run. A
 /// failing seed is kept beside this file.
@@ -32,18 +34,14 @@ pub(super) fn cases(n: u32) -> ProptestConfig {
     }
 }
 
-fn workspaces(t: &Tiles<Pg>) -> Vec<Vec<&Leaf<Pg>>> {
-    t.root().iter().map(Tree::leaves).collect()
-}
-
 proptest! {
     #![proptest_config(cases(256))]
 
     /// The tiles, the dividers and the rows cover the viewport exactly, with no overlap, and each
     /// drawn leaf is drawn once; a paged leaf's page stands inside its tile.
     #[test]
-    fn arrange_covers_the_viewport_exactly((home, m, first, steps) in run()) {
-        for (_, _, t, at) in states(home, first, &steps) {
+    fn arrange_covers_the_viewport_exactly((start, m, first, steps) in run()) {
+        for (_, _, t, at) in states(&start, first, &steps) {
             let a = arrange(&t, at, &m);
             prop_assert_eq!(covers(&pieces(&a), screen(at)), Ok(()));
             prop_assert_eq!(drawn(&a).len(), a.tiles.len());
@@ -53,24 +51,29 @@ proptest! {
         }
     }
 
-    /// Every tile and every crumb below the root's row carries the page of the leaf it names.
+    /// Every tile carries the page of its leaf. A crumb carries it too, or the application of the
+    /// pane that page has the focus of.
     #[test]
-    fn every_tile_and_crumb_carries_its_leafs_page((home, m, first, steps) in run()) {
-        for (_, _, t, at) in states(home, first, &steps) {
+    fn every_tile_and_crumb_is_named_by_what_it_leads_to((start, m, first, steps) in run()) {
+        for (_, _, t, at) in states(&start, first, &steps) {
             let a = arrange(&t, at, &m);
             for p in &a.tiles {
                 prop_assert_eq!(t.page(p.id), Some(&p.page));
             }
-            for c in a.rows.iter().filter(|r| !r.node.is_empty()).flat_map(|r| r.shown.iter().chain(&r.more)) {
-                prop_assert_eq!(t.page(c.to), Some(&c.page));
+            for c in a.rows.iter().flat_map(|r| r.shown.iter().chain(&r.more)) {
+                let paths = t.panes().paths();
+                let path = paths.iter().find(|p| p.focused().id() == c.to);
+                let app = path.map(|p| application(p.first().page()));
+                prop_assert!(t.page(c.to) == Some(&c.page) || app.as_ref() == Some(&c.page));
             }
         }
     }
 
-    /// The drawn region is a rectangle, and no leaf behind stands between two drawn leaves.
+    /// The drawn region is a rectangle, and between two drawn panes, or two drawn pages of a path,
+    /// stands none that is behind.
     #[test]
-    fn the_drawn_region_is_a_rectangle_with_nothing_behind_between((home, m, first, steps) in run()) {
-        for (_, _, t, at) in states(home, first, &steps) {
+    fn the_drawn_region_is_a_rectangle_with_nothing_behind_between((start, m, first, steps) in run()) {
+        for (_, _, t, at) in states(&start, first, &steps) {
             let a = arrange(&t, at, &m);
             prop_assert_eq!(region(&a), Ok(()));
             for (row, _) in rows(&t) {
@@ -81,8 +84,8 @@ proptest! {
 
     /// The focused leaf is drawn on every viewport.
     #[test]
-    fn the_focused_leaf_is_drawn((home, m, first, steps) in run(), more in prop::collection::vec(viewport(), 1..4)) {
-        for (_, _, t, at) in states(home, first, &steps) {
+    fn the_focused_leaf_is_drawn((start, m, first, steps) in run(), more in prop::collection::vec(viewport(), 1..4)) {
+        for (_, _, t, at) in states(&start, first, &steps) {
             for v in more.iter().chain([&at]) {
                 prop_assert!(drawn(&arrange(&t, *v, &m)).contains(&t.focused().id()));
             }
@@ -91,8 +94,8 @@ proptest! {
 
     /// Focusing any leaf, then arranging, draws it.
     #[test]
-    fn every_leaf_is_reachable((home, m, first, steps) in run()) {
-        for (_, _, t, at) in states(home, first, &steps) {
+    fn every_leaf_is_reachable((start, m, first, steps) in run()) {
+        for (_, _, t, at) in states(&start, first, &steps) {
             for id in ids(&t) {
                 let focused = act(t.clone(), Act::Focus(id));
                 prop_assert!(drawn(&arrange(&focused, at, &m)).contains(&id));
@@ -103,8 +106,8 @@ proptest! {
     /// Every drawn tile is at least its page's least width and height, but a focused leaf drawn
     /// alone, which takes what the viewport gives.
     #[test]
-    fn every_drawn_tile_has_its_least_size_but_a_focused_leaf_alone((home, m, first, steps) in run()) {
-        for (_, _, t, at) in states(home, first, &steps) {
+    fn every_drawn_tile_has_its_least_size_but_a_focused_leaf_alone((start, m, first, steps) in run()) {
+        for (_, _, t, at) in states(&start, first, &steps) {
             let a = arrange(&t, at, &m);
             if a.tiles.len() == 1 {
                 continue;
@@ -118,8 +121,8 @@ proptest! {
 
     /// Every drawn flowing page under a row whose panes are stacked is at least `tall` high.
     #[test]
-    fn every_stacked_child_is_at_least_tall((home, m, first, steps) in run()) {
-        for (_, _, t, at) in states(home, first, &steps) {
+    fn every_stacked_child_is_at_least_tall((start, m, first, steps) in run()) {
+        for (_, _, t, at) in states(&start, first, &steps) {
             let a = arrange(&t, at, &m);
             let lit = drawn(&a);
             for (row, _) in rows(&t) {
@@ -148,15 +151,14 @@ proptest! {
         m in measures(),
     ) {
         let mut names = Vec::new();
-        let panes: Vec<_> = pages.into_iter().filter(|p| !names.contains(p) && { names.push(p.clone()); true }).map(|p| (1, Sketch::Leaf(p))).collect();
-        if panes.len() < 2 {
+        let path: Vec<_> = pages.into_iter().filter(|p| !names.contains(p) && { names.push(p.clone()); true }).map(|p| (1, p)).collect();
+        if path.len() < 2 {
             return Ok(());
         }
-        let focus = focus.index(panes.len());
-        let tree = Sketch::Row(panes, focus).tree(Axis::Across);
-        let Ok(t) = Tiles::new(tabs(vec![tree], |_| 0), Policy::default()) else {
-            return Ok(());
-        };
+        let focus = focus.index(path.len());
+        let panes = Sketch::Path(path, focus).tree(Axis::Across);
+        let saved = Saved { panes, left: Vec::new(), habits: Vec::new() };
+        let t = load(&saved, &bare(Policy::default())).expect("a path of four pages at most");
         let axis = |a| axis_of(a, rows(&t)[0].0);
         let without = arrange(&t, at, &Measures { tall: Px(0), ..m });
         if without.tiles.len() > 1 && axis(&without) == Axis::Across {
@@ -168,33 +170,37 @@ proptest! {
 
     /// A row takes the first of its arrangements whose panes are all drawn whole in its rectangle,
     /// and its focused pane alone when none does: all of them on its axis, else on the other; else
-    /// as many as fit beside a crumb row, on its axis if they can. Where its lines stand has no
-    /// say.
+    /// as many as fit beside a crumb row, on its axis if they can. It needs none where the row
+    /// around it draws it alone and names what it leaves out. Where its lines stand has no say.
     #[test]
-    fn a_row_takes_the_first_arrangement_that_fits((home, m, first, steps) in run()) {
-        for (_, _, t, at) in states(home, first, &steps) {
+    fn a_row_takes_the_first_arrangement_that_fits((start, m, first, steps) in run()) {
+        for (_, _, t, at) in states(&start, first, &steps) {
             let a = arrange(&t, at, &m);
             let lit = drawn(&a);
-            for (row, path) in rows(&t) {
+            let all = rows(&t);
+            for (row, path) in &all {
+                let alone = path.split_last().is_some_and(|(_, around)| {
+                    all.iter().any(|(r, p)| p == around && r.lit(&lit).len() == 1)
+                });
                 let shown = row.lit(&lit);
                 if shown.is_empty() {
                     continue;
                 }
-                let rect = given(&a, Part::Row(row), &path).expect("a drawn row has a rectangle");
-                let focus = row.panes.index();
+                let rect = given(&a, Part::Row(*row), path).expect("a drawn row has a rectangle");
+                let focus = row.index();
                 let parts = row.parts();
                 let fits = |k: usize, axis| {
-                    let row = if k < parts.len() { u64::from(m.row.0) } else { 0 };
+                    let row = if k < parts.len() && !alone { u64::from(m.row.0) } else { 0 };
                     (0..=parts.len() - k)
                         .filter(|&s| s <= focus && focus < s + k)
-                        .any(|s| beside(&parts[s..s + k], axis, floor_at(&a, &t, &path, &m), &m).into_iter().any(|(w, h)| w <= u64::from(rect.w.0) && h + row <= u64::from(rect.h.0)))
+                        .any(|s| beside(&parts[s..s + k], axis, floor_at(&a, &t, path, &m), &m).into_iter().any(|(w, h)| w <= u64::from(rect.w.0) && h + row <= u64::from(rect.h.0)))
                 };
                 let chosen = (2..=parts.len())
                     .rev()
                     .flat_map(|k| [(k, row.axis), (k, other(row.axis))])
                     .find(|&(k, axis)| fits(k, axis));
                 if let Some((k, axis)) = chosen {
-                    prop_assert_eq!((shown.len(), axis_of(&a, row)), (k, axis), "{:?}", path);
+                    prop_assert_eq!((shown.len(), axis_of(&a, *row)), (k, axis), "{:?}", path);
                 } else {
                     prop_assert_eq!(shown, vec![focus], "{:?}", path);
                 }
@@ -202,103 +208,78 @@ proptest! {
         }
     }
 
-    /// A larger viewport never draws fewer panes of a row drawn on both.
+    /// A larger viewport never draws fewer panes of a row drawn on both. A path may show fewer of its
+    /// pages there, beside a pane that the smaller one has no room for.
     #[test]
-    fn a_larger_viewport_never_shows_fewer_panes((home, m, first, steps) in run(), dw in 0u32..1600, dh in 0u32..1600) {
-        for (_, _, t, at) in states(home, first, &steps) {
+    fn a_larger_viewport_never_shows_fewer_panes((start, m, first, steps) in run(), dw in 0u32..1600, dh in 0u32..1600) {
+        for (_, _, t, at) in states(&start, first, &steps) {
             let larger = Viewport { w: Px(at.w.0 + dw), h: Px(at.h.0 + dh) };
             let lit = drawn(&arrange(&t, at, &m));
             let more = drawn(&arrange(&t, larger, &m));
-            for (row, _) in rows(&t) {
+            for (row, _) in rows(&t).into_iter().filter(|(row, _)| matches!(row.of, Of::Panes(_))) {
                 let count = |lit| row.lit(lit).len();
                 prop_assert!(count(&more) == 0 || count(&more) >= count(&lit), "{} at {:?}, {} at {:?}", count(&lit), at, count(&more), larger);
             }
         }
     }
 
-    /// A tile `Opens::Beside` exactly when opening, from it, a page of the shape it declares that
-    /// its workspace does not show, and of another kind than the leaf the open is made from,
-    /// draws the tile and that page together.
+    /// A tile `Opens::Beside` exactly when a link from it to a page of the shape it declares, which
+    /// its path does not hold and which does not take its place, draws the two together.
     #[test]
-    fn opens_says_whether_an_open_from_the_tile_is_drawn_beside_it((home, m, first, steps) in run()) {
-        for (_, _, t, at) in states(home, first, &steps) {
+    fn opens_says_whether_a_link_from_the_tile_is_drawn_beside_it((start, m, first, steps) in run()) {
+        for (_, _, t, at) in states(&start, first, &steps) {
             for p in arrange(&t, at, &m).tiles {
-                let page = p.page.clone();
                 let from = act(t.clone(), Act::Focus(p.id));
-                // A page the workspace shows already is focused, not opened; one of the kind of the
-                // free leaf a pinned tile opens from replaces that leaf.
-                if from.root().focus.leaves().iter().any(|l| *l.page() == page.opened()) {
+                if from.panes().path().pages().iter().any(|l| *l.page() == p.page.opened()) {
                     continue;
                 }
-                let origin = match page.pin() {
-                    Pin::Pinned => super::dock::before_end(&from).and_then(|id| from.page(id)),
-                    Pin::Free => None,
-                };
-                if origin.is_some_and(|o| o.kind() == page.opened().kind()) {
-                    continue;
-                }
-                let opened = follow(from.clone(), page.opened());
-                let before = ids(&from);
-                let new = ids(&opened).into_iter().find(|id| !before.contains(id));
-                let lit = drawn(&arrange(&opened, at, &m));
-                let together = lit.contains(&p.id) && new.is_some_and(|id| lit.contains(&id));
+                let linked = act(from.clone(), Act::Link(p.page.opened()));
+                let lit = drawn(&arrange(&linked, at, &m));
+                let together = lit.contains(&p.id) && lit.contains(&linked.focused().id());
                 prop_assert_eq!(p.opens == tiles::Opens::Beside, together);
             }
         }
     }
 
-    /// An open of a free page keeps every workspace's pinned leaves; an open of a pinned page of
-    /// another kind makes it the focused workspace's end, focused, and leaves the other
-    /// workspaces as they were.
+    /// While the desk has two panes or more, one tile of each drawn pane says it closes that pane's
+    /// application. A lone pane cannot be closed, and nothing says so.
     #[test]
-    fn an_open_keeps_the_pinned_leaves((home, _m, first, steps) in run(), p in page()) {
-        for (_, _, t, _) in states(home, first, &steps) {
-            let opened = follow(t.clone(), p.clone());
-            let pinned = |ls: &[&Leaf<Pg>]| ls.iter().filter(|l| l.page().pin() == Pin::Pinned).map(|l| l.id()).collect::<Vec<_>>();
-            let w = t.root().index();
-            match p.pin() {
-                Pin::Free => for (was, now) in workspaces(&t).iter().zip(workspaces(&opened)) {
-                    prop_assert_eq!(pinned(was), pinned(&now));
-                },
-                Pin::Pinned if t.focused().page().kind() != p.kind() => {
-                    let now = workspaces(&opened);
-                    prop_assert_eq!(now[w].last().map(|l| l.page()), Some(&p));
-                    prop_assert_eq!(opened.focused().page(), &p);
-                    for (i, (was, now)) in workspaces(&t).iter().zip(&now).enumerate() {
-                        if i != w {
-                            prop_assert_eq!(was, now);
-                        }
-                    }
-                }
-                Pin::Pinned => {}
-            }
-        }
-    }
-
-    /// A workspace of one leaf arranges to one rectangle: the viewport less the root's row,
-    /// with no divider and no row of its own.
-    #[test]
-    fn a_workspace_of_one_leaf_is_one_rectangle_under_the_bar((home, m, first, steps) in run()) {
-        for (_, _, t, at) in states(home, first, &steps) {
-            let Tree::Leaf(leaf) = &t.root().focus else { continue };
+    fn a_tile_of_each_drawn_pane_closes_it((start, m, first, steps) in run()) {
+        for (_, _, t, at) in states(&start, first, &steps) {
             let a = arrange(&t, at, &m);
-            let bar = usize::from(t.root().len() > 1);
-            prop_assert_eq!(a.tiles.len(), 1);
-            prop_assert_eq!(a.tiles[0].id, leaf.id());
-            prop_assert!(a.dividers.is_empty());
-            prop_assert_eq!(a.rows.len(), bar);
-            prop_assert!(a.rows.iter().all(|r| r.node.is_empty()));
-            let row = u32::try_from(bar).unwrap_or(1) * m.row.0.min(at.h.0);
-            prop_assert_eq!(a.tiles[0].rect.h.0 + row, at.h.0);
-            prop_assert_eq!(bounds(&a).map(|b| b.w), Some(at.w));
+            let lit = drawn(&a);
+            let paths = t.panes().paths();
+            let wanted: Vec<Pg> = paths.iter().filter(|_| paths.len() > 1)
+                .filter(|p| p.pages().iter().any(|l| lit.contains(&l.id())))
+                .map(|p| application(p.first().page()))
+                .collect();
+            let closes: Vec<Pg> = a.tiles.iter().filter_map(|t| t.closes.clone()).collect();
+            prop_assert_eq!(closes, wanted);
         }
     }
 
-    /// `parse(print(t), &t)` is `t` with fresh ids: a host that acts and then reads its own address
+    /// Where one pane is drawn there is one row of crumbs at most, and every page of that pane which
+    /// is not drawn has its name in it.
+    #[test]
+    fn one_drawn_pane_has_one_row_of_crumbs((start, m, first, steps) in run()) {
+        for (_, _, t, at) in states(&start, first, &steps) {
+            let a = arrange(&t, at, &m);
+            let lit = drawn(&a);
+            let here = |p: &&tiles::Path<tiles::Leaf<Pg>>| p.pages().iter().any(|l| lit.contains(&l.id()));
+            let paths = t.panes().paths();
+            let shown: Vec<_> = paths.into_iter().filter(here).collect();
+            let [path] = shown.as_slice() else { continue };
+            prop_assert!(a.rows.len() <= 1);
+            let named: Vec<_> = a.rows.iter().flat_map(|r| r.shown.iter().chain(&r.more)).map(|c| c.to).collect();
+            prop_assert!(path.pages().iter().all(|l| lit.contains(&l.id()) || named.contains(&l.id())));
+        }
+    }
+
+    /// `parse(print(t), &t)` is `t` with fresh ids on its panes: a host that acts and then reads its own address
     /// again moves no line.
     #[test]
-    fn the_address_round_trips((home, _m, first, steps) in run()) {
-        for (_, _, t, _) in states(home, first, &steps) {
+    fn the_address_round_trips((start, _m, first, steps) in run()) {
+        for (_, _, t, _) in states(&start, first, &steps) {
             let s = print(&t);
             let back = parse(&s, &t);
             prop_assert_eq!(pages(&back), pages(&t), "{}", s);
@@ -308,10 +289,10 @@ proptest! {
         }
     }
 
-    /// The present tree gives an address the places of its lines and nothing else.
+    /// The present desk gives an address the places of its lines and nothing else.
     #[test]
-    fn the_present_tree_gives_an_address_its_lines_alone((home, _m, first, steps) in run()) {
-        let all = states(home, first, &steps);
+    fn the_present_desk_gives_an_address_its_lines_alone((start, _m, first, steps) in run()) {
+        let all = states(&start, first, &steps);
         let s = print(&all[all.len() - 1].2);
         let read = |present| shape(&parse(&s, present));
         for (_, _, t, _) in &all {
@@ -320,22 +301,22 @@ proptest! {
     }
 
     /// A history takes a focus as the entry read again only where the leaf it moves to was drawn
-    /// before, a moved line and a tree against itself the same way, and a tile that comes as a new
+    /// before, a moved line and a desk against itself the same way, and a page that comes as a new
     /// entry.
     #[test]
-    fn a_history_takes_a_move_by_what_comes_into_view((home, m, first, steps) in run()) {
-        for (before, made, after, at) in states(home, first, &steps) {
+    fn a_history_takes_a_move_by_what_comes_into_view((start, m, first, steps) in run()) {
+        for (before, made, after, at) in states(&start, first, &steps) {
             prop_assert_eq!(entry(&after, &after, at, &m), Entry::Replace);
             let took = entry(&before, &after, at, &m);
             match made {
-                Some(Made::Act(Act::Focus(_))) => {
+                Some(Act::Focus(_)) => {
                     let seen = arrange(&before, at, &m).tiles.iter().any(|t| t.id == after.focused().id());
                     prop_assert_eq!(took == Entry::Replace, seen);
                 }
-                Some(Made::Act(Act::Move(_) | Act::Put { .. })) if took == Entry::Replace => {
+                Some(Act::Move(_) | Act::Put { .. }) if took == Entry::Replace => {
                     prop_assert!(arrange(&before, at, &m).tiles.iter().any(|t| t.id == after.focused().id()));
                 }
-                Some(Made::Act(Act::Slide { .. })) => prop_assert_eq!(took, Entry::Replace),
+                Some(Act::Slide { .. }) => prop_assert_eq!(took, Entry::Replace),
                 _ => {}
             }
             if ids(&after).len() > ids(&before).len() {
@@ -344,248 +325,340 @@ proptest! {
         }
     }
 
-    /// Every act keeps the tree well formed: the root's shape the home's, two panes in a row, at
-    /// most the policy's `most` free tiles a workspace, a pinned leaf only as its workspace's end.
-    /// Closing a workspace's last tile changes nothing.
+    /// Every act keeps the desk well formed: lines in order, a page once in a path, an application in
+    /// one path, and no more than the policy lets. It forgets no application: each is on a pane or
+    /// kept.
     #[test]
-    fn every_act_keeps_the_tree_well_formed((home, _m, first, steps) in run()) {
-        for (_, _, t, _) in states(home, first, &steps) {
+    fn every_act_keeps_the_desk_well_formed((start, _m, first, steps) in run()) {
+        for (was, _, t, _) in states(&start, first, &steps) {
             prop_assert_eq!(t.check(), Ok(()));
-            if let Tree::Leaf(_) = &t.root().focus {
-                prop_assert_eq!(act(t.clone(), Act::Close), t.clone());
-            }
+            prop_assert!(lost(&was, &t).is_empty());
         }
     }
 }
 
-/// An open of one page, which inserted a tile beside a free leaf, then `Close`, gives the tree
-/// back, every line where it stood; an open that opens a chain first (`follow`) is
-/// left out. The law reaches its assertion in at least a third of the opens made where the
-/// policy's bound leaves the workspace room for one more tile.
+/// The application of a page: the last of its chain.
+pub(super) fn application(p: &Pg) -> Pg {
+    chain(p).pop().unwrap_or_else(|| p.clone())
+}
+
+fn applications(t: &Desk<Pg>) -> Vec<Pg> {
+    let paths = t.panes().paths().into_iter().chain(t.left());
+    paths.map(|p| application(p.first().page())).collect()
+}
+
+/// The applications of `was` that `now` has no path of.
+fn lost(was: &Desk<Pg>, now: &Desk<Pg>) -> Vec<Pg> {
+    let there = applications(now);
+    let mut all = applications(was);
+    all.retain(|app| !there.contains(app));
+    all
+}
+
+/// Whether a pane shows the application of `p`.
+fn shows(t: &Desk<Pg>, p: &Pg) -> bool {
+    let app = application(p);
+    let on = |path: &&tiles::Path<Leaf<Pg>>| application(path.first().page()) == app;
+    t.panes().paths().iter().any(on)
+}
+
+/// Each line between two panes: its axis, its place, and the row it is in.
+fn between_panes(t: &Desk<Pg>) -> Vec<(Axis, Vec<Place>, Vec<usize>)> {
+    let panes = |(row, steps): (Along<'_>, Vec<usize>)| match row.of {
+        Of::Panes(_) => Some((row.axis, row.lines(), steps)),
+        Of::Pages(_) => None,
+    };
+    rows(t).into_iter().filter_map(panes).collect()
+}
+
+/// The pages of the path in focus and the one of them in focus.
+fn here(t: &Desk<Pg>) -> (Vec<Id>, Id) {
+    let ids = t.panes().path().pages().into_iter().map(Leaf::id);
+    (ids.collect(), t.focused().id())
+}
+
+proptest! {
+    #![proptest_config(cases(256))]
+
+    /// Twice is once.
+    #[test]
+    fn an_application_opened_twice_is_opened_once((start, _m, first, steps) in run(), p in page()) {
+        for (_, _, t, _) in states(&start, first, &steps) {
+            let once = open(t, &p);
+            prop_assert_eq!(open(once.clone(), &p), once);
+        }
+    }
+
+    /// Opening an application puts it in focus, moves no line between panes, and changes what one
+    /// pane shows at most: none where a pane shows it already.
+    #[test]
+    fn an_application_opens_in_one_pane_and_moves_no_line_between_panes((start, _m, first, steps) in run(), p in page()) {
+        for (_, _, t, _) in states(&start, first, &steps) {
+            let opened = open(t.clone(), &p);
+            prop_assert_eq!(application(opened.panes().path().first().page()), application(&p));
+            prop_assert_eq!(between_panes(&opened), between_panes(&t));
+            let (was, now) = (t.panes().paths(), opened.panes().paths());
+            prop_assert_eq!(was.len(), now.len());
+            let other = was.iter().zip(&now).filter(|(a, b)| a != b).count();
+            prop_assert_eq!(other, usize::from(!shows(&t, &p)));
+        }
+    }
+
+    /// An application whose pane was closed comes back with the pages it had and the page you were
+    /// in, where its button is pressed.
+    #[test]
+    fn a_closed_pane_comes_back_as_it_was((start, _m, first, steps) in run()) {
+        for (_, _, t, _) in states(&start, first, &steps) {
+            for path in t.panes().paths() {
+                let seen = act(t.clone(), Act::Focus(path.focused().id()));
+                let closed = act(seen.clone(), Act::Leave(path.first().id()));
+                if t.panes().paths().len() == 1 {
+                    prop_assert_eq!(&closed, &seen);
+                    continue;
+                }
+                let app = path.first().page();
+                prop_assert!(!shows(&closed, app));
+                prop_assert_eq!(here(&open(closed.clone(), app)), here(&seen));
+                prop_assert_eq!(here(&act(closed, Act::Beside(app.clone()))), here(&seen));
+            }
+        }
+    }
+
+    /// Another application and then this one again is the desk as it was, every line with it, where
+    /// no pane showed the other.
+    #[test]
+    fn another_application_and_this_one_again_is_the_desk_as_it_was((start, _m, first, steps) in run(), p in page()) {
+        for (_, _, t, _) in states(&start, first, &steps) {
+            if shows(&t, &p) {
+                continue;
+            }
+            let this = t.panes().path().first().page().clone();
+            let back = open(open(t.clone(), &p), &this);
+            prop_assert_eq!(back.panes(), t.panes());
+        }
+    }
+
+    /// Any page can stand beside any other: a link puts it in the path in focus whatever its
+    /// application, and an application on no pane comes beside the focused pane while the desk has
+    /// room.
+    #[test]
+    fn any_page_stands_beside_any_other((start, _m, first, steps) in run(), p in page()) {
+        for (_, _, t, _) in states(&start, first, &steps) {
+            let linked = act(t.clone(), Act::Link(p.clone()));
+            prop_assert_eq!(linked.focused().page(), &p);
+            let beside = act(t.clone(), Act::Beside(p.clone()));
+            let panes = t.panes().paths().len();
+            if shows(&t, &p) {
+                prop_assert_eq!(beside, open(t, &p));
+            } else if panes < bound(t.policy()) {
+                prop_assert_eq!(beside.panes().paths().len(), panes + 1);
+                prop_assert_eq!(application(beside.panes().path().first().page()), application(&p));
+                for path in t.panes().paths() {
+                    prop_assert!(ids(&beside).contains(&path.focused().id()));
+                }
+            } else {
+                prop_assert_eq!(beside, t);
+            }
+        }
+    }
+
+    /// A link changes the path in focus alone. Where the path holds the page it moves the focus and
+    /// nothing else.
+    #[test]
+    fn a_link_changes_the_path_in_focus_alone((start, _m, first, steps) in run(), p in page()) {
+        for (_, _, t, _) in states(&start, first, &steps) {
+            let linked = act(t.clone(), Act::Link(p.clone()));
+            prop_assert_eq!(linked.left(), t.left());
+            prop_assert_eq!(between_panes(&linked), between_panes(&t));
+            let (was, now) = (t.panes().paths(), linked.panes().paths());
+            prop_assert_eq!(was.len(), now.len());
+            for (a, b) in was.iter().zip(&now) {
+                prop_assert!(a == b || a.focused().id() == t.focused().id());
+            }
+            if let Some(l) = t.panes().path().pages().into_iter().find(|l| *l.page() == p) {
+                prop_assert_eq!(act(t.clone(), Act::Focus(l.id())), linked);
+            }
+        }
+    }
+
+    /// After a link, or an application opened, Back reads the address there was: it shows the pages
+    /// and the focus of before, and forgets no application.
+    #[test]
+    fn back_shows_what_was_there((start, _m, first, steps) in run(), p in page()) {
+        for (_, _, t, _) in states(&start, first, &steps) {
+            for a in [Act::Link(p.clone()), Act::Open(p.clone()), Act::Beside(p.clone())] {
+                let after = act(t.clone(), a);
+                let back = parse(&print(&t), &after);
+                prop_assert_eq!(back.check(), Ok(()));
+                prop_assert_eq!(shape(&back), shape(&t));
+                prop_assert!(lost(&after, &back).is_empty());
+            }
+        }
+    }
+
+    /// The address an act comes to, read by the desk before the act, is the desk after it, so a page can
+    /// draw the button of each application, "Beside" and "Close" as links. An application opened has
+    /// each line where the act leaves it. A row that gains or loses a pane may have a line elsewhere:
+    /// the address does not say between which two the pane came or went.
+    #[test]
+    fn an_act_is_the_address_it_comes_to((start, m, first, steps) in run(), p in page()) {
+        let left = |d: &Desk<Pg>| {
+            let pages = |path: &Path<Leaf<Pg>>| path.map(&|l| l.page().clone());
+            d.left().iter().map(pages).collect::<Vec<_>>()
+        };
+        for (_, _, t, at) in states(&start, first, &steps) {
+            let read = |after: &Desk<Pg>| parse(&print(after), &t);
+            let opened = open(t.clone(), &p);
+            prop_assert_eq!(pages(&read(&opened)), pages(&opened));
+            let heads = arrange(&t, at, &m).tiles.into_iter().filter(|x| x.closes.is_some());
+            let closed = heads.map(|x| Act::Leave(x.id));
+            for a in closed.chain([Act::Open(p.clone()), Act::Beside(p.clone())]) {
+                let after = act(t.clone(), a);
+                prop_assert_eq!(shape(&read(&after)), shape(&after));
+                prop_assert_eq!(left(&read(&after)), left(&after));
+            }
+        }
+    }
+
+    /// `stands` says what a press of an application's name does. The one in focus is unchanged by it;
+    /// one on another pane takes the focus, and is drawn already or not; one on no pane can come
+    /// beside the page in focus exactly where the two are then drawn together.
+    #[test]
+    fn stands_says_where_an_application_is((start, m, first, steps) in run(), p in page()) {
+        for (_, _, t, at) in states(&start, first, &steps) {
+            let opened = open(t.clone(), &p);
+            let on = |d: &Desk<Pg>, id| drawn(&arrange(d, at, &m)).contains(&id);
+            let wanted = if opened == t {
+                Stands::Focused
+            } else if shows(&t, &p) {
+                if on(&t, opened.focused().id()) { Stands::Drawn } else { Stands::Behind }
+            } else {
+                let grown = act(t.clone(), Act::Beside(p.clone()));
+                let fits = grown != t && on(&grown, t.focused().id());
+                if fits { Stands::Fits } else { Stands::Away }
+            };
+            prop_assert_eq!(stands(&t, &p, at, &m), wanted);
+        }
+    }
+
+    /// A link from a page on the page's chain opens the pages between them first, so the path is the
+    /// chain in order, and its address is the page's own.
+    #[test]
+    fn a_link_from_a_page_on_the_chain_is_the_pages_bare_address(p in page(), from in 0usize..3, policy in policy()) {
+        let mut wanted = chain(&p);
+        wanted.reverse();
+        wanted.push(p.clone());
+        if wanted.len() > bound(policy) {
+            return Ok(());
+        }
+        let mut t = Desk::new(&p, policy);
+        for q in wanted.iter().skip(1).take(from) {
+            t = act(t, Act::Link(q.clone()));
+        }
+        let linked = act(t, Act::Link(p.clone()));
+        let path = linked.panes().path().pages().into_iter().map(|l| l.page().clone());
+        prop_assert_eq!(path.collect::<Vec<_>>(), wanted);
+        prop_assert_eq!(print(&linked), p.print());
+    }
+
+    /// Under `Beside::Insert` a link in a path with room for one more page closes none, and in a
+    /// full one the page takes the place of one other.
+    #[test]
+    fn a_link_that_inserts_closes_one_page_at_most((start, _m, first, steps) in run(), p in page()) {
+        let start = (start.0, start.1.with_beside(Beside::Insert));
+        for (_, _, t, _) in states(&start, first, &steps) {
+            let from = t.focused().page();
+            let path = here(&t).0;
+            if chained(&p, from) || alike(&p, from) || t.panes().path().pages().iter().any(|l| *l.page() == p) {
+                continue;
+            }
+            let now = here(&act(t.clone(), Act::Link(p.clone()))).0;
+            let gone = path.iter().filter(|id| !now.contains(id)).count();
+            prop_assert_eq!(gone, usize::from(path.len() == bound(t.policy())));
+            prop_assert_eq!(now.first(), path.first());
+        }
+    }
+}
+
+/// A link that added one page to the path, then `Close`, gives the desk back, every line where it
+/// stood; a link that opens a chain first is left out. The law reaches its assertion in at least a
+/// third of the links made where the policy's bound leaves the path room for one more page.
 #[test]
-fn open_then_close_is_the_identity_where_the_open_inserted() {
+fn a_link_then_close_is_the_identity_where_the_link_added_a_page() {
     let config = cases(256);
     let total = config.cases;
     let mut runner = TestRunner::new(config);
     let reached = Cell::new(0u32);
     let tried = Cell::new(0u32);
-    let free = prop_oneof![
-        Just(super::page::Kind::List),
-        Just(super::page::Kind::Column),
-        Just(super::page::Kind::Slide)
-    ];
-    let open = (free, 0u8..4).prop_map(|(k, n)| super::page::pg(k, n));
-    let result = runner.run(&(run(), open), |((home, _m, first, steps), p)| {
-        for (_, _, t, _) in states(home, first, &steps) {
-            if t.focused().page().pin() == Pin::Pinned
-                || t.focused().page().kind() == p.kind()
-                || chained(&p, t.focused().page())
-            {
-                continue;
-            }
-            let free = workspaces(&t)[t.root().index()]
-                .iter()
-                .filter(|l| l.page().pin() == Pin::Free)
-                .count();
-            if free >= usize::from(t.policy().most().get()) {
+    let result = runner.run(&(run(), page()), |((start, _m, first, steps), p)| {
+        for (_, _, t, _) in states(&start, first, &steps) {
+            let from = t.focused().page();
+            let pages_of = |t: &Desk<Pg>| t.panes().path().pages().len();
+            if chained(&p, from) || alike(&p, from) || pages_of(&t) == bound(t.policy()) {
                 continue;
             }
             tried.set(tried.get() + 1);
-            let opened = follow(t.clone(), p.clone());
-            let w = t.root().index();
-            if workspaces(&opened)[w].len() == workspaces(&t)[w].len() + 1 {
+            let linked = act(t.clone(), Act::Link(p.clone()));
+            if pages_of(&linked) == pages_of(&t) + 1 {
                 reached.set(reached.get() + 1);
-                let closed = act(opened, Act::Close);
-                prop_assert_eq!(pages(&closed), pages(&t));
+                prop_assert_eq!(pages(&act(linked, Act::Close)), pages(&t));
             }
         }
         Ok(())
     });
-    result.expect("open then close is the identity");
+    result.expect("a link then close is the identity");
     let (reached, tried) = (reached.get(), tried.get());
-    eprintln!(
-        "open then close: {reached} of {tried} opens from a free leaf inserted, over {total} runs"
-    );
+    eprintln!("a link then close: {reached} of {tried} links added a page, over {total} runs");
     assert!(reached * 3 >= tried, "{reached} of {tried}");
 }
 
 proptest! {
-    /// `parse` answers a well-formed tree for any string: grammar characters, escapes, and
+    /// `parse` answers a well-formed desk for any string: grammar characters, escapes, and
     /// thousands of nested rows among them.
     #[test]
-    fn parse_answers_a_well_formed_tree_for_any_string(
-        (home, policy) in super::runs::home(),
-        s in prop_oneof![
-            "[|!()'*,~%:0-9a-z/ -]{0,60}",
-            ".{0,40}",
-            (1usize..5000, "[|-]", "[!]?").prop_map(|(n, a, f)| format!("list/0~|!({}", format!("{a}{f}(").repeat(n))),
-            (1usize..3000).prop_map(|n| format!("list/0~|!({}*{}", "|(a,-(b,".repeat(n), ")".repeat(2 * n + 1))),
-        ],
-    ) {
-        let t = Tiles::new(home, policy).expect("the generated home is well formed");
+    fn parse_answers_a_well_formed_desk_for_any_string(start in start(), s in address()) {
+        let t = desk(&start);
         let back = parse(&s, &t);
         prop_assert_eq!(back.check(), Ok(()));
+        prop_assert!(lost(&t, &back).is_empty());
         prop_assert_eq!(print(&parse(&print(&back), &back)), print(&back));
     }
 }
 
-/// Whether an open of `p` from `from` opens pages of `p`'s `home` chain before it: `from` is on
-/// the chain past its first page.
-fn chained(p: &super::page::Pg, from: &super::page::Pg) -> bool {
-    let mut at = p.home();
-    let mut first = true;
-    while at != *p {
-        if at == *from {
-            return !first;
-        }
-        let next = at.home();
-        if next == at {
-            return false;
-        }
-        at = next;
-        first = false;
-    }
-    false
+/// A string that may be an address: characters of the grammar, any characters, and rows nested by
+/// the thousand.
+pub(super) fn address() -> impl Strategy<Value = String> {
+    prop_oneof![
+        "[|>()'*,~%:0-9a-z/ -]{0,60}",
+        ".{0,40}",
+        (1usize..20000, "[>|-]", "'?")
+            .prop_map(|(n, a, f)| format!("list/0~|({}", format!("{a}({f}").repeat(n))),
+        (1usize..5000).prop_map(|n| format!(
+            "list/0~|({}*{}",
+            "|(a,-(b,".repeat(n),
+            ")".repeat(2 * n + 1)
+        )),
+    ]
 }
 
-proptest! {
-    #![proptest_config(cases(256))]
-
-    /// A follow of a page the focused workspace shows, a pinned page with a chain aside, focuses
-    /// the first tile showing it and moves nothing else, so it never puts a page in a workspace
-    /// twice.
-    #[test]
-    fn an_open_of_a_page_shown_focuses_it((home, _m, first, steps) in run(), i in any::<prop::sample::Index>()) {
-        for (_, _, t, _) in states(home, first, &steps) {
-            let shown = t.root().focus.leaves();
-            let page = shown[i.index(shown.len())].page();
-            // A pinned page's chain opens whether the page shows or not.
-            if page.pin() == Pin::Pinned && !chain(page).is_empty() {
-                continue;
-            }
-            let first = shown.iter().find(|l| l.page() == page).map(|l| l.id());
-            let opened = follow(t.clone(), page.clone());
-            prop_assert_eq!(Some(opened.focused().id()), first);
-            prop_assert_eq!(first.map(|id| act(t.clone(), Act::Focus(id))), Some(opened));
-        }
-    }
+/// Whether a link to `p` from `from` takes the place of `from`.
+fn alike(p: &Pg, from: &Pg) -> bool {
+    p.kind() == from.kind() && application(p) == application(from)
 }
 
-/// The pages `p` is opened from, nearest first, up to a workspace's home.
+/// Whether a link to `p` from `from` opens pages of `p`'s chain before it: `from` is on the chain
+/// past its first page.
+fn chained(p: &Pg, from: &Pg) -> bool {
+    chain(p).iter().skip(1).any(|q| q == from)
+}
+
+/// The pages `p` is opened from, nearest first, up to its application.
 fn chain(p: &Pg) -> Vec<Pg> {
-    let mut c = Vec::new();
+    let mut all = Vec::new();
     let mut at = p.clone();
-    loop {
-        let home = at.home();
-        if home == at {
-            break;
-        }
-        c.push(home.clone());
-        at = home;
+    while at.home() != at {
+        at = at.home();
+        all.push(at.clone());
     }
-    c
-}
-
-proptest! {
-    #![proptest_config(cases(256))]
-
-    /// From a workspace that is its chain's end alone, with the chain's pages down to the
-    /// focused leaf opened from it, an open of a page not shown is the tree the page's bare
-    /// address reads as. Where the policy's bound holds the chain and the page, closed as many
-    /// times as it inserted tiles, it gives the tree back.
-    #[test]
-    fn an_open_from_a_leaf_on_the_chain_is_its_bare_address_and_closes_back(
-        lists in 1u8..8,
-        p in page(),
-        from in 0usize..3,
-        policy in super::runs::policy(),
-    ) {
-        // Workspaces of one list each, the chains' end among them.
-        let list = |n: u8| Tree::Leaf(super::page::pg(super::page::Kind::List, n));
-        let home = tabs((0..lists).map(list).collect(), |_| 0);
-        let t = Tiles::new(home, policy).expect("a home of lists is well formed");
-        let c = chain(&p);
-        let Some(end) = c.last() else {
-            return Ok(());
-        };
-        let Some(ws) = t.root().iter().position(|q| matches!(q, Tree::Leaf(l) if l.page() == end)) else {
-            return Ok(());
-        };
-        let id = workspaces(&t)[ws][0].id();
-        let mut t = act(t, Act::Focus(id));
-        for q in c.iter().rev().skip(1).take(from) {
-            t = follow(t, q.clone());
-        }
-        let shown = |t: &Tiles<Pg>| workspaces(t)[ws].iter().map(|l| l.page().clone()).collect::<Vec<_>>();
-        if shown(&t).contains(&p) {
-            return Ok(());
-        }
-        let opened = follow(t.clone(), p.clone());
-        prop_assert_eq!(shown(&opened), shown(&parse(&p.print(), &t)));
-        if usize::from(policy.most().get()) <= c.len() {
-            return Ok(());
-        }
-        let mut closed = opened.clone();
-        for _ in 0..shown(&opened).len() - shown(&t).len() {
-            closed = act(closed, Act::Close);
-        }
-        prop_assert_eq!(pages(&closed), pages(&t));
-    }
-}
-
-/// Under `Beside::Insert`, an open from a free leaf of a free page of another kind that the
-/// workspace does not show closes no tile where the policy's bound leaves room: every leaf stays,
-/// the page among them. At the bound the page replaces the focused leaf, and every other leaf
-/// stays. The law reaches the first case in at least a twentieth of its runs and the second in a
-/// thirty-second: about an eighth and a ninth of generated runs reach them, and a floor at the
-/// mean fails by chance at the committed count.
-#[test]
-fn an_open_that_inserts_closes_no_tile() {
-    let config = cases(256);
-    let total = config.cases;
-    let mut runner = TestRunner::new(config);
-    let (room, full) = (Cell::new(0u32), Cell::new(0u32));
-    let result = runner.run(&(run(), page()), |((home, _m, first, steps), p)| {
-        let (mut r, mut f) = (false, false);
-        for (_, _, t, _) in states(home, first, &steps) {
-            let w = &workspaces(&t)[t.root().index()];
-            let free = w.iter().filter(|l| l.page().pin() == Pin::Free).count();
-            let from = t.focused().page();
-            if t.policy().beside() != Beside::Insert
-                || from.pin() == Pin::Pinned
-                || from.kind() == p.kind()
-                || p.pin() == Pin::Pinned
-                || w.iter().any(|l| *l.page() == p)
-            {
-                continue;
-            }
-            let opened = act(t.clone(), Act::Open(p.clone()));
-            let now = ids(&opened);
-            let focused = t.focused().id();
-            prop_assert!(opened.root().focus.leaves().iter().any(|l| *l.page() == p));
-            if free < usize::from(t.policy().most().get()) {
-                r = true;
-                prop_assert!(ids(&t).iter().all(|id| now.contains(id)));
-            } else {
-                f = true;
-                prop_assert!(!now.contains(&focused));
-                prop_assert!(
-                    ids(&t)
-                        .iter()
-                        .filter(|id| **id != focused)
-                        .all(|id| now.contains(id))
-                );
-            }
-        }
-        room.set(room.get() + u32::from(r));
-        full.set(full.get() + u32::from(f));
-        Ok(())
-    });
-    result.expect("an open that inserts closes no tile");
-    let (room, full) = (room.get(), full.get());
-    eprintln!("an insert: with room in {room} runs, at the bound in {full}, of {total}");
-    assert!(
-        room * 20 >= total && full * 32 >= total,
-        "{room} and {full} of {total}"
-    );
+    all
 }

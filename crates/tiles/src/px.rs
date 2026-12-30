@@ -70,35 +70,15 @@ impl Rect {
     }
 
     /// The rectangle cut into a band of `h` at its top (or foot) and the rest.
-    pub(crate) fn band(self, h: Px, at: Edge) -> (Rect, Rect) {
+    pub(crate) fn band(self, h: Px) -> (Rect, Rect) {
         let h = Px(h.0.min(self.h.0));
-        let rest = self.h - h;
-        match at {
-            Edge::Top => (
-                Rect { h, ..self },
-                Rect {
-                    y: self.y + h,
-                    h: rest,
-                    ..self
-                },
-            ),
-            Edge::Foot => (
-                Rect {
-                    y: self.y + rest,
-                    h,
-                    ..self
-                },
-                Rect { h: rest, ..self },
-            ),
-        }
+        let rest = Rect {
+            y: self.y + h,
+            h: self.h - h,
+            ..self
+        };
+        (Rect { h, ..self }, rest)
     }
-}
-
-/// Where a crumb row stands in its rectangle.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Edge {
-    Top,
-    Foot,
 }
 
 /// A width and a height.

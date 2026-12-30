@@ -4,20 +4,26 @@
 use std::collections::BTreeSet;
 
 use tiles::{
-    Arranged, Axis, Id, Leaf, Measures, Page, Pane, Panes, Place, Px, Rect, Shape, Tabs, Tiles,
+    Arranged, Axis, Desk, Id, Leaf, Measures, Page, Pane, Panes, Path, Place, Px, Rect, Shape,
     Tree, Viewport,
 };
 
 use super::page::Pg;
 
-/// A row of a workspace and the axis it runs along.
+/// A row, and the axis it runs along. A path is a row of pages, across.
 #[derive(Debug, Clone, Copy)]
 pub struct Along<'a> {
     pub axis: Axis,
-    pub panes: &'a Panes<Leaf<Pg>>,
+    pub of: Of<'a>,
 }
 
-/// A pane, or a whole workspace.
+#[derive(Debug, Clone, Copy)]
+pub enum Of<'a> {
+    Panes(&'a Panes<Pane<Leaf<Pg>>>),
+    Pages(&'a Panes<Leaf<Pg>>),
+}
+
+/// A page, or a row.
 #[derive(Debug, Clone, Copy)]
 pub enum Part<'a> {
     Leaf(&'a Leaf<Pg>),
@@ -25,10 +31,23 @@ pub enum Part<'a> {
 }
 
 impl<'a> Part<'a> {
+    fn path(path: &'a Path<Leaf<Pg>>) -> Part<'a> {
+        match path {
+            Path::One(l) => Part::Leaf(l),
+            Path::Row(pages) => Part::Row(Along {
+                axis: Axis::Across,
+                of: Of::Pages(pages),
+            }),
+        }
+    }
+
     pub fn of(tree: &'a Tree<Leaf<Pg>>) -> Part<'a> {
         match tree {
-            Tree::Leaf(l) => Part::Leaf(l),
-            Tree::Row(axis, panes) => Part::Row(Along { axis: *axis, panes }),
+            Tree::Path(p) => Part::path(p),
+            Tree::Row(axis, panes) => Part::Row(Along {
+                axis: *axis,
+                of: Of::Panes(panes),
+            }),
         }
     }
 
@@ -42,14 +61,33 @@ impl<'a> Part<'a> {
 
 impl<'a> Along<'a> {
     pub fn parts(self) -> Vec<Part<'a>> {
-        let part = |p: &'a Pane<Leaf<Pg>>| match p {
-            Pane::Leaf(l) => Part::Leaf(l),
-            Pane::Cross(panes) => Part::Row(Along {
-                axis: other(self.axis),
-                panes,
-            }),
-        };
-        self.panes.panes().map(part).collect()
+        match self.of {
+            Of::Pages(pages) => pages.panes().map(Part::Leaf).collect(),
+            Of::Panes(panes) => {
+                let part = |p: &'a Pane<Leaf<Pg>>| match p {
+                    Pane::Path(p) => Part::path(p),
+                    Pane::Cross(panes) => Part::Row(Along {
+                        axis: other(self.axis),
+                        of: Of::Panes(panes),
+                    }),
+                };
+                panes.panes().map(part).collect()
+            }
+        }
+    }
+
+    pub fn index(self) -> usize {
+        match self.of {
+            Of::Panes(panes) => panes.index(),
+            Of::Pages(pages) => pages.index(),
+        }
+    }
+
+    pub fn lines(self) -> Vec<Place> {
+        match self.of {
+            Of::Panes(panes) => panes.lines().collect(),
+            Of::Pages(pages) => pages.lines().collect(),
+        }
     }
 
     /// The panes that are drawn, by their index.
@@ -61,8 +99,9 @@ impl<'a> Along<'a> {
     }
 }
 
-/// Every row with its place: the workspace's index and each pane's from there down.
-pub fn rows(t: &Tiles<Pg>) -> Vec<(Along<'_>, Vec<usize>)> {
+/// Every row and every path of two pages or more, with its place: each pane's from the outermost row
+/// down.
+pub fn rows(t: &Desk<Pg>) -> Vec<(Along<'_>, Vec<usize>)> {
     fn below<'a>(part: Part<'a>, path: &[usize], out: &mut Vec<(Along<'a>, Vec<usize>)>) {
         let Part::Row(row) = part else { return };
         out.push((row, path.to_vec()));
@@ -71,9 +110,7 @@ pub fn rows(t: &Tiles<Pg>) -> Vec<(Along<'_>, Vec<usize>)> {
         }
     }
     let mut out = Vec::new();
-    for (w, tree) in t.root().iter().enumerate() {
-        below(Part::of(tree), &[w], &mut out);
-    }
+    below(Part::of(t.panes()), &[], &mut out);
     out
 }
 
@@ -81,10 +118,10 @@ pub fn rows(t: &Tiles<Pg>) -> Vec<(Along<'_>, Vec<usize>)> {
 pub type Line = (Id, Id, Axis, Place);
 
 /// Every line, in the tree's order.
-pub fn lines(t: &Tiles<Pg>) -> Vec<Line> {
+pub fn lines(t: &Desk<Pg>) -> Vec<Line> {
     let mut out = Vec::new();
     for (row, _) in rows(t) {
-        for (two, at) in row.parts().windows(2).zip(row.panes.lines()) {
+        for (two, at) in row.parts().windows(2).zip(row.lines()) {
             let last = *two[0].leaves().last().expect("a pane has a leaf");
             out.push((last.id(), two[1].leaves()[0].id(), row.axis, at));
         }
@@ -92,33 +129,42 @@ pub fn lines(t: &Tiles<Pg>) -> Vec<Line> {
     out
 }
 
-/// Everything about the tree but where its lines stand and what the leaves' ids are.
-pub fn shape(t: &Tiles<Pg>) -> Tabs<Tree<Pg>> {
-    unlined(pages(t))
+/// The panes but where their lines stand and what the leaves' ids are.
+pub fn shape(t: &Desk<Pg>) -> Tree<Pg> {
+    unlined(&pages(t))
 }
 
-/// The same trees, every line at the start.
-pub fn unlined(all: Tabs<Tree<Pg>>) -> Tabs<Tree<Pg>> {
-    fn row(was: &Panes<Pg>) -> Panes<Pg> {
+/// The same panes, every line at the start.
+pub fn unlined(tree: &Tree<Pg>) -> Tree<Pg> {
+    fn flat<T>(was: &Panes<T>, f: impl Fn(&T) -> T) -> Panes<T> {
         let start = Place::at(0).expect("the start");
-        let mut panes = was.panes().map(|p| match p {
-            Pane::Leaf(p) => Pane::Leaf(p.clone()),
-            Pane::Cross(inner) => Pane::Cross(Box::new(row(inner))),
-        });
+        let mut panes = was.panes().map(f);
         let first = panes.next().expect("a row has panes");
         let mut rest = panes.map(|p| (start, p));
         let second = rest.next().expect("a row has two panes");
         Panes::new(first, second, rest.collect(), was.index())
     }
-    all.map(|_, tree| match tree {
-        Tree::Leaf(p) => Tree::Leaf(p),
-        Tree::Row(axis, panes) => Tree::Row(axis, row(&panes)),
-    })
+    fn path(was: &Path<Pg>) -> Path<Pg> {
+        match was {
+            Path::One(p) => Path::One(p.clone()),
+            Path::Row(pages) => Path::Row(flat(pages, Pg::clone)),
+        }
+    }
+    fn row(was: &Panes<Pane<Pg>>) -> Panes<Pane<Pg>> {
+        flat(was, |p| match p {
+            Pane::Path(p) => Pane::Path(path(p)),
+            Pane::Cross(inner) => Pane::Cross(Box::new(row(inner))),
+        })
+    }
+    match tree {
+        Tree::Path(p) => Tree::Path(path(p)),
+        Tree::Row(axis, panes) => Tree::Row(*axis, row(panes)),
+    }
 }
 
-/// The tree with its lines and without its leaves' ids.
-pub fn pages(t: &Tiles<Pg>) -> Tabs<Tree<Pg>> {
-    t.root().clone().map(|_, w| w.map(&|l| l.page().clone()))
+/// The panes with their lines and without their leaves' ids.
+pub fn pages(t: &Desk<Pg>) -> Tree<Pg> {
+    t.panes().map(&|l| l.page().clone())
 }
 
 pub fn pieces(a: &Arranged<Pg>) -> Vec<Rect> {
@@ -250,7 +296,7 @@ enum Side {
     After,
 }
 
-/// What is drawn of `part` reaches its edge on `side` of `axis`: no leaf behind stands between
+/// What is drawn of `part` reaches its edge on `side` of `axis`: no pane behind stands between
 /// it and that edge.
 fn full(part: Part<'_>, axis: Axis, side: Side, a: &Arranged<Pg>) -> bool {
     let drawn = drawn(a);
@@ -260,6 +306,9 @@ fn full(part: Part<'_>, axis: Axis, side: Side, a: &Arranged<Pg>) -> bool {
     };
     let parts = row.parts();
     let lit = row.lit(&drawn);
+    if matches!(row.of, Of::Pages(_)) {
+        return !lit.is_empty();
+    }
     if axis_of(a, row) == axis {
         let (edge, end) = match side {
             Side::Before => (lit.first(), 0),
@@ -271,7 +320,8 @@ fn full(part: Part<'_>, axis: Axis, side: Side, a: &Arranged<Pg>) -> bool {
     }
 }
 
-/// The row's drawn panes are consecutive, and nothing behind stands between two of them.
+/// The row's drawn panes or pages are consecutive, and no pane behind stands between two of them. A
+/// path draws its pages after the panes have their room, so it may leave out a page at the line between it and the next pane.
 pub fn nothing_between(row: Along<'_>, a: &Arranged<Pg>) -> Result<(), String> {
     let parts = row.parts();
     let lit = row.lit(&drawn(a));
@@ -326,7 +376,7 @@ pub fn under(axis: Axis, len: usize, floor: Px, m: &Measures) -> Px {
 
 /// The floor the rows around the one at `path` leave the pages there: `tall` once one of them
 /// stacks its drawn panes.
-pub fn floor_at(a: &Arranged<Pg>, t: &Tiles<Pg>, path: &[usize], m: &Measures) -> Px {
+pub fn floor_at(a: &Arranged<Pg>, t: &Desk<Pg>, path: &[usize], m: &Measures) -> Px {
     let lit = drawn(a);
     rows(t)
         .into_iter()
@@ -337,10 +387,18 @@ pub fn floor_at(a: &Arranged<Pg>, t: &Tiles<Pg>, path: &[usize], m: &Measures) -
 }
 
 /// Every size a part can be drawn whole at, one for each choice of axes in it: the meaning the
-/// module's smallest sizes stand for, stated by trying them all.
+/// module's smallest sizes stand for, stated by trying them all. A path is whole with its page in
+/// focus, and a crumb row for the others.
 fn sizes(part: Part<'_>, floor: Px, m: &Measures) -> Vec<(u64, u64)> {
     match part {
         Part::Leaf(l) => vec![least_of(l.page(), floor)],
+        Part::Row(Along {
+            of: Of::Pages(pages),
+            ..
+        }) => {
+            let (w, h) = least_of(pages.focus.page(), floor);
+            vec![(w, h + u64::from(m.row.0))]
+        }
         Part::Row(row) => {
             let parts = row.parts();
             let mut all = beside(&parts, row.axis, floor, m);
