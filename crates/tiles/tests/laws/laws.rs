@@ -6,16 +6,16 @@ use std::cell::Cell;
 use proptest::prelude::*;
 use proptest::test_runner::{FileFailurePersistence, TestRunner};
 use tiles::{
-    Act, Address, Axis, Beside, Entry, Fit, Home, Leaf, Measures, Node, Page, Part, Pin, Policy,
-    Px, Shape, Share, Tiles, Tree, Viewport, act, arrange, entry, follow, parse, print,
+    Act, Address, Axis, Beside, Entry, Home, Leaf, Measures, Page, Pin, Policy, Px, Shape, Tiles,
+    Tree, Viewport, act, arrange, entry, follow, parse, print,
 };
 
 use super::check::{
-    axis_of, beside, bounds, covers, drawn, extent, floor_at, given, holds, inside, least_of,
-    nothing_between, other, pieces, region, screen,
+    Part, axis_of, beside, bounds, covers, drawn, floor_at, given, inside, least_of,
+    nothing_between, other, pages, pieces, region, rows, screen, shape,
 };
 use super::page::Pg;
-use super::runs::{Made, ids, measures, named_apart, page, run, states, viewport};
+use super::runs::{Made, Sketch, ids, measures, page, run, states, tabs, viewport};
 
 /// The count a law over runs affords in the suite; `PROPTEST_CASES` raises it for one run. A
 /// failing seed is kept beside this file.
@@ -33,33 +33,7 @@ pub(super) fn cases(n: u32) -> ProptestConfig {
 }
 
 fn workspaces(t: &Tiles<Pg>) -> Vec<Vec<&Leaf<Pg>>> {
-    t.root().parts().map(|p| p.tree.leaves()).collect()
-}
-
-fn pages(t: &Tiles<Pg>) -> Node<&Pg> {
-    t.root().map(&Leaf::page)
-}
-
-/// Every node of the tree with its place, each child's index from the root down.
-fn nodes<'t>(
-    n: &'t Node<Leaf<Pg>>,
-    path: &mut Vec<usize>,
-    out: &mut Vec<(&'t Node<Leaf<Pg>>, Vec<usize>)>,
-) {
-    out.push((n, path.clone()));
-    for (i, p) in n.parts().enumerate() {
-        if let Tree::Node(c) = &p.tree {
-            path.push(i);
-            nodes(c, path, out);
-            path.pop();
-        }
-    }
-}
-
-pub(super) fn all_nodes(t: &Tiles<Pg>) -> Vec<(&Node<Leaf<Pg>>, Vec<usize>)> {
-    let mut out = Vec::new();
-    nodes(t.root(), &mut Vec::new(), &mut out);
-    out
+    t.root().iter().map(Tree::leaves).collect()
 }
 
 proptest! {
@@ -99,7 +73,9 @@ proptest! {
         for (_, _, t, at) in states(home, first, &steps) {
             let a = arrange(&t, at, &m);
             prop_assert_eq!(region(&a), Ok(()));
-            prop_assert_eq!(nothing_between(t.root(), &a), Ok(()));
+            for (row, _) in rows(&t) {
+                prop_assert_eq!(nothing_between(row, &a), Ok(()));
+            }
         }
     }
 
@@ -140,18 +116,19 @@ proptest! {
         }
     }
 
-    /// Every drawn flowing page under a node whose children are stacked is at least `tall` high.
+    /// Every drawn flowing page under a row whose panes are stacked is at least `tall` high.
     #[test]
     fn every_stacked_child_is_at_least_tall((home, m, first, steps) in run()) {
         for (_, _, t, at) in states(home, first, &steps) {
             let a = arrange(&t, at, &m);
             let lit = drawn(&a);
-            for (n, _) in all_nodes(&t) {
-                let kids: Vec<_> = n.parts().filter(|p| holds(&p.tree, &lit)).collect();
-                if kids.len() < 2 || axis_of(&a, n) != Axis::Down {
+            for (row, _) in rows(&t) {
+                let kids = row.lit(&lit);
+                if kids.len() < 2 || axis_of(&a, row) != Axis::Down {
                     continue;
                 }
-                for l in kids.iter().flat_map(|p| p.tree.leaves()) {
+                let parts = row.parts();
+                for l in kids.iter().flat_map(|&i| parts[i].leaves()) {
                     for p in a.tiles.iter().filter(|p| p.id == l.id() && matches!(p.page.shape(), Shape::Flows { .. })) {
                         prop_assert!(p.rect.h >= m.tall, "{:?} under {:?}", p.rect, m.tall);
                     }
@@ -160,7 +137,7 @@ proptest! {
         }
     }
 
-    /// The least height takes no page away from pages that stand side by side: what a node of
+    /// The least height takes no page away from pages that stand side by side: what a row of
     /// pages draws side by side without it, it draws with it. Leaving one out would give no page
     /// more height.
     #[test]
@@ -170,109 +147,71 @@ proptest! {
         at in viewport(),
         m in measures(),
     ) {
-        let parts = pages.into_iter().map(|p| Part::new(Share::ONE, Tree::Leaf(p)));
-        let parts = named_apart(parts.collect());
-        let focus = focus.index(parts.len());
-        let mut parts = parts.into_iter();
-        let first = parts.next().expect("a page");
-        let node = Node::new(Axis::Across, Fit::Fits, first, parts.collect(), focus);
-        let t = Tiles::new(node, Policy::default()).expect("pages of one node");
+        let mut names = Vec::new();
+        let panes: Vec<_> = pages.into_iter().filter(|p| !names.contains(p) && { names.push(p.clone()); true }).map(|p| (1, Sketch::Leaf(p))).collect();
+        if panes.len() < 2 {
+            return Ok(());
+        }
+        let focus = focus.index(panes.len());
+        let tree = Sketch::Row(panes, focus).tree(Axis::Across);
+        let Ok(t) = Tiles::new(tabs(vec![tree], |_| 0), Policy::default()) else {
+            return Ok(());
+        };
+        let axis = |a| axis_of(a, rows(&t)[0].0);
         let without = arrange(&t, at, &Measures { tall: Px(0), ..m });
-        if without.tiles.len() < 2 || axis_of(&without, t.root()) == Axis::Across {
+        if without.tiles.len() > 1 && axis(&without) == Axis::Across {
             let with = arrange(&t, at, &m);
-            if without.tiles.len() > 1 {
-                prop_assert_eq!(drawn(&with), drawn(&without));
-                prop_assert_eq!(axis_of(&with, t.root()), Axis::Across);
-            }
+            prop_assert_eq!(drawn(&with), drawn(&without));
+            prop_assert_eq!(axis(&with), Axis::Across);
         }
     }
 
-    /// A node takes the first of its arrangements whose children are all drawn whole in its
-    /// rectangle, and its focused child alone when none does: all of them on its axis, else on
-    /// the other; else as many as fit beside a row, on its axis if they can. A `Never` node takes
-    /// its focused child.
+    /// A row takes the first of its arrangements whose panes are all drawn whole in its rectangle,
+    /// and its focused pane alone when none does: all of them on its axis, else on the other; else
+    /// as many as fit beside a crumb row, on its axis if they can. Where its lines stand has no
+    /// say.
     #[test]
-    fn a_node_takes_the_first_arrangement_that_fits((home, m, first, steps) in run()) {
+    fn a_row_takes_the_first_arrangement_that_fits((home, m, first, steps) in run()) {
         for (_, _, t, at) in states(home, first, &steps) {
             let a = arrange(&t, at, &m);
             let lit = drawn(&a);
-            for (n, path) in all_nodes(&t) {
-                let tree = Tree::Node(n.clone());
-                if !holds(&tree, &lit) {
+            for (row, path) in rows(&t) {
+                let shown = row.lit(&lit);
+                if shown.is_empty() {
                     continue;
                 }
-                let shown: Vec<usize> = n.parts().enumerate().filter(|(_, p)| holds(&p.tree, &lit)).map(|(i, _)| i).collect();
-                if n.fit == Fit::Never || n.len() == 1 {
-                    prop_assert_eq!(shown, vec![n.index()]);
-                    continue;
-                }
-                let rect = if path.is_empty() { screen(at) } else { given(&a, &tree, &path).expect("a drawn node has a rectangle") };
-                let parts: Vec<_> = n.parts().map(|p| &p.tree).collect();
+                let rect = given(&a, Part::Row(row), &path).expect("a drawn row has a rectangle");
+                let focus = row.panes.index();
+                let parts = row.parts();
                 let fits = |k: usize, axis| {
                     let row = if k < parts.len() { u64::from(m.row.0) } else { 0 };
                     (0..=parts.len() - k)
-                        .filter(|&s| s <= n.index() && n.index() < s + k)
-                        .any(|s| beside(&parts[s..s + k], axis, floor_at(&a, t.root(), &path, &m), &m).into_iter().any(|(w, h)| w <= u64::from(rect.w.0) && h + row <= u64::from(rect.h.0)))
+                        .filter(|&s| s <= focus && focus < s + k)
+                        .any(|s| beside(&parts[s..s + k], axis, floor_at(&a, &t, &path, &m), &m).into_iter().any(|(w, h)| w <= u64::from(rect.w.0) && h + row <= u64::from(rect.h.0)))
                 };
                 let chosen = (2..=parts.len())
                     .rev()
-                    .flat_map(|k| [(k, n.axis), (k, other(n.axis))])
+                    .flat_map(|k| [(k, row.axis), (k, other(row.axis))])
                     .find(|&(k, axis)| fits(k, axis));
                 if let Some((k, axis)) = chosen {
-                    prop_assert_eq!((shown.len(), axis_of(&a, n)), (k, axis), "{:?}", path);
+                    prop_assert_eq!((shown.len(), axis_of(&a, row)), (k, axis), "{:?}", path);
                 } else {
-                    prop_assert_eq!(shown, vec![n.index()], "{:?}", path);
+                    prop_assert_eq!(shown, vec![focus], "{:?}", path);
                 }
             }
         }
     }
 
-    /// A larger viewport never draws fewer children of a node drawn on both.
+    /// A larger viewport never draws fewer panes of a row drawn on both.
     #[test]
-    fn a_larger_viewport_never_shows_fewer_children((home, m, first, steps) in run(), dw in 0u32..1600, dh in 0u32..1600) {
+    fn a_larger_viewport_never_shows_fewer_panes((home, m, first, steps) in run(), dw in 0u32..1600, dh in 0u32..1600) {
         for (_, _, t, at) in states(home, first, &steps) {
             let larger = Viewport { w: Px(at.w.0 + dw), h: Px(at.h.0 + dh) };
             let lit = drawn(&arrange(&t, at, &m));
             let more = drawn(&arrange(&t, larger, &m));
-            for (n, _) in all_nodes(&t) {
-                let count = |lit| n.parts().filter(|p| holds(&p.tree, lit)).count();
+            for (row, _) in rows(&t) {
+                let count = |lit| row.lit(lit).len();
                 prop_assert!(count(&more) == 0 || count(&more) >= count(&lit), "{} at {:?}, {} at {:?}", count(&lit), at, count(&more), larger);
-            }
-        }
-    }
-
-    /// Where no least size binds, each drawn child of a node gets its share of the node's length,
-    /// to the pixel.
-    #[test]
-    fn lengths_follow_the_shares_where_no_least_binds((home, m, first, steps) in run()) {
-        for (_, _, t, at) in states(home, first, &steps) {
-            let a = arrange(&t, at, &m);
-            let lit = drawn(&a);
-            for (n, path) in all_nodes(&t) {
-                let kids: Vec<(usize, &Tree<Leaf<Pg>>, Share)> = n.parts().enumerate().filter(|(_, p)| holds(&p.tree, &lit)).map(|(i, p)| (i, &p.tree, p.share)).collect();
-                if kids.len() < 2 {
-                    continue;
-                }
-                let axis = axis_of(&a, n);
-                let along = |r: tiles::Rect, e: (u64, u64)| match axis {
-                    tiles::Axis::Across => (u64::from(r.w.0), e.0),
-                    tiles::Axis::Down => (u64::from(r.h.0), e.1),
-                };
-                let mut lens = Vec::new();
-                for (i, tree, s) in &kids {
-                    let mut at_child = path.clone();
-                    at_child.push(*i);
-                    let r = given(&a, tree, &at_child).expect("a drawn child has a rectangle");
-                    let (len, least) = along(r, extent(tree, &a, floor_at(&a, t.root(), &at_child, &m), &m));
-                    lens.push((len, least, u64::from(s.weight())));
-                }
-                let total: u64 = lens.iter().map(|l| l.0).sum();
-                let shares: u64 = lens.iter().map(|l| l.2).sum();
-                if lens.iter().all(|&(_, least, s)| total * s >= least * shares) {
-                    for &(len, _, s) in &lens {
-                        prop_assert!((len * shares).abs_diff(total * s) < shares, "{} of {} at share {}/{}", len, total, s, shares);
-                    }
-                }
             }
         }
     }
@@ -288,7 +227,7 @@ proptest! {
                 let from = act(t.clone(), Act::Focus(p.id));
                 // A page the workspace shows already is focused, not opened; one of the kind of the
                 // free leaf a pinned tile opens from replaces that leaf.
-                if from.root().focus.tree.leaves().iter().any(|l| *l.page() == page.opened()) {
+                if from.root().focus.leaves().iter().any(|l| *l.page() == page.opened()) {
                     continue;
                 }
                 let origin = match page.pin() {
@@ -341,10 +280,7 @@ proptest! {
     #[test]
     fn a_workspace_of_one_leaf_is_one_rectangle_under_the_bar((home, m, first, steps) in run()) {
         for (_, _, t, at) in states(home, first, &steps) {
-            let Tree::Leaf(leaf) = &t.root().focus.tree else { continue };
-            if t.root().fit == Fit::Fits {
-                continue;
-            }
+            let Tree::Leaf(leaf) = &t.root().focus else { continue };
             let a = arrange(&t, at, &m);
             let bar = usize::from(t.root().len() > 1);
             prop_assert_eq!(a.tiles.len(), 1);
@@ -358,7 +294,8 @@ proptest! {
         }
     }
 
-    /// `parse(print(t))` is `t`, with fresh ids.
+    /// `parse(print(t), &t)` is `t` with fresh ids: a host that acts and then reads its own address
+    /// again moves no line.
     #[test]
     fn the_address_round_trips((home, _m, first, steps) in run()) {
         for (_, _, t, _) in states(home, first, &steps) {
@@ -371,8 +308,20 @@ proptest! {
         }
     }
 
+    /// The present tree gives an address the places of its lines and nothing else.
+    #[test]
+    fn the_present_tree_gives_an_address_its_lines_alone((home, _m, first, steps) in run()) {
+        let all = states(home, first, &steps);
+        let s = print(&all[all.len() - 1].2);
+        let read = |present| shape(&parse(&s, present));
+        for (_, _, t, _) in &all {
+            prop_assert_eq!(read(t), read(&all[0].2));
+        }
+    }
+
     /// A history takes a focus as the entry read again only where the leaf it moves to was drawn
-    /// before, a resize and a tree against itself the same way, and a tile that comes as a new entry.
+    /// before, a moved line and a tree against itself the same way, and a tile that comes as a new
+    /// entry.
     #[test]
     fn a_history_takes_a_move_by_what_comes_into_view((home, m, first, steps) in run()) {
         for (before, made, after, at) in states(home, first, &steps) {
@@ -386,7 +335,7 @@ proptest! {
                 Some(Made::Act(Act::Move(_) | Act::Put { .. })) if took == Entry::Replace => {
                     prop_assert!(arrange(&before, at, &m).tiles.iter().any(|t| t.id == after.focused().id()));
                 }
-                Some(Made::Act(Act::Resize { .. })) => prop_assert_eq!(took, Entry::Replace),
+                Some(Made::Act(Act::Slide { .. })) => prop_assert_eq!(took, Entry::Replace),
                 _ => {}
             }
             if ids(&after).len() > ids(&before).len() {
@@ -395,14 +344,14 @@ proptest! {
         }
     }
 
-    /// Every act keeps the tree well formed: the root's shape the home's, two children below the
-    /// root, at most the policy's `most` free tiles a workspace, a pinned leaf only as its workspace's end. Closing
-    /// a workspace's last tile changes nothing.
+    /// Every act keeps the tree well formed: the root's shape the home's, two panes in a row, at
+    /// most the policy's `most` free tiles a workspace, a pinned leaf only as its workspace's end.
+    /// Closing a workspace's last tile changes nothing.
     #[test]
     fn every_act_keeps_the_tree_well_formed((home, _m, first, steps) in run()) {
         for (_, _, t, _) in states(home, first, &steps) {
             prop_assert_eq!(t.check(), Ok(()));
-            if let Tree::Leaf(_) = &t.root().focus.tree {
+            if let Tree::Leaf(_) = &t.root().focus {
                 prop_assert_eq!(act(t.clone(), Act::Close), t.clone());
             }
         }
@@ -410,7 +359,7 @@ proptest! {
 }
 
 /// An open of one page, which inserted a tile beside a free leaf, then `Close`, gives the tree
-/// back, the pinned ends let go on both sides; an open that opens a chain first (`follow`) is
+/// back, every line where it stood; an open that opens a chain first (`follow`) is
 /// left out. The law reaches its assertion in at least a third of the opens made where the
 /// policy's bound leaves the workspace room for one more tile.
 #[test]
@@ -447,10 +396,7 @@ fn open_then_close_is_the_identity_where_the_open_inserted() {
             if workspaces(&opened)[w].len() == workspaces(&t)[w].len() + 1 {
                 reached.set(reached.get() + 1);
                 let closed = act(opened, Act::Close);
-                // Beside a held page the close is the one made without it, which drops a share a
-                // page left alone beside it had: the trees agree without their held pages.
-                let (a, b) = (act(closed, Act::Release), act(t.clone(), Act::Release));
-                prop_assert_eq!(pages(&a), pages(&b));
+                prop_assert_eq!(pages(&closed), pages(&t));
             }
         }
         Ok(())
@@ -465,7 +411,7 @@ fn open_then_close_is_the_identity_where_the_open_inserted() {
 
 proptest! {
     /// `parse` answers a well-formed tree for any string: grammar characters, escapes, and
-    /// thousands of nested nodes among them.
+    /// thousands of nested rows among them.
     #[test]
     fn parse_answers_a_well_formed_tree_for_any_string(
         (home, policy) in super::runs::home(),
@@ -473,7 +419,7 @@ proptest! {
             "[|!()'*,~%:0-9a-z/ -]{0,60}",
             ".{0,40}",
             (1usize..5000, "[|-]", "[!]?").prop_map(|(n, a, f)| format!("list/0~|!({}", format!("{a}{f}(").repeat(n))),
-            (1usize..3000).prop_map(|n| format!("list/0~|!({}*{}", "|(a,".repeat(n), ")".repeat(n + 1))),
+            (1usize..3000).prop_map(|n| format!("list/0~|!({}*{}", "|(a,-(b,".repeat(n), ")".repeat(2 * n + 1))),
         ],
     ) {
         let t = Tiles::new(home, policy).expect("the generated home is well formed");
@@ -502,70 +448,6 @@ fn chained(p: &super::page::Pg, from: &super::page::Pg) -> bool {
     false
 }
 
-/// The tree with every share One: what a resize may not change.
-fn unshared(n: &Node<Leaf<Pg>>) -> Node<Leaf<Pg>> {
-    let part = |p: &tiles::Part<Leaf<Pg>>| tiles::Part {
-        share: Share::ONE,
-        tree: match &p.tree {
-            Tree::Leaf(l) => Tree::Leaf(l.clone()),
-            Tree::Node(c) => Tree::Node(unshared(c)),
-        },
-    };
-    Node {
-        axis: n.axis,
-        fit: n.fit,
-        before: n.before.iter().map(part).collect(),
-        focus: Box::new(part(&n.focus)),
-        after: n.after.iter().map(part).collect(),
-    }
-}
-
-proptest! {
-    #![proptest_config(cases(256))]
-
-    /// A resize changes nothing but shares, and twice is once.
-    #[test]
-    fn a_resize_changes_only_shares_and_twice_is_once((home, _m, first, steps) in run()) {
-        for (was, a, now, _) in states(home, first, &steps) {
-            if let Some(Made::Act(r @ Act::Resize { .. })) = a {
-                prop_assert_eq!(unshared(now.root()), unshared(was.root()));
-                prop_assert_eq!(&act(now.clone(), r), &now);
-            }
-        }
-    }
-
-    /// Every divider stands at its stop `now`, and its stops stand in order along its axis. A
-    /// resize to a stop puts the divider at the stop's place and gives every drawn tile its least
-    /// size, the same tiles drawn.
-    #[test]
-    fn a_resize_to_a_stop_puts_the_divider_there((home, m, first, steps) in run()) {
-        for (_, _, t, at) in states(home, first, &steps) {
-            let a = arrange(&t, at, &m);
-            for d in &a.dividers {
-                let along = |r: tiles::Rect| match d.axis {
-                    tiles::Axis::Across => r.x,
-                    tiles::Axis::Down => r.y,
-                };
-                prop_assert_eq!(d.stops.get(d.now).map(|s| s.at), Some(along(d.rect)));
-                prop_assert!(d.stops.windows(2).all(|w| w[0].at < w[1].at));
-                for s in &d.stops {
-                    let moved = act(t.clone(), Act::Resize { before: d.before, after: d.after, shares: s.shares });
-                    let b = arrange(&moved, at, &m);
-                    let line = b.dividers.iter().find(|e| (e.before, e.after) == (d.before, d.after));
-                    prop_assert_eq!(line.map(|e| along(e.rect)), Some(s.at));
-                    prop_assert_eq!(drawn(&b), drawn(&a));
-                    if b.tiles.len() > 1 {
-                        for p in &b.tiles {
-                            let (w, h) = least_of(&p.page, Px(0));
-                            prop_assert!(u64::from(p.rect.w.0) >= w && u64::from(p.rect.h.0) >= h);
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 proptest! {
     #![proptest_config(cases(256))]
 
@@ -575,7 +457,7 @@ proptest! {
     #[test]
     fn an_open_of_a_page_shown_focuses_it((home, _m, first, steps) in run(), i in any::<prop::sample::Index>()) {
         for (_, _, t, _) in states(home, first, &steps) {
-            let shown = t.root().focus.tree.leaves();
+            let shown = t.root().focus.leaves();
             let page = shown[i.index(shown.len())].page();
             // A pinned page's chain opens whether the page shows or not.
             if page.pin() == Pin::Pinned && !chain(page).is_empty() {
@@ -619,14 +501,14 @@ proptest! {
         policy in super::runs::policy(),
     ) {
         // Workspaces of one list each, the chains' end among them.
-        let part = |n: u8| tiles::Part::new(Share::ONE, Tree::Leaf(super::page::pg(super::page::Kind::List, n)));
-        let home = Node::new(tiles::Axis::Across, Fit::Never, part(0), (1..lists).map(part).collect(), 0);
+        let list = |n: u8| Tree::Leaf(super::page::pg(super::page::Kind::List, n));
+        let home = tabs((0..lists).map(list).collect(), |_| 0);
         let t = Tiles::new(home, policy).expect("a home of lists is well formed");
         let c = chain(&p);
         let Some(end) = c.last() else {
             return Ok(());
         };
-        let Some(ws) = t.root().parts().position(|q| matches!(&q.tree, Tree::Leaf(l) if l.page() == end)) else {
+        let Some(ws) = t.root().iter().position(|q| matches!(q, Tree::Leaf(l) if l.page() == end)) else {
             return Ok(());
         };
         let id = workspaces(&t)[ws][0].id();
@@ -680,15 +562,7 @@ fn an_open_that_inserts_closes_no_tile() {
             let opened = act(t.clone(), Act::Open(p.clone()));
             let now = ids(&opened);
             let focused = t.focused().id();
-            prop_assert!(
-                opened
-                    .root()
-                    .focus
-                    .tree
-                    .leaves()
-                    .iter()
-                    .any(|l| *l.page() == p)
-            );
+            prop_assert!(opened.root().focus.leaves().iter().any(|l| *l.page() == p));
             if free < usize::from(t.policy().most().get()) {
                 r = true;
                 prop_assert!(ids(&t).iter().all(|id| now.contains(id)));

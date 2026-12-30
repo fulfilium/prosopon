@@ -11,10 +11,10 @@ const GUARD: usize = 64;
 
 /// `Act::Open` of `page` where the focused workspace does not show it already, with each page of
 /// its `home` chain after the focused leaf opened first, by the same rule: an open from a
-/// workspace's home of a page two steps from it inserts two tiles, the tree the page's bare
-/// address reads as. A free page shown already takes the focus, as `Act::Open` gives it. A host
-/// can hold a pinned page that nobody opened, so its chain opens whether it shows or not. Each open is
-/// bounded by the policy as `Act::Open` is.
+/// workspace's home of a page two steps from it inserts two tiles, the tree the page's bare address
+/// reads as. A free page shown already takes the focus, as `Act::Open` gives it. A host can hold a
+/// pinned page that nobody opened, so its chain opens whether it shows or not. Each open is bounded
+/// by the policy as `Act::Open` is.
 #[must_use]
 pub fn follow<P: Home>(tiles: Tiles<P>, page: P) -> Tiles<P> {
     if page.pin() == Pin::Free && shown(&tiles, &page).is_some() {

@@ -1,13 +1,12 @@
 //! What the host's drawing promises whatever the pages: it draws every leaf of the tree exactly once, either as a
-//! tile or as one behind, a crumb stands as Back only where a press on it goes back, and the shares a person set at a
-//! divider outlast the pinned leaf docking and leaving.
+//! tile or as one behind, a crumb stands as Back only where a press on it goes back, and a divider is pulled in the
+//! frame it is drawn in.
 
 use proptest::prelude::*;
 use tiles::{
-    Act, Axis, Fit, Measures, Node, Page, Part, Pin, Policy, Px, RootRow, Shape, Share, Tiles,
-    Tree, Viewport, act,
+    Act, Measures, Page, Pin, Policy, Px, RootRow, Shape, Share, Tabs, Tiles, Tree, Viewport, act,
 };
-use tileshost::{Dressed, Pinned, Shares, Stands, Way, draw};
+use tileshost::{Dressed, Pull, Stands, Way, draw, pull};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Pane {
@@ -88,51 +87,21 @@ const MEASURES: Measures = Measures {
 };
 
 fn start() -> Tiles<Pane> {
-    let home = Node::of(
-        Axis::Across,
-        Fit::Never,
-        Part::new(Share::ONE, Tree::Leaf(Pane::Notes)),
-    );
+    let home = Tabs::of(Tree::Leaf(Pane::Notes));
     Tiles::new(home, Policy::default()).expect("one list is a well-formed home")
 }
 
-/// Two workspaces under a root that draws them as `fit` says.
-fn two_workspaces(fit: Fit) -> Tiles<Pane> {
-    let mut home = Node::of(
-        Axis::Across,
-        fit,
-        Part::new(Share::ONE, Tree::Leaf(Pane::Notes)),
-    );
-    home.after
-        .push(Part::new(Share::ONE, Tree::Leaf(Pane::Note(7))));
+/// Two workspaces, so the root has a bar.
+fn two_workspaces() -> Tiles<Pane> {
+    let home = Tabs::new(Tree::Leaf(Pane::Notes), vec![Tree::Leaf(Pane::Note(7))], 0);
     Tiles::new(home, Policy::default()).expect("two pages are a well-formed home")
-}
-
-/// Two workspaces side by side where there is room, the first of them tabs, which keep their crumb row
-/// while the other has the focus.
-fn a_workspace_of_tabs() -> Tiles<Pane> {
-    let mut tabs = Node::of(
-        Axis::Across,
-        Fit::Never,
-        Part::new(Share::ONE, Tree::Leaf(Pane::Note(5))),
-    );
-    tabs.before
-        .push(Part::new(Share::ONE, Tree::Leaf(Pane::Notes)));
-    let mut home = Node::of(
-        Axis::Across,
-        Fit::Fits,
-        Part::new(Share::ONE, Tree::Node(tabs)),
-    );
-    home.after
-        .push(Part::new(Share::ONE, Tree::Leaf(Pane::Note(7))));
-    Tiles::new(home, Policy::default()).expect("tabs and a page are a well-formed home")
 }
 
 fn print(tiles: &Tiles<Pane>) -> String {
     format!("{:?}", tiles.focused())
 }
 
-fn painted(tiles: &Tiles<Pane>, shares: &Shares<Kind>, w: u32) -> tileshost::Drawing<String> {
+fn painted(tiles: &Tiles<Pane>, w: u32) -> tileshost::Drawing<String> {
     let way = Way {
         measures: MEASURES,
         print: &print,
@@ -143,14 +112,14 @@ fn painted(tiles: &Tiles<Pane>, shares: &Shares<Kind>, w: u32) -> tileshost::Dra
         w: Px(w),
         h: Px(800),
     };
-    draw(tiles, shares, room, &way).drawing
+    draw(tiles, room, &way).drawing
 }
 
 fn keys_of(tiles: &Tiles<Pane>) -> Vec<u64> {
     let mut keys: Vec<u64> = tiles
         .root()
-        .parts()
-        .flat_map(|p| p.tree.leaves())
+        .iter()
+        .flat_map(Tree::leaves)
         .map(|l| l.id().key())
         .collect();
     keys.sort_unstable();
@@ -160,6 +129,7 @@ fn keys_of(tiles: &Tiles<Pane>) -> Vec<u64> {
 #[derive(Debug, Clone)]
 enum Step {
     Open(u32),
+    Below(u32),
     List,
     Hold,
     Release,
@@ -169,6 +139,7 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
     prop::collection::vec(
         prop_oneof![
             (0..4u32).prop_map(Step::Open),
+            (0..4u32).prop_map(Step::Below),
             Just(Step::Hold),
             Just(Step::Release),
         ],
@@ -179,6 +150,7 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
 fn follow(tiles: Tiles<Pane>, steps: &[Step]) -> Tiles<Pane> {
     steps.iter().fold(tiles, |t, s| match s {
         Step::Open(n) => act(t, Act::Open(Pane::Note(*n))),
+        Step::Below(n) => act(t, Act::Below(Pane::Note(*n))),
         Step::List => act(t, Act::Open(Pane::Notes)),
         Step::Hold => act(t, Act::Hold(Pane::Outline)),
         Step::Release => act(t, Act::Release),
@@ -190,7 +162,7 @@ proptest! {
     #[test]
     fn every_leaf_is_drawn_once(steps in steps(), w in 300u32..1700) {
         let tiles = follow(start(), &steps);
-        let drawing = painted(&tiles, &Shares::default(), w);
+        let drawing = painted(&tiles, w);
         let mut seen: Vec<u64> = drawing
             .tiles
             .iter()
@@ -205,14 +177,10 @@ proptest! {
     #[test]
     fn tiles_stand_apart_in_the_room(
         steps in steps(),
-        home in prop_oneof![
-            Just(start()),
-            Just(two_workspaces(Fit::Never)),
-            Just(two_workspaces(Fit::Fits)),
-        ],
+        home in prop_oneof![Just(start()), Just(two_workspaces())],
         w in 300u32..1700,
     ) {
-        let tiles = painted(&follow(home, &steps), &Shares::default(), w).tiles;
+        let tiles = painted(&follow(home, &steps), w).tiles;
         for (i, a) in tiles.iter().enumerate() {
             let r = a.rect;
             prop_assert!(r.x + r.w <= w && r.y + r.h <= 800, "{:?} outside {}×800", r, w);
@@ -242,7 +210,7 @@ fn visit(tiles: Tiles<Pane>, visits: &[(bool, Step)]) -> Tiles<Pane> {
     visits.iter().fold(tiles, |t, (other, step)| {
         let t = if *other {
             let next = 1 - t.root().index();
-            let ids: Vec<_> = t.root().parts().map(|p| p.tree.focused().id()).collect();
+            let ids: Vec<_> = t.root().iter().map(|w| w.focused().id()).collect();
             act(t, Act::Focus(ids[next]))
         } else {
             t
@@ -260,25 +228,20 @@ proptest! {
         then in visits(),
         kept in 0usize..10,
         elsewhere in any::<bool>(),
-        home in prop_oneof![
-            Just(two_workspaces(Fit::Never)),
-            Just(two_workspaces(Fit::Fits)),
-            Just(a_workspace_of_tabs()),
-        ],
         w in 300u32..1700,
     ) {
-        let tiles = visit(home.clone(), &now);
+        let tiles = visit(two_workspaces(), &now);
         // The entry behind shares some of the way here, or is here with the other workspace in focus.
         let before = if elsewhere {
             visit(tiles.clone(), &[(true, Step::Release)])
         } else {
-            visit(visit(home, &now[..kept.min(now.len())]), &then[..then.len().min(2)])
+            visit(visit(two_workspaces(), &now[..kept.min(now.len())]), &then[..then.len().min(2)])
         };
         let room = Viewport { w: Px(w), h: Px(800) };
         for behind in [None, Some(&before)] {
             let way = Way { measures: MEASURES, print: &print, behind, kept: 0 };
             let focus = tiles.root().index();
-            for row in draw(&tiles, &Shares::default(), room, &way).drawing.rows {
+            for row in draw(&tiles, room, &way).drawing.rows {
                 for crumb in row.crumbs {
                     let lands = behind.is_none_or(|b| {
                         b.root().index() == focus && b.focused().page().href() == crumb.leaf
@@ -294,43 +257,30 @@ proptest! {
     }
 }
 
-/// The stop a divider's drawing offers other than the one it stands at.
-fn other_stop(drawing: &tileshost::Drawing<String>) -> Option<(u64, u64, [u32; 2])> {
-    let line = drawing.dividers.iter().find(|l| l.stops.len() > 1)?;
-    let stop = line.stops.get(usize::from(line.now == 0))?;
-    Some((line.before, line.after, stop.shares))
-}
-
-#[test]
-fn a_resize_outlasts_the_pinned_leaf_docking_and_leaving() {
-    let tiles = act(start(), Act::Open(Pane::Note(1)));
-    let mut shares = Shares::default();
-    let before = painted(&tiles, &shares, 1280);
-    let (b, a, weights) = other_stop(&before).expect("the list and the note have a divider");
-    shares.set(&tiles, b, a, weights);
-    let set = painted(&tiles, &shares, 1280);
-    assert_ne!(
-        set.dividers.first().map(|l| l.now),
-        before.dividers.first().map(|l| l.now)
-    );
-
-    let docked = act(tiles.clone(), Act::Hold(Pane::Outline));
-    let with = painted(&docked, &shares, 1280);
-    assert!(matches!(with.pinned, Pinned::Drawn { .. }));
-    let first = |d: &tileshost::Drawing<String>| d.dividers.first().map(|l| l.now);
-    assert_eq!(first(&with), first(&set));
-
-    let released = act(docked, Act::Release);
-    assert_eq!(first(&painted(&released, &shares, 1280)), first(&set));
-}
-
-#[test]
-fn a_resize_the_policy_does_not_offer_changes_nothing() {
-    let tiles = act(start(), Act::Open(Pane::Note(1)));
-    let drawing = painted(&tiles, &Shares::default(), 1280);
-    let line = drawing.dividers.first().expect("a divider");
-    let mut shares = Shares::default();
-    shares.set(&tiles, line.before, line.after, [250, 1]);
-    shares.set(&tiles, line.before, u64::MAX, [1, 1]);
-    assert_eq!(painted(&tiles, &shares, 1280), drawing);
+proptest! {
+    /// Every divider is pulled in the frame it is drawn in, under a bar or not: to the ends of its range it goes
+    /// exactly, and a drag leaves it where it was let go or, near a notch or its start, within half the gap.
+    #[test]
+    fn a_divider_goes_where_it_is_pulled(
+        steps in steps(),
+        bar in any::<bool>(),
+        w in 300u32..1700,
+        h in 300u32..1700,
+        to in 0..1700i32,
+    ) {
+        let tiles = follow(if bar { two_workspaces() } else { start() }, &steps);
+        let room = Viewport { w: Px(w), h: Px(h) };
+        let way = Way { measures: MEASURES, print: &print, behind: None, kept: 0 };
+        for (i, line) in draw(&tiles, room, &way).drawing.dividers.into_iter().enumerate() {
+            let after = |by: Pull| {
+                let pulled = pull(&tiles, room, &MEASURES, (line.before, line.after), by);
+                draw(&pulled, room, &way).drawing.dividers[i].at
+            };
+            prop_assert_eq!(after(Pull::Start), line.from);
+            prop_assert_eq!(after(Pull::End), line.to);
+            let let_go = to.unsigned_abs().clamp(line.from, line.to);
+            let dragged = after(Pull::To { at: to });
+            prop_assert!(dragged.abs_diff(let_go) <= MEASURES.divider.0 / 2);
+        }
+    }
 }

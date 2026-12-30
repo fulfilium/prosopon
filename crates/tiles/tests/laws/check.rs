@@ -3,9 +3,123 @@
 
 use std::collections::BTreeSet;
 
-use tiles::{Arranged, Axis, Fit, Id, Leaf, Measures, Node, Page, Px, Rect, Shape, Tree, Viewport};
+use tiles::{
+    Arranged, Axis, Id, Leaf, Measures, Page, Pane, Panes, Place, Px, Rect, Shape, Tabs, Tiles,
+    Tree, Viewport,
+};
 
 use super::page::Pg;
+
+/// A row of a workspace and the axis it runs along.
+#[derive(Debug, Clone, Copy)]
+pub struct Along<'a> {
+    pub axis: Axis,
+    pub panes: &'a Panes<Leaf<Pg>>,
+}
+
+/// A pane, or a whole workspace.
+#[derive(Debug, Clone, Copy)]
+pub enum Part<'a> {
+    Leaf(&'a Leaf<Pg>),
+    Row(Along<'a>),
+}
+
+impl<'a> Part<'a> {
+    pub fn of(tree: &'a Tree<Leaf<Pg>>) -> Part<'a> {
+        match tree {
+            Tree::Leaf(l) => Part::Leaf(l),
+            Tree::Row(axis, panes) => Part::Row(Along { axis: *axis, panes }),
+        }
+    }
+
+    pub fn leaves(self) -> Vec<&'a Leaf<Pg>> {
+        match self {
+            Part::Leaf(l) => vec![l],
+            Part::Row(row) => row.parts().into_iter().flat_map(Part::leaves).collect(),
+        }
+    }
+}
+
+impl<'a> Along<'a> {
+    pub fn parts(self) -> Vec<Part<'a>> {
+        let part = |p: &'a Pane<Leaf<Pg>>| match p {
+            Pane::Leaf(l) => Part::Leaf(l),
+            Pane::Cross(panes) => Part::Row(Along {
+                axis: other(self.axis),
+                panes,
+            }),
+        };
+        self.panes.panes().map(part).collect()
+    }
+
+    /// The panes that are drawn, by their index.
+    pub fn lit(self, drawn: &BTreeSet<Id>) -> Vec<usize> {
+        let parts = self.parts();
+        (0..parts.len())
+            .filter(|&i| holds(parts[i], drawn))
+            .collect()
+    }
+}
+
+/// Every row with its place: the workspace's index and each pane's from there down.
+pub fn rows(t: &Tiles<Pg>) -> Vec<(Along<'_>, Vec<usize>)> {
+    fn below<'a>(part: Part<'a>, path: &[usize], out: &mut Vec<(Along<'a>, Vec<usize>)>) {
+        let Part::Row(row) = part else { return };
+        out.push((row, path.to_vec()));
+        for (i, p) in row.parts().into_iter().enumerate() {
+            below(p, &[path, &[i]].concat(), out);
+        }
+    }
+    let mut out = Vec::new();
+    for (w, tree) in t.root().iter().enumerate() {
+        below(Part::of(tree), &[w], &mut out);
+    }
+    out
+}
+
+/// A line: the last leaf before it, the first leaf after it, its axis and its place.
+pub type Line = (Id, Id, Axis, Place);
+
+/// Every line, in the tree's order.
+pub fn lines(t: &Tiles<Pg>) -> Vec<Line> {
+    let mut out = Vec::new();
+    for (row, _) in rows(t) {
+        for (two, at) in row.parts().windows(2).zip(row.panes.lines()) {
+            let last = *two[0].leaves().last().expect("a pane has a leaf");
+            out.push((last.id(), two[1].leaves()[0].id(), row.axis, at));
+        }
+    }
+    out
+}
+
+/// Everything about the tree but where its lines stand and what the leaves' ids are.
+pub fn shape(t: &Tiles<Pg>) -> Tabs<Tree<Pg>> {
+    unlined(pages(t))
+}
+
+/// The same trees, every line at the start.
+pub fn unlined(all: Tabs<Tree<Pg>>) -> Tabs<Tree<Pg>> {
+    fn row(was: &Panes<Pg>) -> Panes<Pg> {
+        let start = Place::at(0).expect("the start");
+        let mut panes = was.panes().map(|p| match p {
+            Pane::Leaf(p) => Pane::Leaf(p.clone()),
+            Pane::Cross(inner) => Pane::Cross(Box::new(row(inner))),
+        });
+        let first = panes.next().expect("a row has panes");
+        let mut rest = panes.map(|p| (start, p));
+        let second = rest.next().expect("a row has two panes");
+        Panes::new(first, second, rest.collect(), was.index())
+    }
+    all.map(|_, tree| match tree {
+        Tree::Leaf(p) => Tree::Leaf(p),
+        Tree::Row(axis, panes) => Tree::Row(axis, row(&panes)),
+    })
+}
+
+/// The tree with its lines and without its leaves' ids.
+pub fn pages(t: &Tiles<Pg>) -> Tabs<Tree<Pg>> {
+    t.root().clone().map(|_, w| w.map(&|l| l.page().clone()))
+}
 
 pub fn pieces(a: &Arranged<Pg>) -> Vec<Rect> {
     a.tiles
@@ -100,13 +214,13 @@ pub fn drawn(a: &Arranged<Pg>) -> BTreeSet<Id> {
     a.tiles.iter().map(|t| t.id).collect()
 }
 
-pub fn holds(tree: &Tree<Leaf<Pg>>, drawn: &BTreeSet<Id>) -> bool {
-    tree.leaves().iter().any(|l| drawn.contains(&l.id()))
+pub fn holds(part: Part<'_>, drawn: &BTreeSet<Id>) -> bool {
+    part.leaves().iter().any(|l| drawn.contains(&l.id()))
 }
 
-/// The tiles of `tree`'s drawn leaves.
-fn tiles_of(a: &Arranged<Pg>, tree: &Tree<Leaf<Pg>>) -> Option<Rect> {
-    let ids: BTreeSet<Id> = tree.leaves().iter().map(|l| l.id()).collect();
+/// The tiles of the part's drawn leaves.
+fn tiles_of(a: &Arranged<Pg>, part: Part<'_>) -> Option<Rect> {
+    let ids: BTreeSet<Id> = part.leaves().iter().map(|l| l.id()).collect();
     let all: Vec<Rect> = a
         .tiles
         .iter()
@@ -116,73 +230,61 @@ fn tiles_of(a: &Arranged<Pg>, tree: &Tree<Leaf<Pg>>) -> Option<Rect> {
     bound(&all)
 }
 
-/// The axis a node's drawn children stand along; the node's own where fewer than two are drawn.
-pub fn axis_of(a: &Arranged<Pg>, n: &Node<Leaf<Pg>>) -> Axis {
-    let lit: Vec<Rect> = n.parts().filter_map(|p| tiles_of(a, &p.tree)).collect();
+/// The axis a row's drawn panes stand along; the row's own where fewer than two are drawn.
+pub fn axis_of(a: &Arranged<Pg>, row: Along<'_>) -> Axis {
+    let lit: Vec<Rect> = row
+        .parts()
+        .into_iter()
+        .filter_map(|p| tiles_of(a, p))
+        .collect();
     match lit.as_slice() {
         [first, second, ..] if first.x.0 + first.w.0 <= second.x.0 => Axis::Across,
         [_, _, ..] => Axis::Down,
-        [_] | [] => n.axis,
+        [_] | [] => row.axis,
     }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Side {
+enum Side {
     Before,
     After,
 }
 
-/// What is drawn of `tree` reaches its edge on `side` of `axis`: no leaf behind stands between
-/// it and that edge. The children behind a `Never` node are its crumbs, not tiles, so only its
-/// focused child counts.
-pub fn full(tree: &Tree<Leaf<Pg>>, axis: Axis, side: Side, a: &Arranged<Pg>) -> bool {
+/// What is drawn of `part` reaches its edge on `side` of `axis`: no leaf behind stands between
+/// it and that edge.
+fn full(part: Part<'_>, axis: Axis, side: Side, a: &Arranged<Pg>) -> bool {
     let drawn = drawn(a);
-    match tree {
-        Tree::Leaf(l) => drawn.contains(&l.id()),
-        Tree::Node(n) if n.fit == Fit::Never => full(&n.focus.tree, axis, side, a),
-        Tree::Node(n) => {
-            let parts: Vec<_> = n.parts().collect();
-            let lit: Vec<usize> = (0..parts.len())
-                .filter(|&i| holds(&parts[i].tree, &drawn))
-                .collect();
-            if axis_of(a, n) == axis {
-                let (edge, end) = match side {
-                    Side::Before => (lit.first(), 0),
-                    Side::After => (lit.last(), parts.len() - 1),
-                };
-                edge.is_some_and(|&i| i == end && full(&parts[i].tree, axis, side, a))
-            } else {
-                !lit.is_empty() && lit.iter().all(|&i| full(&parts[i].tree, axis, side, a))
-            }
-        }
+    let row = match part {
+        Part::Leaf(l) => return drawn.contains(&l.id()),
+        Part::Row(row) => row,
+    };
+    let parts = row.parts();
+    let lit = row.lit(&drawn);
+    if axis_of(a, row) == axis {
+        let (edge, end) = match side {
+            Side::Before => (lit.first(), 0),
+            Side::After => (lit.last(), parts.len() - 1),
+        };
+        edge.is_some_and(|&i| i == end && full(parts[i], axis, side, a))
+    } else {
+        !lit.is_empty() && lit.iter().all(|&i| full(parts[i], axis, side, a))
     }
 }
 
-/// Each node's drawn children are consecutive, and nothing behind stands between two of them.
-pub fn nothing_between(n: &Node<Leaf<Pg>>, a: &Arranged<Pg>) -> Result<(), String> {
-    let drawn = drawn(a);
-    let parts: Vec<_> = n.parts().collect();
-    let lit: Vec<usize> = (0..parts.len())
-        .filter(|&i| holds(&parts[i].tree, &drawn))
-        .collect();
+/// The row's drawn panes are consecutive, and nothing behind stands between two of them.
+pub fn nothing_between(row: Along<'_>, a: &Arranged<Pg>) -> Result<(), String> {
+    let parts = row.parts();
+    let lit = row.lit(&drawn(a));
     if lit.windows(2).any(|w| w[1] != w[0] + 1) {
-        return Err(format!("drawn children {lit:?} are not consecutive"));
+        return Err(format!("drawn panes {lit:?} are not consecutive"));
     }
-    if n.fit == Fit::Fits {
-        for w in lit.windows(2) {
-            let (first, second) = (&parts[w[0]].tree, &parts[w[1]].tree);
-            let axis = axis_of(a, n);
-            if !full(first, axis, Side::After, a) || !full(second, axis, Side::Before, a) {
-                return Err(format!(
-                    "a leaf behind stands between children {} and {}",
-                    w[0], w[1]
-                ));
-            }
-        }
-    }
-    for p in parts {
-        if let Tree::Node(c) = &p.tree {
-            nothing_between(c, a)?;
+    let axis = axis_of(a, row);
+    for w in lit.windows(2) {
+        if !full(parts[w[0]], axis, Side::After, a) || !full(parts[w[1]], axis, Side::Before, a) {
+            return Err(format!(
+                "a leaf behind stands between panes {} and {}",
+                w[0], w[1]
+            ));
         }
     }
     Ok(())
@@ -212,7 +314,7 @@ fn combine(all: &[(u64, u64)], axis: Axis, m: &Measures) -> (u64, u64) {
     }
 }
 
-/// The least height of the flowing pages of `len` children on `axis`, under `floor`: a stack
+/// The least height of the flowing pages of `len` panes on `axis`, under `floor`: a stack
 /// asks `tall` of them.
 pub fn under(axis: Axis, len: usize, floor: Px, m: &Measures) -> Px {
     if axis == Axis::Down && len > 1 {
@@ -222,38 +324,27 @@ pub fn under(axis: Axis, len: usize, floor: Px, m: &Measures) -> Px {
     }
 }
 
-/// The floor the nodes above the place `path` leave the tree there: `tall` once one of them
-/// stacks its drawn children.
-pub fn floor_at(a: &Arranged<Pg>, root: &Node<Leaf<Pg>>, path: &[usize], m: &Measures) -> Px {
+/// The floor the rows around the one at `path` leave the pages there: `tall` once one of them
+/// stacks its drawn panes.
+pub fn floor_at(a: &Arranged<Pg>, t: &Tiles<Pg>, path: &[usize], m: &Measures) -> Px {
     let lit = drawn(a);
-    let mut floor = Px(0);
-    let mut node = root;
-    for &i in path {
-        let shown = node.parts().filter(|p| holds(&p.tree, &lit)).count();
-        floor = under(axis_of(a, node), shown, floor, m);
-        if let Some(Tree::Node(next)) = node.parts().nth(i).map(|p| &p.tree) {
-            node = next;
-        }
-    }
-    floor
+    rows(t)
+        .into_iter()
+        .filter(|(_, around)| path.len() > around.len() && path.starts_with(around))
+        .fold(Px(0), |floor, (row, _)| {
+            under(axis_of(a, row), row.lit(&lit).len(), floor, m)
+        })
 }
 
-/// Every size a tree can be drawn whole at, one for each choice of axes in it: the meaning the
+/// Every size a part can be drawn whole at, one for each choice of axes in it: the meaning the
 /// module's smallest sizes stand for, stated by trying them all.
-pub fn sizes(tree: &Tree<Leaf<Pg>>, floor: Px, m: &Measures) -> Vec<(u64, u64)> {
-    match tree {
-        Tree::Leaf(l) => vec![least_of(l.page(), floor)],
-        Tree::Node(n) if n.fit == Fit::Never => {
-            let row = if n.len() > 1 { u64::from(m.row.0) } else { 0 };
-            let focus = sizes(&n.focus.tree, floor, m);
-            focus.into_iter().map(|(w, h)| (w, h + row)).collect()
-        }
-        Tree::Node(n) => {
-            let kids: Vec<_> = n.parts().map(|p| &p.tree).collect();
-            let mut all = beside(&kids, n.axis, floor, m);
-            if n.len() > 1 {
-                all.extend(beside(&kids, other(n.axis), floor, m));
-            }
+fn sizes(part: Part<'_>, floor: Px, m: &Measures) -> Vec<(u64, u64)> {
+    match part {
+        Part::Leaf(l) => vec![least_of(l.page(), floor)],
+        Part::Row(row) => {
+            let parts = row.parts();
+            let mut all = beside(&parts, row.axis, floor, m);
+            all.extend(beside(&parts, other(row.axis), floor, m));
             all
         }
     }
@@ -266,12 +357,12 @@ pub fn other(axis: Axis) -> Axis {
     }
 }
 
-/// Every size the trees can be drawn whole at, one after another on `axis`.
-pub fn beside(kids: &[&Tree<Leaf<Pg>>], axis: Axis, floor: Px, m: &Measures) -> Vec<(u64, u64)> {
+/// Every size the parts can be drawn whole at, one after another on `axis`.
+pub fn beside(kids: &[Part<'_>], axis: Axis, floor: Px, m: &Measures) -> Vec<(u64, u64)> {
     let floor = under(axis, kids.len(), floor, m);
     let mut all = vec![Vec::new()];
     for kid in kids {
-        let kid = sizes(kid, floor, m);
+        let kid = sizes(*kid, floor, m);
         all = all
             .iter()
             .flat_map(|so_far: &Vec<(u64, u64)>| {
@@ -286,39 +377,9 @@ pub fn beside(kids: &[&Tree<Leaf<Pg>>], axis: Axis, floor: Px, m: &Measures) -> 
     all.iter().map(|one| combine(one, axis, m)).collect()
 }
 
-/// The least extent of what is drawn of a tree: its drawn children, and a row where a child is
-/// behind.
-pub fn extent(
-    tree: &Tree<Leaf<Pg>>,
-    arranged: &Arranged<Pg>,
-    floor: Px,
-    m: &Measures,
-) -> (u64, u64) {
-    match tree {
-        Tree::Leaf(l) => least_of(l.page(), floor),
-        Tree::Node(n) => {
-            let lit = drawn(arranged);
-            let drawn: Vec<_> = n.parts().filter(|p| holds(&p.tree, &lit)).collect();
-            let inner = under(axis_of(arranged, n), drawn.len(), floor, m);
-            let kids: Vec<_> = drawn
-                .iter()
-                .map(|p| extent(&p.tree, arranged, inner, m))
-                .collect();
-            let (w, h) = combine(&kids, axis_of(arranged, n), m);
-            let row = if kids.len() < n.len() {
-                u64::from(m.row.0)
-            } else {
-                0
-            };
-            (w, h + row)
-        }
-    }
-}
-
-/// The rectangle a child at `path` was given: around its tiles, and the rows and dividers of
-/// its nodes.
-pub fn given(a: &Arranged<Pg>, tree: &Tree<Leaf<Pg>>, path: &[usize]) -> Option<Rect> {
-    let ids: BTreeSet<Id> = tree.leaves().iter().map(|l| l.id()).collect();
+/// The rectangle the part at `path` was given: around its tiles, and the rows and dividers in it.
+pub fn given(a: &Arranged<Pg>, part: Part<'_>, path: &[usize]) -> Option<Rect> {
+    let ids: BTreeSet<Id> = part.leaves().iter().map(|l| l.id()).collect();
     let all: Vec<Rect> = a
         .tiles
         .iter()

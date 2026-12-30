@@ -1,26 +1,28 @@
-//! A divider's place in a person's words.
+//! A line's place in a person's words.
 
-use tiles::Axis;
+use tiles::{Axis, Px};
 
-/// Where a divider stands, from the weights either side of its stop, left to right and top to
-/// bottom; a right-to-left page is not handled.
-pub(crate) fn told(axis: Axis, shares: Option<[u32; 2]>) -> String {
-    let [a, b] = shares.unwrap_or([1, 1]);
-    // Weights of 1 to 3 share no factor but when equal.
-    let g = if a == b { a } else { 1 };
-    let part = match (a / g, b / g) {
-        (1, 3) => "a quarter".to_owned(),
-        (1, 2) => "a third".to_owned(),
-        (2, 3) => "two fifths".to_owned(),
-        (1, 1) => "half".to_owned(),
-        (3, 2) => "three fifths".to_owned(),
-        (2, 1) => "two thirds".to_owned(),
-        (3, 1) => "three quarters".to_owned(),
-        _ => format!("{a} to {b}"),
-    };
-    let first = match axis {
-        Axis::Across => "The left page",
-        Axis::Down => "The upper page",
-    };
-    format!("{first} takes {part}")
+/// Where the line is drawn, as a part of the whole width or height: its name where it stands on one
+/// a person can name, else a percentage. Left to right and top to bottom; a right-to-left page is
+/// not handled.
+pub(crate) fn told(axis: Axis, at: Px, whole: Px) -> String {
+    let whole = whole.0.max(1);
+    let near = |part: u32, of: u32| (whole * part + of / 2) / of == at.0;
+    let part = [
+        (1, 4, "a quarter"),
+        (1, 3, "a third"),
+        (1, 2, "half"),
+        (2, 3, "two thirds"),
+        (3, 4, "three quarters"),
+    ]
+    .into_iter()
+    .find(|&(part, of, _)| near(part, of))
+    .map_or_else(
+        || format!("{}%", (at.0 * 100 + whole / 2) / whole),
+        |(_, _, name)| name.to_owned(),
+    );
+    match axis {
+        Axis::Across => format!("At {part} of the width"),
+        Axis::Down => format!("At {part} of the height"),
+    }
 }

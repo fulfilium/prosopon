@@ -5,10 +5,11 @@ use std::num::NonZeroU8;
 
 use proptest::prelude::*;
 use tiles::{
-    Act, Axis, Beside, Dir, Fit, Leaf, Measures, Node, Part, Policy, Px, RootRow, Share, Tiles,
-    Tree, Viewport, act, follow,
+    Act, Axis, Beside, Dir, Id, Leaf, Measures, Pane, Panes, Place, Policy, Pull, Px, RootRow,
+    Tabs, Tiles, Tree, Viewport, act, arrange, follow,
 };
 
+use super::check::other;
 use super::page::{Kind, MEASURES, Pg, pg};
 
 pub fn page() -> impl Strategy<Value = Pg> {
@@ -32,107 +33,137 @@ fn free() -> impl Strategy<Value = Pg> {
         .prop_map(|(k, n)| pg(k, n))
 }
 
-/// A weight of one to three, and any weight sometimes.
-pub fn share() -> BoxedStrategy<Share> {
-    prop_oneof![6 => 1u8..=3, 3 => 4u8..=12, 1 => 13u8..=255]
-        .prop_map(|w| Share::of(w).expect("a range from one"))
-        .boxed()
-}
-
 fn axis() -> impl Strategy<Value = Axis> {
     prop_oneof![Just(Axis::Across), Just(Axis::Down)]
 }
 
-fn fit() -> impl Strategy<Value = Fit> {
-    prop_oneof![3 => Just(Fit::Fits), 1 => Just(Fit::Never)]
+/// A pane before its lines are placed: each pane of a row has a part of the row as large as its
+/// number beside the others', none where that is zero.
+#[derive(Debug, Clone)]
+pub enum Sketch {
+    Leaf(Pg),
+    Row(Vec<(u16, Sketch)>, usize),
 }
 
-fn node(
-    parts: impl Strategy<Value = Vec<Part<Pg>>>,
-    fit: impl Strategy<Value = Fit>,
-) -> impl Strategy<Value = Node<Pg>> {
-    (axis(), fit, parts, any::<prop::sample::Index>()).prop_map(|(axis, fit, parts, at)| {
-        let at = at.index(parts.len());
-        let mut parts = parts.into_iter();
-        let first = parts.next().expect("a node is generated with a child");
-        Node::new(axis, fit, first, parts.collect(), at)
-    })
+/// The part of the whole a pane has: from and to, in parts.
+type Room = (u16, u16);
+
+impl Sketch {
+    pub fn tree(self, axis: Axis) -> Tree<Pg> {
+        let whole = (0, Place::PARTS);
+        match self.pane(axis, whole, whole) {
+            Pane::Leaf(p) => Tree::Leaf(p),
+            Pane::Cross(row) => Tree::Row(axis, *row),
+        }
+    }
+
+    /// `along` is the room on `axis`, the one its row runs along, and `cross` on the other.
+    fn pane(self, axis: Axis, along: Room, cross: Room) -> Pane<Pg> {
+        let (panes, at) = match self {
+            Sketch::Leaf(p) => return Pane::Leaf(p),
+            Sketch::Row(panes, at) => (panes, at),
+        };
+        let total: u32 = panes.iter().map(|(w, _)| u32::from(*w)).sum();
+        let (mut before, mut from) = (0, along.0);
+        let mut placed = Vec::new();
+        for (weight, sketch) in panes {
+            before += u32::from(weight);
+            let length = u32::from(along.1 - along.0) * before / total.max(1);
+            let to = along.0 + u16::try_from(length).expect("a part of the room");
+            let line = Place::at(from).expect("inside the whole");
+            placed.push((line, sketch.pane(other(axis), cross, (from, to))));
+            from = to;
+        }
+        let mut placed = placed.into_iter();
+        let (_, first) = placed.next().expect("a row is sketched with panes");
+        let second = placed.next().expect("a row is sketched with two panes");
+        Pane::Cross(Box::new(Panes::new(first, second, placed.collect(), at)))
+    }
+
+    /// The sketch with its end, the last leaf through the last panes, made pinned.
+    fn pinned_end(self, n: u8) -> Sketch {
+        match self {
+            Sketch::Leaf(_) => Sketch::Leaf(pg(Kind::Side, n)),
+            Sketch::Row(mut panes, at) => {
+                let (weight, end) = panes.pop().expect("a row is sketched with panes");
+                panes.push((weight, end.pinned_end(n)));
+                Sketch::Row(panes, at)
+            }
+        }
+    }
 }
 
-/// A workspace of at most `budget` free leaves, nodes of two children or more, any depth that
-/// allows, both axes, both fits.
-fn workspace(budget: usize) -> BoxedStrategy<Tree<Pg>> {
-    let leaf = free().prop_map(Tree::Leaf);
+/// How large a pane is beside the others: one to twelve mostly, nothing sometimes.
+fn weight() -> impl Strategy<Value = u16> {
+    prop_oneof![8 => 1u16..=12, 1 => Just(0), 1 => 13u16..=2000]
+}
+
+/// A workspace of at most `budget` free leaves, rows of two panes or more, any depth that allows.
+fn workspace(budget: usize) -> BoxedStrategy<Sketch> {
+    let leaf = free().prop_map(Sketch::Leaf);
     if budget < 2 {
         return leaf.boxed();
     }
-    let split = (2..=budget).prop_flat_map(move |k| {
-        let parts: Vec<_> = (0..k)
+    let row = (2..=budget).prop_flat_map(move |k| {
+        let panes: Vec<_> = (0..k)
             .map(|i| budget / k + usize::from(i < budget % k))
-            .map(|b| (share(), workspace(b)).prop_map(|(s, t)| Part::new(s, t)))
+            .map(|b| (weight(), workspace(b)))
             .collect();
-        node(parts, fit()).prop_map(Tree::Node)
+        (panes, 0..k).prop_map(|(panes, at)| Sketch::Row(panes, at))
     });
-    prop_oneof![1 => leaf, 2 => split].boxed()
-}
-
-/// The workspace with its end, the last leaf through the last children, made pinned.
-fn pinned_end(tree: Tree<Pg>, n: u8) -> Tree<Pg> {
-    match tree {
-        Tree::Leaf(_) => Tree::Leaf(pg(Kind::Side, n)),
-        Tree::Node(mut n_) => {
-            let end = n_.after.last_mut().unwrap_or(&mut n_.focus);
-            let tree = std::mem::replace(&mut end.tree, Tree::Leaf(pg(Kind::List, 0)));
-            end.tree = pinned_end(tree, n);
-            Tree::Node(n_)
-        }
-    }
+    prop_oneof![1 => leaf, 2 => row].boxed()
 }
 
 /// The default policy mostly; a bound of one to eight and either rule beside it otherwise.
 pub fn policy() -> impl Strategy<Value = Policy> {
     let beside = prop_oneof![Just(Beside::Replace), Just(Beside::Insert)];
     let most = (1u8..=8).prop_map(|n| NonZeroU8::new(n).expect("one to eight"));
-    let steps = prop_oneof![
-        3 => Just(Share::THREE),
-        1 => (1u8..=6).prop_map(|w| Share::of(w).expect("one to six")),
-    ];
     prop_oneof![
         1 => Just(Policy::default()),
-        2 => (most, beside, steps).prop_map(|(most, beside, steps)| {
-            Policy::default().with_most(most).with_beside(beside).with_steps(steps)
+        2 => (most, beside).prop_map(|(most, beside)| {
+            Policy::default().with_most(most).with_beside(beside)
         }),
     ]
 }
 
 /// A home and the policy its tiles grow by.
-pub type Home = (Node<Pg>, Policy);
+pub type Home = (Tabs<Tree<Pg>>, Policy);
 
-/// A root of one to six workspaces of at most the policy's `most` tiles, a pinned end in some,
-/// mostly a `Never` node across as an application's would be.
+/// One to six workspaces of at most the policy's `most` tiles, a pinned end in some.
 pub fn home() -> impl Strategy<Value = Home> {
     policy().prop_flat_map(move |policy| {
-        let ws = (
+        let one = (
+            axis(),
             workspace(usize::from(policy.most().get())),
             proptest::option::weighted(0.3, 0u8..4),
         )
-            .prop_map(|(t, pin)| match pin {
-                Some(n) => pinned_end(t, n),
-                None => t,
+            .prop_map(|(axis, sketch, pin)| {
+                let sketch = match pin {
+                    Some(n) => sketch.pinned_end(n),
+                    None => sketch,
+                };
+                sketch.tree(axis)
             });
-        let root_fit = prop_oneof![4 => Just(Fit::Never), 1 => Just(Fit::Fits)];
-        let parts = prop::collection::vec((share(), ws).prop_map(|(s, t)| Part::new(s, t)), 1..7);
-        node(parts.prop_map(named_apart), root_fit).prop_map(move |n| (n, policy))
+        let all = prop::collection::vec(one, 1..7).prop_map(named_apart);
+        (all, any::<prop::sample::Index>())
+            .prop_map(move |(all, at)| (tabs(all, |n| at.index(n)), policy))
     })
 }
 
+/// The workspaces, focused on the one `at` picks of their number.
+pub fn tabs<T>(all: Vec<T>, at: impl FnOnce(usize) -> usize) -> Tabs<T> {
+    let at = at(all.len());
+    let mut all = all.into_iter();
+    let first = all.next().expect("a home has a workspace");
+    Tabs::new(first, all.collect(), at)
+}
+
 /// The workspaces but for each one declared with a page an earlier one has.
-pub fn named_apart(parts: Vec<Part<Pg>>) -> Vec<Part<Pg>> {
+pub fn named_apart(all: Vec<Tree<Pg>>) -> Vec<Tree<Pg>> {
     let mut names = Vec::new();
-    parts
-        .into_iter()
-        .filter(|part| {
-            let name = part.tree.focused().clone();
+    all.into_iter()
+        .filter(|tree| {
+            let name = tree.focused().clone();
             let new = !names.contains(&name);
             names.push(name);
             new
@@ -182,29 +213,51 @@ pub enum Step {
     Move(Dir),
     /// The leaf at the first index put beside the leaf at the second.
     Put(prop::sample::Index, prop::sample::Index, Dir),
-    /// The leaf at the index and the one after it in the tree's order: often the two either side
-    /// of a divider, and otherwise a pair a resize leaves alone.
-    Resize(prop::sample::Index, [Share; 2]),
+    /// The line between the leaf at the index and the one after it in the tree's order, put at a
+    /// place; between two workspaces there is none, and nothing changes.
+    Slide(prop::sample::Index, Place),
+    /// What a person does with a divider of the last picture.
+    Pull(prop::sample::Index, Pull),
     Hold(Pg),
     Release,
 }
 
-pub fn step() -> BoxedStrategy<Step> {
-    let dir = prop_oneof![
+pub fn dir() -> impl Strategy<Value = Dir> + Clone {
+    prop_oneof![
         Just(Dir::Left),
         Just(Dir::Right),
         Just(Dir::Up),
         Just(Dir::Down)
-    ];
+    ]
+}
+
+pub fn place() -> impl Strategy<Value = Place> {
+    (0..=Place::PARTS).prop_map(|p| Place::at(p).expect("no more than the whole"))
+}
+
+/// Mostly a drag, to anywhere on a desktop.
+pub fn pull() -> impl Strategy<Value = Pull> {
+    prop_oneof![
+        5 => (0u32..2600).prop_map(|x| Pull::To(Px(x))),
+        1 => Just(Pull::Back),
+        1 => Just(Pull::On),
+        1 => Just(Pull::Start),
+        1 => Just(Pull::End),
+        1 => Just(Pull::Round),
+    ]
+}
+
+pub fn step() -> BoxedStrategy<Step> {
     prop_oneof![
         2 => page().prop_map(Step::Open),
         2 => page().prop_map(Step::Follow),
         1 => page().prop_map(Step::Below),
         2 => Just(Step::Close),
         2 => any::<prop::sample::Index>().prop_map(Step::Focus),
-        2 => dir.clone().prop_map(Step::Move),
-        2 => (any::<prop::sample::Index>(), any::<prop::sample::Index>(), dir).prop_map(|(i, j, d)| Step::Put(i, j, d)),
-        2 => (any::<prop::sample::Index>(), share(), share()).prop_map(|(i, a, b)| Step::Resize(i, [a, b])),
+        2 => dir().prop_map(Step::Move),
+        2 => (any::<prop::sample::Index>(), any::<prop::sample::Index>(), dir()).prop_map(|(i, j, d)| Step::Put(i, j, d)),
+        1 => (any::<prop::sample::Index>(), place()).prop_map(|(i, p)| Step::Slide(i, p)),
+        3 => (any::<prop::sample::Index>(), pull()).prop_map(|(i, p)| Step::Pull(i, p)),
         1 => page().prop_map(Step::Hold),
         1 => Just(Step::Release),
     ].boxed()
@@ -213,8 +266,8 @@ pub fn step() -> BoxedStrategy<Step> {
 pub fn ids(tiles: &Tiles<Pg>) -> Vec<tiles::Id> {
     tiles
         .root()
-        .parts()
-        .flat_map(|p| p.tree.leaves())
+        .iter()
+        .flat_map(Tree::leaves)
         .map(Leaf::id)
         .collect()
 }
@@ -226,18 +279,30 @@ pub enum Made {
     Follow(Pg),
 }
 
-pub fn made(tiles: &Tiles<Pg>, step: &Step) -> Made {
-    match step {
+/// What `step` is on `tiles` seen at `at`; none where it pulls a divider that is not there, or
+/// leaves it where it is.
+pub fn made(tiles: &Tiles<Pg>, at: Viewport, step: &Step) -> Option<Made> {
+    Some(match step {
         Step::Follow(p) => Made::Follow(p.clone()),
-        Step::Open(_)
-        | Step::Below(_)
-        | Step::Close
-        | Step::Focus(_)
-        | Step::Move(_)
-        | Step::Put(..)
-        | Step::Resize(..)
-        | Step::Hold(_)
-        | Step::Release => Made::Act(the_act(tiles, step)),
+        Step::Pull(i, pull) => {
+            let dividers = arrange(tiles, at, &MEASURES).dividers;
+            let divider = dividers.get(i.index(dividers.len().max(1)))?;
+            Made::Act(divider.pulled(*pull)?)
+        }
+        _ => Made::Act(the_act(tiles, step)),
+    })
+}
+
+/// The line at an index among the leaves but `docked`, put at `to`.
+pub fn slide(tiles: &Tiles<Pg>, i: prop::sample::Index, to: Place, docked: Option<Id>) -> Act<Pg> {
+    let mut ids = ids(tiles);
+    ids.retain(|id| Some(*id) != docked);
+    let k = i.index(ids.len());
+    Act::Slide {
+        before: ids[k],
+        after: ids[(k + 1) % ids.len()],
+        to,
+        others: Vec::new(),
     }
 }
 
@@ -259,15 +324,8 @@ fn the_act(tiles: &Tiles<Pg>, step: &Step) -> Act<Pg> {
                 edge: *edge,
             }
         }
-        Step::Resize(i, shares) => {
-            let ids = ids(tiles);
-            let k = i.index(ids.len());
-            Act::Resize {
-                before: ids[k],
-                after: ids[(k + 1) % ids.len()],
-                shares: *shares,
-            }
-        }
+        Step::Slide(i, to) => slide(tiles, *i, *to, None),
+        Step::Pull(..) => unreachable!("a pull is read from a picture"),
         Step::Hold(p) => Act::Hold(p.clone()),
         Step::Release => Act::Release,
     }
@@ -300,11 +358,15 @@ pub fn states((home, policy): Home, first: Viewport, steps: &[(Step, Viewport)])
     let start = Tiles::new(home, policy).expect("the generated home is well formed");
     let mut out = vec![(start.clone(), None, start.clone(), first)];
     let mut now = start;
+    let mut seen = first;
     for (s, at) in steps {
-        let a = made(&now, s);
-        let next = apply(now.clone(), a.clone());
-        out.push((now, Some(a), next.clone(), *at));
-        now = next;
+        let a = made(&now, seen, s);
+        let next = match &a {
+            Some(a) => apply(now.clone(), a.clone()),
+            None => now.clone(),
+        };
+        out.push((now, a, next.clone(), *at));
+        (now, seen) = (next, *at);
     }
     out
 }

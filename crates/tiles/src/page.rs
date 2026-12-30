@@ -1,8 +1,7 @@
 //! What a page declares about itself, which the tree reads and never computes, and its address.
 
-use std::num::NonZeroU32;
+use std::num::{NonZeroU8, NonZeroU32};
 
-use super::node::Share;
 use super::px::{Px, Rect};
 
 /// What a page declares to the layout, which the acts and `arrange` read and never compute.
@@ -14,7 +13,9 @@ pub trait Page: Clone + Eq {
     fn kind(&self) -> Self::Kind;
     fn shape(&self) -> Shape;
     fn pin(&self) -> Pin;
-    /// The share an open gives it where it inserts it.
+    /// Its part of the room when it is first beside another page: a new line divides the room of
+    /// the two in proportion to their shares, unless the person has put a line between two such
+    /// pages before (`Habit`).
     fn share(&self) -> Share;
     /// The shape of the pages it opens, which decides its tile's `Opens`.
     fn opens(&self) -> Shape;
@@ -96,5 +97,27 @@ impl Shape {
                 }
             }
         }
+    }
+}
+
+/// A page's part of the room it is first given beside another, as a weight from 1 to 255 against
+/// the other page's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Share(NonZeroU8);
+
+impl Share {
+    pub const ONE: Share = Share(NonZeroU8::MIN);
+    pub const TWO: Share = Share(NonZeroU8::MIN.saturating_add(1));
+    pub const THREE: Share = Share(NonZeroU8::MIN.saturating_add(2));
+
+    /// `None` for 0.
+    #[must_use]
+    pub fn of(weight: u8) -> Option<Share> {
+        NonZeroU8::new(weight).map(Share)
+    }
+
+    #[must_use]
+    pub fn weight(self) -> u8 {
+        self.0.get()
     }
 }

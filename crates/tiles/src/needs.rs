@@ -1,13 +1,12 @@
-//! The sizes at which a tree is drawn whole: every leaf, of a `Never` node those of its focused
-//! child. A larger rectangle holds whatever a smaller one holds, so the smallest sizes say all.
+//! The sizes at which a pane is drawn whole, every leaf of it. A larger rectangle holds whatever a
+//! smaller one holds, so the smallest sizes say all.
 
 use super::Tile;
 use super::measures::Measures;
-use super::node::{Axis, Fit};
+use super::panes::{Axis, Pane, Panes};
 use super::px::{Px, Rect, Size};
-use super::tree::Tree;
 
-/// The least height of the flowing pages in `len` children on `axis`, under `floor`: a page in a
+/// The least height of the flowing pages in `len` panes on `axis`, under `floor`: a page in a
 /// stack is at least `Measures::tall` high. Pages side by side ask no height of their own, since
 /// leaving one out would give no page more.
 pub(crate) fn under(axis: Axis, len: usize, floor: Px, m: &Measures) -> Px {
@@ -18,38 +17,35 @@ pub(crate) fn under(axis: Axis, len: usize, floor: Px, m: &Measures) -> Px {
 }
 
 /// None of these is as wide and as high as another.
+#[derive(Clone)]
 pub(crate) struct Needs(Vec<Size>);
 
 impl Needs {
-    /// `floor` is the least height of the tree's flowing pages where no node of it stacks them.
-    pub(crate) fn of<L: Tile>(tree: &Tree<L>, floor: Px, m: &Measures) -> Needs {
-        match tree {
-            Tree::Leaf(l) => {
+    /// Of a pane whose row, if it is one, runs along `own`. `floor` is the least height of the
+    /// pane's flowing pages where no row of it stacks them.
+    pub(crate) fn of<L: Tile>(pane: &Pane<L>, own: Axis, floor: Px, m: &Measures) -> Needs {
+        match pane {
+            Pane::Leaf(l) => {
                 let (w, h) = l.shape().least(floor);
                 Needs(vec![Size { w, h }])
             }
-            Tree::Node(n) => match n.fit {
-                Fit::Never => {
-                    let focus = Needs::of(&n.focus.tree, floor, m);
-                    if n.len() > 1 {
-                        focus.under_row(m)
-                    } else {
-                        focus
-                    }
-                }
-                Fit::Fits => {
-                    let joined = |axis| {
-                        let floor = under(axis, n.len(), floor, m);
-                        let kids = n.parts().map(|p| Needs::of(&p.tree, floor, m));
-                        Needs::beside(&kids.collect::<Vec<_>>(), axis, m)
-                    };
-                    joined(n.axis).or(joined(n.axis.other()))
-                }
-            },
+            Pane::Cross(row) => {
+                let joined = |axis| {
+                    let floor = under(axis, row.len(), floor, m);
+                    Needs::beside(&Needs::each(row, own, floor, m), axis, m)
+                };
+                joined(own).or(joined(own.other()))
+            }
         }
     }
 
-    /// The trees one after another on `axis`, a divider between each two.
+    /// Of each pane of a row that runs along `own`.
+    pub(crate) fn each<L: Tile>(row: &Panes<L>, own: Axis, floor: Px, m: &Measures) -> Vec<Needs> {
+        let panes = row.panes();
+        panes.map(|p| Needs::of(p, own.other(), floor, m)).collect()
+    }
+
+    /// The panes one after another on `axis`, a divider between each two.
     pub(crate) fn beside(kids: &[Needs], axis: Axis, m: &Measures) -> Needs {
         let none = Needs(vec![Size::default()]);
         kids.iter().enumerate().fold(none, |all, (i, kid)| {
@@ -94,7 +90,7 @@ impl Needs {
     }
 
     /// The least length along `axis` in a rectangle as long as `rect` across it; zero where no
-    /// size is that short, which only a focused child alone meets.
+    /// size is that short, which only a focused pane alone meets.
     pub(crate) fn least(&self, axis: Axis, rect: Rect) -> Px {
         let across = axis.other();
         self.0
