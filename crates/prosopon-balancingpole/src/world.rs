@@ -13,17 +13,17 @@ impl Periodic for Truth {
 }
 
 /// Metres, kilograms, seconds and newtons.
-const CART: f64 = 0.6;
-const POLE: f64 = 0.2;
-const HALF: f64 = 0.5;
-const GRAVITY: f64 = 9.81;
+pub const CART: f64 = 0.6;
+pub const POLE: f64 = 0.2;
+pub const HALF: f64 = 0.5;
+pub const GRAVITY: f64 = 9.81;
 /// The cart's middle stays this near to the middle of the rail.
 pub const RAIL: f64 = 1.2;
 pub const LENGTH: f64 = 2.0 * HALF;
 /// How fast the brake takes the cart's speed away.
 const BRAKING: f64 = 12.0;
 /// The turn of a uniform rod on a pivot: `3 / 4l`.
-const TURN: f64 = 3.0 / (4.0 * HALF);
+pub const TURN: f64 = 3.0 / (4.0 * HALF);
 
 /// How far the tip of the finger reaches, and how hard it pushes for each metre that the pole is inside it. It pushes no
 /// harder when the pole is further in than that.

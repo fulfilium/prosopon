@@ -2153,13 +2153,17 @@ dependencies = [
 name = "prosopon-balancingpole"
 version = "0.0.0"
 dependencies = [
+ "chrono",
+ "circuits",
  "clocked",
  "clocked-derive",
  "components",
+ "prodrome-core",
  "proptest",
  "scene",
  "viewtree",
  "wasm-bindgen",
+ "wasmi 2.0.6",
 ]
 
 [[package]]

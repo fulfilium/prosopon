@@ -227,10 +227,10 @@ ln(x: f64) -> out: f64
 ```
 
 In Rust it is a function for the key, which has the string, and one for `hammer`, with the operations of §5. `power`, `exp`
-and `ln` are methods of `circuits::numbers`, because a mean (§11) needs them too. The body of each of these four is a `define` (§8), so the text has it as a definition, after the
-circuit that calls it. `positive` is a function without a `define`, and leaves its `if wind > 0` in `winding`. The two
-series are written by a `fold`. The string of the key is eight modes at once and calls one hammer for all of them, so no
-definition here is on one place and called with eight.
+and `ln` are methods of `circuits::numbers`, because a mean (§11) needs them too. The body of each of these four is a
+`define` (§8), so the text has it as a definition, after the circuit that calls it. `positive` is a function without a
+`define`, and leaves its `if wind > 0` in `winding`. The two series are written by a `fold`. The string of the key is eight
+modes at once and calls one hammer for all of them, so no definition here is on one place and called with eight.
 
 Another `power` can be put in from outside, with `Circuit::replace`. With a square root in its place the key gives other
 samples, and a count of the ticks that stands beside the key keeps its class.
@@ -504,7 +504,7 @@ circuit.
    them, and takes 1.04 and 1.07 times its time (§7).
 3. The looper's page: the equations of a string beside its sound and its diagram, with the signals on its wires. Nothing
    is typed in.
-4. A fulfillment and what it judges, in one arithmetic (§11). It brings no set and no construct.
+4. Done: a fulfillment and what it judges, in one arithmetic (§11). It brought no set and no construct.
 
 ## 10. Not taken
 
@@ -563,19 +563,60 @@ out, an offset stays nothing, a gate that is nothing is no gate. So it is said t
 1970. They are exact up to 2^53, which is from 1684 to 2255, and so are their differences. Every operation on them and on the
 values is then one that Rust and WebAssembly round in the same way, in the order of `fulfillment`. A power is not:
 `fulfillment` takes `powf` of the platform, whose last bits the platforms do not agree on, and this language has its own
-`power`. So a term with a `Conj`, `Mean`, `Within` or `Importance` is held to a bound.
+`power`. So a term with a `Conj`, `Mean`, `Within` or `Importance` is held to a bound, 1e-14. The law tries a mean with a
+`p` of 0 or of at least 1/16 in size, and an `Importance` from 1/4 to 8. Nearer to 0 the last step of a mean takes a very
+high power, and `fulfillment` too loses digits there. Whether there is a value has no bound: it is the same.
+
+**The judgment stands in the module of the thing.** `crates/prosopon-balancingpole/tests/judged` has the fold, its laws, and
+this circuit: the pole of the page `balancingpole` on its cart, and a term that says how well it stands. The term is a mean
+of how upright the pole is, with the weight 3, and how far the cart is from the ends of the rail, with the weight 1, and it
+is lenient for the first second. The pole keeps its state in delays and the judgment keeps nothing. The run gives what
+`fulfillment` gives at each tick, within the bound, and the compiled module gives the bits of the run:
+
+```text
+judged(newtons: f64, now: f64) -> place: f64, lean: f64, upright: f64, centred: f64, good: f64, judged: truth
+  speed    = delay 0 moves
+  x        = delay 0 lean
+  spin     = delay 0 (if lies then 0 else turns)
+  sin, cos = turned(x)
+  free     = 1.5 * (9.81 * sin)
+  push     = newtons + 0.1 * spin * spin * sin
+  driven   = speed + 0.001 * (push - 0.1 * free * cos) / (0.8 - 0.15000000000000002 * cos * cos)
+  ahead    = delay 0 place + driven * 0.001
+  stops    = if ahead > 1.2 then true else ahead < -1.2
+  moves    = if stops then 0 else driven
+  turns    = spin + free * 0.001 - 1.5 * cos * (moves - speed)
+  leans    = x + turns * 0.001
+  lies     = if leans > 1.5707963267948966 then true else leans < -1.5707963267948966
+  place    = if ahead > 1.2 then 1.2 else if ahead < -1.2 then -1.2 else ahead
+  lean     = if leans > 1.5707963267948966 then 1.5707963267948966 else if leans < -1.5707963267948966 then -1.5707963267948966 else leans
+  upright  = 1 - (if lean > 0 then lean else 0 - lean) / 1.5707963267948966
+  centred  = 1 - (if place > 0 then place else 0 - place) / 1.2
+  out      = offset(centred, 0.5)
+  judged   = if true then true else if true then true else false
+  out2     = power((0 + (if true then 3 * power(if upright > 0.001 then upright else 0.001, -2) else 0) + (if true then 1 * power(if out > 0.001 then out else 0.001, -2) else 0)) / (0 + (if true then 3 else 0) + (if true then 1 else 0)), -0.5)
+  good     = if true then offset(out2, if now > 1772323200000000 then (if now > 1772323201000000 then 0 else 0.3 + (-0.3) * ((now - 1772323200000000) / 1000000)) else 0.3) else out2
+```
+
+`if true` stands there because the pole always has both values and this language does not work out what is constant.
 
 **What it cannot say:**
 
 - *A signal at another time.* A term may refer to the thing it judges, by a `Ref`. Its value is known at this tick only, so
-  a `Ref` below a `Shift`, `Within`, `Periodic`, or the moved child of `After` and `Recur` is refused. Its past could be kept
-  by delays, as many as there are ticks in the longest look back. Its future could not be kept by anything. This is a limit
-  of what is judged and not of the language.
+  a `Ref` below a `Shift`, `Within`, `Periodic`, or the moved child of `After` and `Recur` says what it says now: the term is
+  read with each `Ref` replaced with its present value. The past of a signal could be kept by delays, as many as there are
+  ticks in the longest look back. Its future could not be kept by anything. This is a limit of what is judged and not of the
+  language.
 - *A history without a bound.* `Recur` below something that moves back in time asks for the last tending before then, and
-  that is an earlier one than the last. An input has a size, so a circuit is given one tending for each `Recur`. It gives what
-  `fulfillment` gives when nothing above the `Recur` goes back, or when there was only one. The two candidates of an `After`
-  that two devices completed differently are the same limit. More tendings are more inputs, up to a number that the author
-  picks.
+  that is an earlier one than the last. An input has a size, so a circuit is given one tending. It gives what `fulfillment`
+  gives when nothing above the `Recur` moves the time, or when there was only one. An `After` is given one completion and
+  one cancellation, and two devices that completed an event at different times are the same limit. More of them are more
+  inputs, up to a number that the author picks.
+- *A window over a large term, compiled.* The compiler writes out each call, so a window has 65 copies of its term. A
+  `Decay` has 30 layers and a window over it 6,525. A window over a mean of three of them has 48,580, and V8 refuses a
+  function with more than 50,000 local variables (§8); `wasmi`, the engine of the tests, refuses 30,000. The run has no such
+  limit. This is a limit of the compiler, and a function of the module for each definition would lift it. The language does
+  not change.
 - *A list as an input of a definition.* The ports of a definition are in its type, and how many members a mean has is in the
   term. So a mean is a function of Rust that writes its equations where it stands, and calls definitions for its powers.
 - *The ends of the calendar.* `fulfillment` stops a time there. The circuit does not, and is exact in the years above only.
