@@ -289,11 +289,11 @@ samples, and a count of the ticks that stands beside the key keeps its class.
 `strike` is heard in `out` after one tick, and `cos` in the same tick, by `Definition::delay`. A tick takes 237 operations, by
 `Circuit::work`. A bank of eight counts eight for each of its equations, and both sides of an `if` count.
 
-**When a name is worth writing.** A signal that is used once and has no name is written where it is used, and the text
-calls a signal that is used twice `x`, or `x2`, when nobody named it. So a name is worth writing in two places: where a
-signal is used more than once, and where its definition would hide the equation that uses it, as `series` would hide
-`scale` in `exp`. What is left of the hammer's speed has no name in the text above, because `speed` reads as well
-without.
+**When a name is worth writing.** A signal that is used once and has no name is written where it is used, unless it is
+read along a map, as in `x[key[n]]`. The text calls a signal that is used twice, or along a map, `x`, or `x2`, when nobody
+named it. So a name is worth writing in two places: where a signal is used more than once, and where its definition would
+hide the equation that uses it, as `series` would hide `scale` in `exp`. What is left of the hammer's speed has no name in
+the text above, because `speed` reads as well without.
 
 **How it is said once.** The names are those of Rust's own `let`:
 
@@ -324,11 +324,11 @@ does not copy it by itself, and `after` hears the order of its parts. The second
 that name it.
 
 The random circuits call up to three definitions, each at several places, on both clocks and inside loops. The definitions
-have delays and crossings in them and call each other, and some calls have no output. One tape of numbers grows a circuit in
-two ways: with its calls, and with the function of Rust that writes a definition writing its equations at each call. Some
-calls are at each of several places, of a definition that has eleven places inside, and that may have such a call itself.
-Many layers hear a part in runs or along them. The lengths of the runs are random: some maps have runs of one length, others
-have empty runs and runs of one place beside longer ones.
+have delays and crossings in them and call each other, and some calls have no output. One tape of numbers grows a circuit
+in two ways: with its calls, and with the function of Rust that writes a definition writing its equations at each call.
+Some calls are at each of several places, or at none, of a definition that has eleven places inside, and that may have
+such a call itself. Many layers hear a part in runs or along them. The lengths of the runs are random: some maps have runs
+of one length, others have empty runs and runs of one place beside longer ones.
 
 | Law | Tested on |
 |---|---|
@@ -341,7 +341,7 @@ have empty runs and runs of one place beside longer ones.
 | the circuit of §6 is the looper's hammer on a group of eight modes, and its text is the one above | 48,000 samples |
 | another `power` is heard in the key, and a count beside the key keeps its class | the circuit of §6 with a count beside it |
 | a change of one input from some tick on is not heard in a layer before that tick and the layer's delay from the input | the circuits on two clocks |
-| what `Circuit::same` pairs has the same value at each tick, also within one circuit | the circuits on two clocks, each beside itself with one equation changed, of its own or of a definition: a constant, another first value, the other way of a choice, or another operation |
+| what `Circuit::same` pairs has the same value at each tick, also within one circuit | the circuits on two clocks, each beside itself with one equation changed, of its own or of a definition: a constant, another first value, the other way of a choice, another operation, or other runs |
 | the work of a tick is how many operations the meaning of §1 does for it, worked out in the same way | the circuits on two clocks |
 | two circuits with one text give the same | the circuits on two clocks, each beside itself changed in the same way |
 | on one clock, the text of a circuit is the `equations()` of itself and of each definition that its equations call, and that those call, each once, with an empty line between them, where no two have names that are written the same and none has a word of the language | 500 random circuits on one clock |
@@ -425,14 +425,15 @@ A layer is one of the seven constructs of §1, with a layer of the table in the 
 table of layers with a name for some of them. A loop goes through a `delay` or a `latest`, so with those cut open the table
 has no cycle, and a reading is one fold over the table. A new tool is a new reading and touches no other.
 
-**A call holds what it calls.** Beside its layers a table has its calls: a definition, which is a finished table with inputs
-and outputs, and a layer for each input. The seventh case of a layer says which call it is of and which output. A definition
-is a value that was finished before its call was written, so none can hold itself, and there is no list of definitions whose
-order somebody has to keep. Two calls are of one definition when their definitions are equal: the name, the equations and
-the names in them, with the clock of each layer and the definitions that they call. The text writes each definition once.
-Two definitions can have the same equations in the text and be two, because the text leaves out a layer that nothing hears.
-A definition without outputs may be called. It is heard by nobody, so the text leaves the call out, and it
-is worked out and counted as each layer is. A compiled circuit works out only what an output, a delay or a crossing hears.
+**A call holds what it calls.** Beside its layers a table has its calls: a definition, which is a finished table with
+inputs and outputs, and a layer for each input. The seventh case of a layer says which call it is of and which output. A
+definition is a value that was finished before its call was written, so none can hold itself, and there is no list of
+definitions whose order somebody has to keep. Two calls are of one definition when their definitions are equal: the name,
+the equations and the names of the signals in them, though not of the maps, with the clock of each layer and the
+definitions that they call. The text writes each definition once. Two definitions can have the same equations in the text
+and be two, because the text leaves out a layer that nothing hears. A definition without outputs may be called. It is
+heard by nobody, so the text leaves the call out, and it is worked out and counted as each layer is. A compiled circuit
+works out only what an output, a delay or a crossing hears.
 
 **Two functors meet in one type.** `Layer<S, K>` is a layer whose values are of the kind `K` of the set `S`. Its first five
 cases and the seventh are the wiring, and the sixth holds a `K::Operation`, which is the set's. An operation has a part
@@ -481,26 +482,27 @@ run, the delay, the work and the classes read the circuit written out, so
 the law of §1 holds for them because they have no second account of a call. The run needs each copy anyway, since each call
 has a state. The text reads the circuit as it is.
 
-The compiler reads the circuit written out too. A row of more than eight places is worked out in a loop over its places,
-eight in a round, so a call at many places is a loop, and the module does not grow with their number (§7). Layers with one
-number of places that stand one after another share a loop where none of them hears another in runs. Where each run begins,
-and which run a place belongs to, stand in tables in the memory of the module. A run is loaded eight places at a time, and
-what is left of it one place after another. Where all runs end at a multiple of eight, one value is loaded for eight places
-that hear their run. Calls that are
-written one beside the other are still copies. One function for each definition would make those smaller, and the times of
-§7 say when to weigh it: with one key they do not ask for it, and with 88 the time of a key at rest doubles. The layers of a
-call stand together in the circuit written out, in the order of the definition, so what one call keeps is what the
-definition keeps, further on in the memory. Then the law is that both forms give the same bits.
+The compiler reads the circuit written out too. A row of more than eight places, or one that another hears in runs, is
+worked out in a loop over its places, eight in a round, so a call at many places is a loop, and the module does not grow
+with their number (§7). Layers with one number of places that stand one after another share a loop where none of them
+hears another in runs. Where each run begins, and which run a place belongs to, stand in tables in the memory of the
+module. A run is loaded eight places at a time, and what is left of it one place after another, and so are runs of one
+length of at most eight. Where all runs end at a multiple of eight, one value is loaded for eight places that hear their
+run. Calls that are written one beside the other are still copies. One function for each definition would make those
+smaller, and the times of §7 say when to weigh it: with one key they do not ask for it, and with 88 the time of a key at
+rest doubles. The layers of a call stand together in the circuit written out, in the order of the definition, so what one
+call keeps is what the definition keeps, further on in the memory. Then the law is that both forms give the same bits.
 
 **A compiled circuit plays blocks.** `Circuit::compile` gives a module with one function for each clock of the circuit. A
-call takes a block of ticks of that clock, one after another, and leaves their outputs. The functions share the state, which
-stands in the memory of the module, so the order of the ticks of several clocks (§3) is the order of the calls, and a tick
-of another clock ends a block. A layer of up to eight places is a local variable, or several, and a tick is a round of a
-loop. A layer of more has eight of its places in local variables while its loop runs, and stands in memory when something
-outside that loop hears it. These rows stand after the state, and the blocks of a caller come after them, from
-`Compiled::free` on. The module writes the state before the first tick itself when it starts. Each delay and each crossing
-takes its new value at the end of the round, all at once. The state has one row for each of them, in the order of the
-circuit written out, and `Compiled::kept` says where. A program can read it there and set it in another module.
+call takes a block of ticks of that clock, one after another, and leaves their outputs. The functions share the state,
+which stands in the memory of the module, so the order of the ticks of several clocks (§3) is the order of the calls, and
+a tick of another clock ends a block. A layer of up to eight places is a local variable, or several, and a tick is a round
+of a loop. A layer that is worked out in a loop over its places has eight of them in local variables while that loop runs,
+and stands in memory when something outside that loop hears it. These rows stand after the state, and the blocks of a
+caller come after them, from `Compiled::free` on. The module writes the state before the first tick itself when it starts.
+Each delay and each crossing takes its new value at the end of the round, all at once. The state has one row for each of
+them, in the order of the circuit written out, and `Compiled::kept` says where. A program can read it there and set it in
+another module.
 
 A layer that is heard only through one side of a choice is worked out only when the choice hears that side. This changes no
 value, because an operation has no state. The truth must have one place, since eight places have no single answer. So a
@@ -512,7 +514,7 @@ in contact. `exp`, `ln` and `power` have no case of their own in the compiler.
 the length of its module. `crates/circuits` writes the bytes of the module itself, because the compiler needs few
 instructions and six sections. The core has the instructions of the wiring, and a set has its own. The tests run a module in
 `wasmi`, an engine in Rust, so `cargo test` needs no browser. Two things limit a large circuit. Each layer has local
-variables of its own, for eight places at most, and more where a sum or an `each` stands inside a call at many places, and
+variables of its own, for eight places at most, and more where one hears another in runs of its places, and
 V8 refuses a function with more than 50,000: 220 keys that are called one by one load there, and 300 do not. And the time to
 compile grows with the cube of the number of choices inside each other: 1,000 took 15 seconds, and the 88 keys above less
 than a tenth of one.
