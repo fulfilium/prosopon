@@ -34,7 +34,7 @@ the literature it is the free category with products and feedback over the opera
 | a constant `x` | `x` | starting again (§2) writes the first value of a delay into an equation, for each set |
 | `if c then a else b` | `a` at `t` where `c` holds at `t`, else `b` at `t` | starting again is written with it, for each kind of each set |
 | `latest k x a` | `a` at the last tick of the clock `k` before this one, or `x` when there was none | an operation sees one tick |
-| one value in each place, `a` for a group | `a` at `t`, in each place | starting again gives one truth to each place of a delay, and no operation gives more places than it is given |
+| the value of the run that a place belongs to, `a[key[n]]` for a key (§4) | `a` at `t`, in the place that the map gives for this one | no operation gives more places than it is given. When all places belong to one, it is one value in each place, and starting again gives one truth to each place of a delay with it |
 | an operation of the set, on its parts | what the set says, of the values of its parts at `t` | it is where the set comes in |
 | a call `f(a, b)`, for one output of the definition `f` | what that output of `f` is at `t` when its inputs are `a` and `b` | its value they can say, with the equations of `f`. They cannot say that two calls are of one `f`, which is what somebody reads once and changes in one place. An operation of a set cannot, because `f` may hold delays. A call may stand at many places (§4), and then this is said of each place |
 
@@ -127,9 +127,38 @@ strings(push, cos[10344] on Tuning, sin[10344] on Tuning, bridge[10344] on Tunin
 ```
 
 The definition may have places inside, also of a call at many places. Written out, such a layer has the places of the
-definition for each place of the call: `m` times as many. No signal has two sizes in its type, so an input with eight places
-for each of 88 keys cannot be written, and neither can strings of different sizes that are each added up. In the 1,293
-groups above that does not matter, because `force` adds all of them.
+definition for each place of the call: `m` times as many. The inputs and outputs of such a definition have one place, so what
+has several places for each place of the call stands outside it, in one long signal, with a map.
+
+**A map says which place each place belongs to.** The strings of a piano are 10,344 partials, and each belongs to one of 88
+keys. `Spans<10344, 88>` is the map from partials to keys, and it is written as how many partials each key has. It keeps the
+order, so the partials of a key are one run. It is read in two ways:
+
+- `force.along(&key)`, written `force[key[n]]`, has at each partial the value of its key.
+- `x.sums(&key)`, written `sum n in key: x[n]`, has at each key the sum of its partials. It is the `sum` of that run alone:
+  the first place of the run is in the first lane, wherever the run begins.
+
+So a hammer for each key is one call, and what it hears and what it does are two uses of one map:
+
+```text
+piano(strike[3]: f64, felt[3]: f64, cos[56], sin[56], touch[56]) -> out[56]
+  x[n]     = delay 0 next[n]
+  x2[n]    = delay 0 out[n]
+  turn[n]  = x[n] * cos[n] - x2[n] * sin[n]
+  out[n]   = x[n] * sin[n] + x2[n] * cos[n]
+  speed[n] = wide(sum n in key: touch[n] * turn[n])
+  push[n]  = narrow(hammer(felt[n], strike[n], speed[n]))
+  next[n]  = turn[n] + touch[n] * push[key[n]]
+  key      = runs 32, 16, 8
+```
+
+The lengths of the runs are constants of the circuit, and the text says them last. Runs of one length that follow each other
+are written once with their number: `runs 336 (2), 320 (2), 304 (3)`. A run is a length, so no two overlap, no place is
+without one, and `Spans::new` gives `None` when the lengths do not add up to the number of places. Rust refuses a signal
+with another number of places. Nothing refuses two maps of the same sizes that are taken for each other, or lengths that
+have the right sum and a wrong boundary. A run may be empty, and its sum is the sum of nothing.
+
+`sum n: x[n]` and one value in each place are the case in which all places belong to one, `Spans::whole()`.
 
 A constant has one value in all places. A row of numbers that differ from place to place is an input.
 
@@ -137,9 +166,9 @@ A constant has one value in all places. A row of numbers that differ from place 
 `many`, so neither has its `[n]` there. Such a signal has a name on each side of a call, and `many[n] * 2` is then an
 equation for each place. A signal of one place that is given where eight are due is that value in each of them.
 
-**`sum` is an operation of the set and not a fold of the core.** An operation may hear all places of a part, and then it has
-one place itself, or one for each place of the call that it stands in. The type of the part says so, and Rust refuses an
-operation that hears all places where one with its own place is due. In which order it takes them is the set's to say,
+**`sum` is an operation of the set and not a fold of the core.** An operation may hear a run of the places of a part, and
+then it has one place for each run. The type of the part says so, and Rust refuses an operation that hears a run where one
+with its own place is due. In which order it takes them is the set's to say,
 because it is part of the value: the sum of §5 adds down eight lanes, for the sake of a processor, and that order would give
 the letters of a text in disorder.
 
@@ -170,7 +199,8 @@ of a NaN, which are not promised, and which no operation can tell apart. `min` a
 not agree on them. `if a < b then a else b` says which one is meant.
 
 `sum n: e[n]` is the sum of `e` over the places `n`, down each of eight lanes and then across them, as `Together` adds: the
-place `n` is in lane `n mod 8`, and each lane and the sum of the lanes begin at `-0`.
+place `n` is in lane `n mod 8`, and each lane and the sum of the lanes begin at `-0`. In `sum n in key: e[n]` the places of
+each run are counted from its first.
 
 **`exponent` and `scale` have a value for every number**, because the run works out both sides of an `if`.
 `circuits::numbers` has them.
@@ -296,13 +326,15 @@ that name it.
 The random circuits call up to three definitions, each at several places, on both clocks and inside loops. The definitions
 have delays and crossings in them and call each other, and some calls have no output. One tape of numbers grows a circuit in
 two ways: with its calls, and with the function of Rust that writes a definition writing its equations at each call. Some
-calls are at each of 3, 11 or 16 places, of a definition that has eleven places inside, and that may have such a call itself.
+calls are at each of several places, of a definition that has eleven places inside, and that may have such a call itself.
+Many layers hear a part in runs or along them. The lengths of the runs are random: some maps have runs of one length, others
+have empty runs and runs of one place beside longer ones.
 
 | Law | Tested on |
 |---|---|
 | a circuit with calls is, written out, the one that has the equations at each call: the same layers in the same order, the same delays from the inputs to the outputs, and the same circuit when it is started again | 500 random circuits on two clocks, and on one for starting again |
 | a definition that is replaced from outside gives the circuit that Rust writes with the new definition | the same circuits, with one equation of one definition changed |
-| a run that keeps one number for each delay and each crossing gives the meaning of §1, which is worked out on the circuit that has no calls but those at many places, and there for each place alone | 500 random circuits on two clocks, each with a random order of 48 ticks |
+| a run that keeps one number for each delay and each crossing gives the meaning of §1, which is worked out on the circuit that has no calls but those at many places, and there for each place alone, and for each run from the lengths | 500 random circuits on two clocks, each with a random order of 48 ticks |
 | a definition can take the place of its name, also under a `delay` and a `latest` | the same kind of circuits |
 | a circuit in which a shared value is written out at each use has the run of the one that shares it, and each copy is in the class of its original by `Circuit::same` | the same kind of circuits |
 | a circuit started again is a new one that hears its inputs from there, also in what it calls | 500 random circuits on one clock |
@@ -322,8 +354,8 @@ operation is most likely to be wrong. (All NaN count as one.)
 
 One more test counts how many random circuits choose, cross and loop, how many call one definition with a state more than
 once, or at many places, in how many the change of one equation parts some delays and leaves others the same, and in how
-many a change of the inputs is heard at a delay exactly when its delay says, for each set, because a circuit that does none
-of these proves little.
+many a change of the inputs is heard at a delay exactly when its delay says, and how many have a run of one place beside
+longer ones, for each set, because a circuit that does none of these proves little.
 
 The law of the text is one for these pairs and not for any two circuits: the text leaves out what §5 says it does, so the sum
 of one value in eight places reads as the sum of it in four.
@@ -360,7 +392,32 @@ has 1,319 bytes, because only the digits of its numbers grow.
 The two do not give the same bits, because the looper adds up each string first and then the strings. They were at most
 1.9e-7 apart, where the greatest value was 0.107.
 
-Not tried: an input with places inside the places of a call (§4), and the check of §4 by a circuit.
+**The time of 88 hammers on their strings** was measured in the same way, with the numbers of the looper (at 750ab83): 88
+keys, 236 strings and 10,344 partials, where a key has 48 to 336. The Rust is the `step` of all 88 keys, without the body,
+and no key sleeps. The circuit has a module of 39,556 bytes, of which 12,061 are its tables, and a state of 214,192. Its
+largest function has 992 local variables.
+
+| | The Rust, µs a tick | The compiled circuit, µs a tick | Circuit / Rust |
+|---|---|---|---|
+| all strings are at rest | 6.46 (6.33 to 6.62) | 17.43 (17.31 to 17.61) | 2.70 (2.64 to 2.75) |
+| ten keys are held and struck | 6.38 (6.30 to 6.57) | 17.02 (16.93 to 17.21) | 2.67 (2.61 to 2.72) |
+| all keys are struck again and again, and 95% of the hammers are on their strings | 28.35 (28.02 to 28.77) | 16.37 (16.34 to 16.43) | 0.58 (0.57 to 0.59) |
+
+The circuit takes the same time whatever is played, and at 48,000 samples a second a tick has 20.8 µs. It misses twice the
+Rust while hammers rest, for two reasons:
+
+- About 6 µs are the hammers. A loop works out both sides of an `if`, so a hammer that rests costs as much as one that is on
+  its strings. The Rust asks each key first.
+- About 12 µs are the partials. They are gone over four times in a tick: to turn them, to add up the speed at each key, to
+  give the push back, and to add up each string. A row between two of these goes through memory, and together they are
+  larger than the fastest memory of the processor. The Rust does all four for one key before the next. A loop over the runs, with the
+  loops over partials inside it, would do the same. The compiler has none.
+
+One key alone, whose partials are 96 on three strings, gives the bits of its Rust in 12,000 samples. All 88 were at most
+8.2e-8 apart from the Rust, where the greatest value was 0.041, because the looper adds the force of one key after another
+and `sum` adds down eight lanes.
+
+Not tried: the check of §4 by a circuit.
 
 ## 8. The syntax as a type
 
@@ -401,11 +458,11 @@ written differently, or the text hides a difference. A set that compiles owes a 
 leave the value that Rust gives. A set that has no instructions, such as the texts, keeps its other readings, and Rust
 refuses `compile` on its circuits.
 
-**How Rust refuses what does not fit.** A signal has its set, its clock, its kind and its number of places in its type. An
-operation of a set is written with `Signal::with`, which takes a second signal on the same clock with the same places, and
-with `Signal::across`, which gives one place. `Sheet::call_each` takes a definition of one place alone. A part is only given
-out in there, so the author of a set does not mix two clocks or two sizes without setting out to: Rust does not refuse a
-part that is carried out of one operation into another.
+**How Rust refuses what does not fit.** A signal has its set, its clock, its kind and its number of places in its type.
+An operation of a set is written with `Signal::with`, which takes a second signal on the same clock with the same
+places, and with `Signal::across`, which gives one place for each run of a map (§4). `Sheet::call_each` takes a
+definition of one place alone. A part is only given out in there, so the author of a set does not mix two clocks or two
+sizes without setting out to: Rust does not refuse a part that is carried out of one operation into another.
 
 **The author of a circuit does not meet the set.** `circuits::numbers` has `Circuit`, `Sheet` and `Signal` with the set
 already in them, and the operators and the literals of the numbers. `v * sin + hit * cos` is written as Rust writes it.
@@ -418,14 +475,18 @@ methods from a trait of its own, and not operators.
 
 **What each reading does with a call.** `Circuit::written_out` puts the equations of a definition in the place of each call,
 and it is the one function that says what a call means. For a call at `m` places each layer of the definition has `m` times
-its places, those of the first place of the call first. A layer then hears a part in runs: with 8 places inside each of 88,
-`sum` adds eight places for each of its 88. The run, the delay, the work and the classes read the circuit written out, so
+its places, those of the first place of the call first. The runs of a map in the definition are then there once for each
+place of the call, one copy after another: with 8 places inside each of 88, `sum` adds eight places for each of its 88. The
+run, the delay, the work and the classes read the circuit written out, so
 the law of §1 holds for them because they have no second account of a call. The run needs each copy anyway, since each call
 has a state. The text reads the circuit as it is.
 
 The compiler reads the circuit written out too. A row of more than eight places is worked out in a loop over its places,
 eight in a round, so a call at many places is a loop, and the module does not grow with their number (§7). Layers with one
-number of places that stand one after another share a loop where none of them needs the whole row of another. Calls that are
+number of places that stand one after another share a loop where none of them hears another in runs. Where each run begins,
+and which run a place belongs to, stand in tables in the memory of the module. A run is loaded eight places at a time, and
+what is left of it one place after another. Where all runs end at a multiple of eight, one value is loaded for eight places
+that hear their run. Calls that are
 written one beside the other are still copies. One function for each definition would make those smaller, and the times of
 §7 say when to weigh it: with one key they do not ask for it, and with 88 the time of a key at rest doubles. The layers of a
 call stand together in the circuit written out, in the order of the definition, so what one call keeps is what the
@@ -555,8 +616,12 @@ circuit.
 4. Done: a fulfillment and what it judges, in one arithmetic (§11). It brought no set and no construct.
 5. Done: a definition called at each of many places, each with its own state, compiled as one loop (§4, §8). It brought one
    function, `Sheet::call_each`, and no construct. The 1,293 groups of the looper's strings are a module of 1,281 bytes and
-   take 1.6 times the time of the Rust (§7). What the looper's strings still need for one circuit is a hammer for each key,
-   whose felt hears the sum of the partials of that key alone, and strings of a key have different numbers of groups.
+   take 1.6 times the time of the Rust (§7).
+6. Done: a hammer for each key, which hears the partials of its key alone, where keys have different numbers of partials (§4).
+   It brought one type, `Spans`, and no construct: one value in each place became the value of the run that a place belongs
+   to. With 88 hammers on the 10,344 partials of the looper the circuit takes 2.7 times the time of the Rust while the
+   hammers rest, and 0.6 times while they are on their strings (§7). It was to take at most twice. A loop over the runs, and
+   an `if` that skips a side which no place of the eight needs, are what the compiler lacks for that.
 
 ## 10. Not taken
 

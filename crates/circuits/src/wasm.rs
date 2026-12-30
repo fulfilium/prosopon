@@ -65,8 +65,8 @@ impl<S: Answers<Begins> + for<'a, 'b> Answers<&'b mut Code<'a>>> Compiles for S 
 /// function takes the address of a block of inputs, that of a block of outputs, and a number of ticks of its clock. A block
 /// has a record for each tick, and a [`Record`] says what stands in one.
 ///
-/// The memory begins with the state, and then come tables that never change and the rows that a tick keeps for itself. A caller puts its blocks after
-/// them, from `free` on, at multiples of 16, and makes the memory larger for them.
+/// The memory begins with the state, and then come tables that never change and the rows that a tick keeps for itself. A
+/// caller puts its blocks after them, from `free` on, at multiples of 16, and makes the memory larger for them.
 pub struct Compiled {
     pub bytes: Vec<u8>,
     /// The state before the first tick, with which the memory begins.
