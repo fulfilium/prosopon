@@ -1,6 +1,6 @@
 # A line is a thing you move, and an application is not a desk
 
-A design note for `crates/tiles`, `crates/tileshost` and the host in `web/src/prosopon/tiles.ts`. Part 1 is about the line between two panes, and it is built. Part 2 is about applications and desks; it builds on part 1, and nothing of it is built. The pictures of part 1 are taken from the page of `crates/prosopon-tiles`, except the last one. That one and the pictures of part 2 are drawn: [`lines-and-desks/drawings.typ`](lines-and-desks/drawings.typ) makes them.
+A design note for `crates/tiles`, `crates/tileshost` and the host in `web/src/prosopon/tiles.ts`. Part 1 is about the line between two panes. Part 2 is about applications and the desk, and builds on part 1. Both are built. The pictures of part 1 are taken from the page of `crates/prosopon-tiles`, except the last one. That one and the pictures of part 2 are drawn: [`lines-and-desks/drawings.typ`](lines-and-desks/drawings.typ) makes them.
 
 ## The answer in short
 
@@ -130,7 +130,6 @@ A drag starts from the picture in front of the person. If the window is so small
 | A pane never goes under its least size; the line stops and does not push | The drag's range ends at the next drawn line that runs the same way, less the least size of what is between |
 | Open then close is what was there before, where the open added a pane | The new pane stands after the focused one, with one line between them. A close gives the pane's room to the pane before it, so that line is the one that goes. No other place is written |
 | A tree reads its own address as itself: `parse(print(t), &t) == t`, lines included | The address and the tree have the same rows, so every line of the tree is found again |
-| An address without the docked page moves no line, and the docked page's line comes back where the person put it | The other lines are matched by the pages beside them; the docked page's line is remembered as it leaves |
 | Another window size and back is the same layout | A window size writes nothing |
 | One layout has one spelling | Rows are flat, the axis alternates, and a row's places are in order |
 
@@ -168,7 +167,6 @@ The laws are tests in `crates/tiles/tests/laws/`, over random trees that are nes
 - **Which line goes when a pane is closed.** The pane before takes the room, so the line before goes. The first pane has none before it: its room goes to the pane after, with the line after. An open puts the new pane after the focused one, so a close right after an open removes the line that the open made.
 - **The opening rule.** A new line opens where the person last put a line between these two kinds of page along the same axis, if that is inside the pane being split; else by the two pages' declared shares. A line that opens moves no other line. The axis belongs to the key because a place across says nothing about a place down.
 - **What the device keeps.** The memory for the opening rule is one number for two kinds and an axis. It is in the same value as the tree (`Saved { root, habits }`), so there is one `save`, one `load` and no second store.
-- **A docked page.** Pins stay until part 2, and an application may print its address without the docked page: it does `Release` before `print`. The row that `parse` then reads has one line fewer than the row on the screen. The lines between the other pages stay where they are, and when the page is docked again its line stands where the person put it. The law is `an_address_without_the_docked_page_moves_no_line`. It has one exception: a line at the very end of its panes' room leaves a pane without any, so it is not remembered.
 - `tileshost::Shares` is gone, with its guess. It existed because the tree did not hold what the person set, and it recognised a row by its kinds of page. That guess set lines that stand. The memory above sets only a line that is new.
 - **Kept addresses.** Each application strips the weights from its kept addresses once, in the pull request that takes the new `tiles`: after the `~`, it deletes the digits that follow a `(` or a `,`. No second reader stays. An old address with weights that arrives later opens its head page, because `parse` is total. This repository keeps no such address.
 
@@ -183,7 +181,7 @@ The laws are tests in `crates/tiles/tests/laws/`, over random trees that are nes
 | `Tiles::reshared` and `tileshost/src/shares.rs` (124 lines) | The tree holds what the person set |
 | `Stop` in `tiles`, `Notch` on the wire, and `nearest`, `stepped`, `snap` in `tiles.ts` | The wire carries the line's range and where it is drawn, and takes a `Pull`: a pixel or a key |
 
-`Move` swaps what two neighbouring panes hold, and the line between them stays. `Put` is a close and an open, so a pane put away and put back has two new lines. `Hold` opens a pane at the end and takes its room from the last pane alone; `Release` gives it back.
+`Move` swaps what two neighbouring panes hold, and the line between them stays. `Put` is a close and an open, so a pane put away and put back has two new lines.
 
 `Page::share` stays as what a page declares about its first width. Nothing else reads it.
 
@@ -191,23 +189,26 @@ The laws are tests in `crates/tiles/tests/laws/`, over random trees that are nes
 
 ## What it means
 
-Three facts are one value today:
+Three facts were one value before this:
 
 - An **application** is what can be shown. It is the end of a page's `home` chain, which every page already declares. It is a name of something to open and has no place in the tree.
 - A **desk** is where things stand: rows, lines and panes.
 - The **focus** is where you are: the pane, the page in it, the item on the page. It decides what a key does.
 
-Today a workspace is all three, named by its page. So each application has its own arrangement, one workspace is drawn at a time in every host here, and a page has to be declared pinned to stand beside another application's.
+A workspace was all three, named by its page. So each application had its own arrangement, one workspace was drawn at a time in every host here, and a page had to be declared pinned to stand beside another application's.
 
 ## The types
 
 ```rust
 /// The pages you came through in one pane, one in focus; as many are drawn as fit.
-struct Path<P> { /* part 1's row, of pages */ }
+enum Path<T> { One(T), Row(Panes<T>) }
 
-struct Desk<P> { panes: /* part 1's tree, whose leaves are paths */, left: Vec<Path<P>> }
+enum Pane<L> { Path(Path<L>), Cross(Box<Panes<Pane<L>>>) }
+enum Tree<L> { Path(Path<L>), Row(Axis, Panes<Pane<L>>) }
 
-fn open<P: Home>(desk: Desk<P>, app: P) -> Desk<P>;
+struct Desk<P: Page> { panes: Tree<Leaf<P>>, left: Vec<Path<Leaf<P>>>, /* policy, habits, next id */ }
+
+fn open<P: Home>(desk: Desk<P>, page: &P) -> Desk<P>;
 ```
 
 `left` holds where you were in each application that is on no pane, at most once each. `open`:
@@ -215,11 +216,11 @@ fn open<P: Home>(desk: Desk<P>, app: P) -> Desk<P>;
 1. If a pane shows the application, that pane takes the focus.
 2. Else the focused pane shows the application as you left it, or its first page. What the pane showed goes to `left`.
 
-A pane's application is that of the first page of its path. A link from Mail to a day in Calendar adds the day to Mail's path, so Back and the crumbs lead to the message. A page that is already in the path takes the focus and is not opened again. A path comes back from `left` whole.
+`page` may be any page of the application. A path runs across, and each page keeps one id for as long as it is on the desk or in `left`. A pane's application is that of the first page of its path. A link from Mail to a day in Calendar adds the day to Mail's path, so Back and the crumbs lead to the message. A page that is already in the path takes the focus and is not opened again. A path comes back from `left` whole.
 
-**A link never leaves its path.** This is the main case: an item in Calendar, its message, then the talk about it. If the message also stands in Mail's pane, the link still opens it beside the item, and a wide window may show the message twice. An earlier text of this note sent the focus to Mail's pane there. On a phone that takes the item's path off the screen, and the crumbs no longer lead to the item. The rule "once on the desk" was wrong; today's `tiles` does not have it either, because it looks for the page in one workspace only (`shown` in `act.rs`), and the host tells two tiles with one page apart by their ids.
+**A link never leaves its path.** This is the main case: an item in Calendar, its message, then the talk about it. If the message also stands in Mail's pane, the link still opens it beside the item, and a wide window may show the message twice. An earlier text of this note sent the focus to Mail's pane there. On a phone that takes the item's path off the screen, and the crumbs no longer lead to the item. The rule "once on the desk" was wrong. The host tells two tiles with one page apart by their ids.
 
-`left` is kept on the device with the desk and is not in the address. Back reads the desk's panes from the address, and an application that this takes off the desk goes to `left`.
+`left` is kept on the device with the desk (`save` and `load`) and is not in the address. Back reads the desk's panes from the address, and an application that this takes off the desk goes to `left`.
 
 A line inside a path comes back where it was. If the pane is narrower now and the line would be outside it, the line is opened by part 1's rule.
 
@@ -235,7 +236,9 @@ A line inside a path comes back where it was. If the pane is narrower now and th
 - `open(b)` then `open(a)` gives the desk with `a` where you were in it, if `a` had the focus and `b` was on no pane.
 - With one desk, nothing on the screen speaks of desks.
 
-The second law costs a behaviour. Today a press on the application you are in goes to its first page. Then the same button means two things, and a double press loses your place. The crumb at the left of the row goes to the first page.
+They are tests over random desks and random acts in `crates/tiles/tests/laws/`. The last is not one of them: no type has a name for a desk, so nothing can draw it.
+
+That `open(a)` twice is `open(a)` once costs a behaviour. A press on the application you are in went to its first page. Then the same button meant two things, and a double press lost your place. The crumb at the left of the row goes to the first page.
 
 ## What each press does
 
@@ -255,8 +258,8 @@ The second law costs a behaviour. Today a press on the application you are in go
 
 A path is one row of pages, and a window shows a part of it. The phone and the wide window differ in how much they show, and in nothing that is kept.
 
-- **What is drawn:** the longest run of neighbouring pages that holds the page in focus and in which each page has its least size. Of two runs of one length, the one that reaches further after the focus. This is the rule of `walk.rs` today. The desk applies it to its panes first, and each drawn pane then to the pages of its path. On 412 px the run is one page; in 1440 px it is the inbox and the message.
-- **What is not drawn** is a name in the row of crumbs, in its order in the row.
+- **What is drawn:** the longest run of neighbouring pages that holds the page in focus and in which each page has its least size. Of two runs of one length, the one that reaches further after the focus. This is the rule of `walk.rs`. The desk applies it to its panes first, and each drawn pane then to the pages of its path. On 412 px the run is one page; in 1440 px it is the inbox and the message.
+- **What is not drawn** is a name in the row of crumbs, in its order in the row. A page goes by its own name and a pane by its application's, so a letter in a pane out of sight is not mixed up with the same letter in the path you are in.
 - **Moving along it on a phone:** a crumb goes to its page and closes nothing, so the message is still there after a look at the inbox. Back goes to where you came from. After a link that is the page before, and the page the link opened is gone, because the address before did not have it; Forward brings it again.
 - **No swipe of our own.** On many phones a swipe from the edge is already the browser's Back. A swipe inside a page would take the scroll of a wide table. A crumb does the same with one press. A swipe would only move the focus, so it can be added later and nothing that is kept changes.
 - **Turning the phone writes nothing.** The run is computed from the row, the focus and the window's size. Turned to 732 px, the phone shows two pages if both have their least size; turned back, it shows the page in focus, and the row and its lines are what they were.
@@ -265,7 +268,7 @@ A path is one row of pages, and a window shows a part of it. The phone and the w
 
 For `n` applications:
 
-| | Today | One desk | `d` desks |
+| | Before | One desk | `d` desks |
 |---|---|---|---|
 | Arrangements that are kept | `n`, one per application | 1 | `d` |
 | Results of a press on an application's button | 2: go there as left, or go to its first page | 1: be there, as left | 1 |
@@ -295,9 +298,9 @@ Making a pane bigger fits the model and is not proposed here. It is a way of loo
 
 ## What goes
 
-`Pin`, `Hold`, `Release`, the docking code in `act.rs`, `Unfit::Pin`, `Unfit::Twin`, `Unfit::Root`, `switch`, `Tiles::workspace`, and the words "workspace" and "named by its page". A page that is pinned today is a page somebody puts beside another.
+These went: `Pin`, `Hold`, `Release`, the docking code in `act.rs`, `Unfit::Pin`, `Unfit::Twin`, `Unfit::Root`, `switch`, `Tiles::workspace`, and the words "workspace" and "named by its page". A page that was pinned is a page somebody puts beside another. `tileshost` lost `Stands::Back` with them: a crumb of the page before went back in the browser's history, which closes the page after it, and a crumb closes nothing.
 
-**A page that follows the focus.** One application docks a page about whatever page has the focus, and changes its address with `Hold` each time the focus moves. `Hold` goes. The page becomes an ordinary application in an ordinary pane, and it reads the focus as an input. It is about *the last page in focus that is not its own*. The application keeps that one value beside its other state; the tree and `open` have no rule for it, and the pane's address does not change.
+**A page that follows the focus.** One application docked a page about whatever page had the focus, and changed its address with `Hold` each time the focus moved. The page becomes an ordinary application in an ordinary pane, and it reads the focus as an input. It is about *the last page in focus that is not its own*. The application keeps that one value beside its other state; the tree and `open` have no rule for it, and the pane's address does not change. The outline of `crates/prosopon-tiles` is such a page.
 
 | | What the person sees |
 |---|---|
@@ -308,7 +311,7 @@ Making a pane bigger fits the model and is not proposed here. It is a way of loo
 | It is opened from a link, before any other page had the focus | It says that it is about no page yet |
 | On a phone | Its button fills the screen with it, about the page the person came from. Back gives that page again |
 
-Two things differ from the docked page of today. A link in it adds to its own path, where today the page opens beside the page before it. And if it has the focus and another application's button is pressed, it gives way like any pane; its own button brings it back.
+Two things differ from the docked page. A link in it adds to its own path, where the page opened beside the page before it. And if it has the focus and another application's button is pressed, it gives way like any pane; its own button brings it back.
 
 **What "Close" does with the path.** The path of the closed pane goes to `left`, whole. The application's button then brings back the message you were in, not the inbox. "Close" and a press on another application's button treat a path in the same way, so nothing on the desk is lost by either.
 
@@ -330,7 +333,7 @@ Moving a line and opening a pane happen on the device. They send nothing, so the
 | Before | A line with a grey handle | Buttons: filled is in focus, outlined is on the screen |
 | Just pressed, within 100 ms | The handle is blue | The button is filled, the pane shows the page |
 | On its way | The line is under the pointer, and both panes are laid out at each frame | The page's own waiting state, inside its pane |
-| The box is out of reach | The same | The pane opens; the page says what it says today |
+| The box is out of reach | The same | The pane opens; the page says so itself |
 | Refused | The line stops at a pane's least size. No words | "Beside…" is absent where no pane fits. No words |
 | Done | The handle is grey, the line stands | The focus is in the pane |
 | Undone | Escape during the drag; after it, a drag back, which 1/4 to 3/4 make exact | Back |
@@ -350,7 +353,7 @@ Moving a line and opening a pane happen on the device. They send nothing, so the
 | | `Place` and `stand` | `Path` and `Desk` |
 |---|---|---|
 | What does it mean? | A number in the unit interval; what a window can show of it | The pages you came through; where panes stand |
-| Is it there already? | No: a weight is a part of a sum | Half: a workspace is a path with a name. The path stays, the name goes |
+| Is it there already? | No: a weight is a part of a sum | Half: a workspace was a path with a name. The path stays, the name goes |
 | What law? | Those of assignment | `open` twice is once |
 | By construction? | One line between two panes, one axis for each depth. The order of a row's places stays a check | An application cannot be in the tree. "A page once in a path" and "one path for an application" stay checks |
 | What goes? | Weights and every rule that corrected them | Pins, docking, the name of a workspace |
@@ -365,5 +368,5 @@ Moving a line and opening a pane happen on the device. They send nothing, so the
 ## The order of the work
 
 1. Done: `Place`, `Panes`, `stand`, `Slide` and their laws in `tiles`; `tileshost`, the host's drag and the press area. One pull request.
-2. `Path`, `Desk`, `open` in `tiles` and the demo. One pull request, after the first is merged. Beside the laws stands one whole journey in the demo, at 412 and at 1440 px: open an item in one application, its message in another, then the talk about it; each page is in the path of the item; Back, twice, leads to the item. It runs a second time with the message already open in a pane of its own. If the code shows that the model is wrong somewhere, this note says so and the work stops there; no special case is added to keep the model.
+2. Done: `Path`, `Desk`, `open` in `tiles`, `tileshost` and the demo. Beside the laws stands one whole journey in the demo (`web/e2e/tiles.test.ts`), at 412 and at 1440 px: open an item in one application, its message in another, then the talk about it; each page is in the path of the item; Back, twice, leads to the item. It runs a second time with the message already open in a pane of its own.
 3. Each application takes a new revision in its own repository, and strips its kept addresses there.
