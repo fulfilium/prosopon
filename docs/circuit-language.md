@@ -172,11 +172,14 @@ with its own place is due. In which order it takes them is the set's to say,
 because it is part of the value: the sum of §5 adds down eight lanes, for the sake of a processor, and that order would give
 the letters of a text in disorder.
 
-**A place at rest can be left out**, and the equations say when. Put 0 for what wakes it, the first value for each delay,
-and "some finite number" for the rest, with `0 * finite = 0`. When each delay gets its first value again and the output is
-0, the place can be left out until something wakes it. The sum is then the same up to the sign of a zero. A compiler can
-check this for each circuit, and today a person does. A number that decays never arrives at 0, so a circuit that wants to
-sleep says with an `if` from where on it is silent.
+**A run at rest can be left out**, and the equations say when. A number that decays never arrives at 0, so a circuit that
+wants to sleep says with an `if` from where on it is silent, by a truth of the one that a run belongs to:
+`x[n] = if sounds[key[n]] then … else 0`. Put `false` for that truth in the equations of one tick. The run is at rest at a
+tick at which the truth is false, if each value of it that somebody hears then has become a constant. This is asked of one
+tick and not of a history: what a delay gave before does not matter, because what it takes is the constant. So it holds bit
+for bit, and a compiler checks it for each circuit (§8). It works the equations out on constants and assumes nothing of the
+other values. `x * 0` is no constant while `x` is not known: `x` may be infinite or not a number, and below zero it gives
+`-0`. So the `if` stands around the product and not in it.
 
 A list whose keys a store decides, such as the rows of a page, is not this. It is `Keyed`, in Rust, and stays there.
 
@@ -522,6 +525,20 @@ has as many of its own. A side that is tested in a loop waits for its truth, als
 a definition that rests behind an `if` saves its work in a call at many places too, where eight that stand together
 rest. Each output of the hammer is `if flies then … else …`, so a key at rest takes a fifteenth of its time in contact.
 `exp`, `ln` and `power` have no case of their own in the compiler.
+
+**A loop goes past a run at rest** (§4). It asks the truth of the owner once, when it comes to the run, before it reads a
+row. When the run is at rest it works nothing out there and reads nothing. What it leaves is what it would have left:
+
+- A row that stands at one place from tick to tick, which is what a delay keeps and what a later loop hears, gets the constant
+  in the first tick at rest of each block. After that it holds it. Which runs have it is remembered from tick to tick and
+  not from block to block, so it is no part of the state, and a program that sets the state between two blocks cannot make
+  it wrong.
+- A row of the outputs stands elsewhere at each tick, so it gets the constant at each tick.
+- A sum takes the constant for each eight places, in its lanes, until that changes no lane. For a zero this is after two.
+
+So whoever reads a row afterwards needs no rule: no row is ever stale. A value that is heard only where the truth holds has
+no constant and needs none, and its row says nothing at rest. A value that is heard elsewhere too, such as an output of the
+`opened` circuit, keeps the loop from going past, unless it is a constant at rest itself.
 
 **The bytes have the types of the circuit.** `Compiled<S, F>` keeps the faces of its circuit. For the face at a clock,
 `write` puts an input into the bytes of one tick, and `read` takes an output from them, both by the walk over arrays and
