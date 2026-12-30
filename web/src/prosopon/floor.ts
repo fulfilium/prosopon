@@ -227,10 +227,11 @@ export namespace floor {
         return { at, scroller, box, gap: under(box), now, from: scroller.scrollTop }
       })
 
+      let moved = false
       const written = read.map(({ at, scroller, box, gap, now, from }) => {
         // Each thing is placed by one foot: its tile's, or the window's.
         for (const t of things.filter(t => t.tile === at && STANDS[t.layer] === "On")) {
-          scroll.set(t.e, "--stand", gap + stand(now, t.layer))
+          moved = scroll.set(t.e, "--stand", gap + stand(now, t.layer)) || moved
           scroll.set(t.e, "--foot-left", box.left)
           scroll.set(t.e, "--foot-right", Math.max(0, width - box.right))
         }
@@ -256,8 +257,9 @@ export namespace floor {
       }
       for (const { scroller } of rooms) scroll.refit(scroller)
       // Nothing else ran meanwhile, so what `changes` holds by now was read above or written here, and a size that a write
-      // here changes is heard by `sizes`.
-      changes.takeRecords()
+      // here changes is heard by `sizes`. A thing's margin can hang on where it stands (a notice's, `components.css`),
+      // which is no size, so after one moved the page is read again.
+      if (!moved) changes.takeRecords()
     }
 
     // A tile's scroll does not bubble, so it is heard on the way down.
