@@ -361,9 +361,9 @@ once, or at many places, in how many the change of one equation parts some delay
 many a change of the inputs is heard at a delay exactly when its delay says, and how many have a run of one place beside
 longer ones, for each set, because a circuit that does none of these proves little. Another counts, for the compiler, how
 many of them test a truth in a loop, and how many join all places of a loop, several runs of them, or the runs of two maps.
-A third counts how many have a loop that goes past runs at rest (§8): 93 of 500. In 59 of these some run falls asleep, in
-77 one stays asleep from one tick to the next and in 50 one wakes. 85 leave the constant in what a delay keeps, 20 in the
-sum of a run at rest and 54 in a sum of more than that, and 14 have a run without a place.
+A third counts how many have a loop that goes past runs at rest (§8): 92 of 500. In 66 of these some run falls asleep, in
+77 one stays asleep from one tick to the next and in 60 one wakes. 91 leave the constant in what a delay keeps, 26 in the
+sum of a run at rest and 39 in a sum of more than that, and 28 have a run without a place.
 
 The law of the text is one for these pairs and not for any two circuits: the text leaves out what §5 says it does, so the sum
 of one value in eight places reads as the sum of it in four.

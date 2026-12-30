@@ -168,6 +168,9 @@ impl<'a> Tape<'a> {
         let mut lengths = [0; FEW];
         if MANY.is_multiple_of(FEW) && self.below(3) == 0 {
             lengths = [MANY / FEW; FEW];
+        } else if FEW > 0 && self.below(4) == 0 {
+            // One run has all places.
+            lengths[self.below(FEW)] = MANY;
         } else {
             for _ in 0..MANY / grain {
                 lengths[self.below(FEW)] += grain;
@@ -797,7 +800,7 @@ impl<'t, 'c> Growth<'t, 'c> {
         let level = [(); 2].map(|()| sheet.always(self.tape.value()));
         let level: Signal<'p, S, C, S::Value, FEW> =
             choose(S::Value::test(level[0], level[1]), level[0], level[1]);
-        let level = level.along(&self.tape.runs());
+        let level = level.along(&self.tape.runs_of(8));
         let cuts = (
             latest::<C, C, bool, FEW>(self.tape.value::<S, _>()),
             latest::<C, C, S::Value, MANY>(self.tape.value()),
@@ -838,7 +841,9 @@ impl<'t, 'c> Growth<'t, 'c> {
         S::across(&mut pool.one, &mut left, &Spans::whole(), sheet, self.tape);
         // One that is heard at rest too, so that no loop may go past.
         if self.tape.below(4) == 0 {
-            S::across(&mut few, &mut inside, &runs, sheet, self.tape);
+            // Along the other runs it is heard outside the loop.
+            let runs = [&runs, &other][self.tape.below(2)];
+            S::across(&mut few, &mut inside, runs, sheet, self.tape);
         }
         self.in_runs(sheet, &mut pool.many, &mut few);
     }

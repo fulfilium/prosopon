@@ -192,11 +192,14 @@ impl Order {
 
     /// The maps at whose runs a loop stops, to go past one, to read what an owner has or to end a sum.
     pub fn maps<S: Set>(&self, table: &Table<S>, looped: &Loop) -> Vec<Lengths> {
-        let past = looped.past.iter().map(|past| past.runs.clone());
+        let past = looped.past.as_ref();
+        let ends_at_rest = |id: &Id| past.is_some_and(|past| past.joined.contains_key(id));
+        let past = past.map(|past| past.runs.clone()).into_iter();
         let owned = self.owned_in(table, &looped.steps).into_iter();
         let owned = owned.map(|id| self.owned[&id].1.clone());
         let joins = joins(&looped.steps).into_iter();
-        let joins = joins.filter(|(id, _)| table.node(*id).places != 1);
+        // One that joins all places ends after the loop, unless a run at rest gives it its value.
+        let joins = joins.filter(|(id, _)| table.node(*id).places != 1 || ends_at_rest(id));
         let joins = joins.map(|(_, runs)| runs);
         past.chain(owned).chain(joins).collect()
     }
