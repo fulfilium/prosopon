@@ -322,6 +322,11 @@ impl Function {
         self.code.extend([0x04, 0x40]);
     }
 
+    /// From here on it is what is done when the truth does not hold.
+    pub fn otherwise(&mut self) {
+        self.code.push(0x05);
+    }
+
     pub fn close(&mut self) {
         self.code.push(0x0b);
     }

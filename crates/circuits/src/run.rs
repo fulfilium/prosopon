@@ -181,10 +181,10 @@ impl<S: Set, K: Kind<S> + Default> Ask<S, K> for Begin<'_, S> {
 
 /// The values of a layer at a tick of its clock, once its parts have theirs.
 pub struct Work<'a, S: Set> {
-    id: Id,
-    places: usize,
-    now: &'a mut Store<S>,
-    kept: &'a Store<S>,
+    pub(crate) id: Id,
+    pub(crate) places: usize,
+    pub(crate) now: &'a mut Store<S>,
+    pub(crate) kept: &'a Store<S>,
 }
 
 impl<S: Set> Question<S> for Work<'_, S> {

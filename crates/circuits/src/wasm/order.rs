@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::iter;
 
 use super::bytes::EIGHT;
+use super::rest::Past;
 use super::{Begins, Compiles};
 use crate::circuit::{ClockName, Definition, Table};
 use crate::layer::{Id, Shape};
@@ -19,8 +20,14 @@ pub enum Step {
     /// The layer joins these runs of the places that the loop goes over. It takes the eight of this round, and has the value of a
     /// run when the loop is at its end.
     Joins(Id, Lengths),
-    /// These, for eight of so many places and then for the next eight. Each layer in them has so many places or joins them.
-    Loop(usize, Vec<Step>),
+    Loop(Loop),
+}
+
+/// These steps, for eight of so many places and then for the next eight. Each layer in them has so many places or joins them.
+pub struct Loop {
+    pub places: usize,
+    pub steps: Vec<Step>,
+    pub past: Option<Past>,
 }
 
 /// How a tick of one clock is worked out.
@@ -41,11 +48,7 @@ pub struct Stretches {
 impl Stretches {
     /// Those of a loop over so many places, or `None` when it stops for no map.
     pub fn new<'a>(places: usize, maps: impl Iterator<Item = &'a Lengths>) -> Option<Self> {
-        let ends = maps.flat_map(|runs| {
-            let all = 0..places / runs.places() * runs.ends.len();
-            all.map(|run| runs.run(run).end)
-        });
-        let ends: BTreeSet<usize> = ends.filter(|end| *end > 0).collect();
+        let ends: BTreeSet<usize> = maps.flat_map(|runs| ends(runs, places)).collect();
         (!ends.is_empty()).then(|| Stretches {
             ends: ends.into_iter().collect(),
         })
@@ -58,11 +61,18 @@ impl Stretches {
     }
 }
 
+/// Where the runs of a map end that have places, over all copies in so many places.
+pub fn ends(runs: &Lengths, places: usize) -> BTreeSet<usize> {
+    let all = 0..places / runs.places() * runs.ends.len();
+    let ends = all.map(|run| runs.run(run).end);
+    ends.filter(|end| *end > 0).collect()
+}
+
 /// The layers that steps work out, in their order.
 pub fn layers(steps: &[Step]) -> Vec<Id> {
     listed(steps, &|step| match step {
         Step::Layer(id) | Step::Joins(id, _) => Some(*id),
-        Step::When(..) | Step::Loop(..) => None,
+        Step::When(..) | Step::Loop(_) => None,
     })
 }
 
@@ -70,7 +80,7 @@ pub fn layers(steps: &[Step]) -> Vec<Id> {
 pub fn joins(steps: &[Step]) -> BTreeMap<Id, Lengths> {
     let joins = listed(steps, &|step| match step {
         Step::Joins(id, runs) => Some((*id, runs.clone())),
-        Step::Layer(_) | Step::When(..) | Step::Loop(..) => None,
+        Step::Layer(_) | Step::When(..) | Step::Loop(_) => None,
     });
     joins.into_iter().collect()
 }
@@ -79,13 +89,13 @@ pub fn joins(steps: &[Step]) -> BTreeMap<Id, Lengths> {
 pub fn tested(steps: &[Step]) -> Vec<Id> {
     listed(steps, &|step| match step {
         Step::When(truth, _, _) => Some(*truth),
-        Step::Layer(_) | Step::Joins(..) | Step::Loop(..) => None,
+        Step::Layer(_) | Step::Joins(..) | Step::Loop(_) => None,
     })
 }
 
 fn listed<'a, T>(steps: &'a [Step], of: &impl Fn(&'a Step) -> Option<T>) -> Vec<T> {
     let inside = |step: &'a Step| match step {
-        Step::When(_, _, steps) | Step::Loop(_, steps) => listed(steps, of),
+        Step::When(_, _, steps) | Step::Loop(Loop { steps, .. }) => listed(steps, of),
         Step::Layer(_) | Step::Joins(..) => vec![],
     };
     let all = steps.iter();
@@ -94,13 +104,14 @@ fn listed<'a, T>(steps: &'a [Step], of: &impl Fn(&'a Step) -> Option<T>) -> Vec<
 }
 
 /// The truths that must be so for a layer to be heard, each at the place of the layer or at the one place that it has.
-type Heard = BTreeSet<(Id, bool)>;
+pub type Heard = BTreeSet<(Id, bool)>;
 
 /// How many vectors must be worked out for one side of a choice alone, for eight places, so that a truth of several places is
 /// tested. The processor guesses a test, and a wrong guess costs it as much as these.
 const WORTH_A_TEST: usize = 8;
 
-/// How many places the runs of a map have, on average, so that a loop stops at each run to read what its owner has.
+/// How many places the runs of a map have, on average, so that a loop stops at each run to read what its owner has, and to go
+/// past the run if it rests.
 const WORTH_A_STOP: usize = 16;
 
 /// The layers whose values a loop reads from the owner of a run when it comes to the run. A run is whole eights, so a round
@@ -130,7 +141,7 @@ fn owned<S: Set>(
 }
 
 /// Whether a loop stops at the runs of a map: each is whole eights, and they are long enough.
-fn stops(runs: &Lengths) -> bool {
+pub fn stops(runs: &Lengths) -> bool {
     let some = runs.lengths().filter(|length| *length > 0).count();
     let whole = runs.lengths().all(|length| length.is_multiple_of(EIGHT));
     whole && some > 0 && runs.places() >= WORTH_A_STOP * some
@@ -147,16 +158,16 @@ impl Order {
         let cuts = definition.layers().filter(|(_, layer)| layer.is_cut());
         let taken = cuts.flat_map(|(id, _)| definition.parts(id));
         let roots = outputs.chain(taken);
-        let roots = roots.filter(|id| table.node(*id).clock == clock).collect();
+        let roots = roots.filter(|id| table.node(*id).clock == clock);
+        let roots: BTreeSet<Id> = roots.collect();
         let owned = owned(table, sizes, clock, &roots);
-        let steps = steps(table, sizes, &owned, roots.into_iter());
+        let steps = steps(table, sizes, &owned, &roots);
         Order { steps, owned }
     }
 
-    /// The loops, each with the number of its places.
-    pub fn loops(&self) -> Vec<(usize, &[Step])> {
+    pub fn loops(&self) -> Vec<&Loop> {
         listed(&self.steps, &|step| match step {
-            Step::Loop(places, steps) => Some((*places, &steps[..])),
+            Step::Loop(looped) => Some(looped),
             Step::Layer(_) | Step::Joins(..) | Step::When(..) => None,
         })
     }
@@ -178,13 +189,15 @@ impl Order {
         heard.filter(|id| self.owned.contains_key(id)).collect()
     }
 
-    /// The maps at whose runs a loop with these steps stops, to read what an owner has or to end a sum.
-    pub fn maps<S: Set>(&self, table: &Table<S>, steps: &[Step]) -> Vec<Lengths> {
-        let owned = self.owned_in(table, steps).into_iter();
+    /// The maps at whose runs a loop stops, to go past one, to read what an owner has or to end a sum.
+    pub fn maps<S: Set>(&self, table: &Table<S>, looped: &Loop) -> Vec<Lengths> {
+        let past = looped.past.iter().map(|past| past.runs.clone());
+        let owned = self.owned_in(table, &looped.steps).into_iter();
         let owned = owned.map(|id| self.owned[&id].1.clone());
-        let joins = joins(steps).into_iter();
+        let joins = joins(&looped.steps).into_iter();
         let joins = joins.filter(|(id, _)| table.node(*id).places != 1);
-        owned.chain(joins.map(|(_, runs)| runs)).collect()
+        let joins = joins.map(|(_, runs)| runs);
+        past.chain(owned).chain(joins).collect()
     }
 }
 
@@ -201,27 +214,28 @@ fn steps<S: Compiles>(
     table: &Table<S>,
     sizes: &BTreeSet<usize>,
     owned: &BTreeMap<Id, (Id, Lengths)>,
-    roots: impl Iterator<Item = Id>,
+    roots: &BTreeSet<Id>,
 ) -> Vec<Step> {
     let over = |id: Id| over(table, sizes, id);
-    let heard = heard(table, sizes, roots);
+    let all = heard(table, sizes, roots);
+    let heard = worth_a_test(table, &all);
     let in_loop = |truth: Id| table.node(truth).places != 1 && over(truth).is_some();
     let stands = |id: Id| over(id).filter(|_| !owned.contains_key(&id));
     let mut steps = in_order(table, sizes, &heard, |truth| !in_loop(truth), stands);
-    loops(&mut steps, &|steps| {
-        let layers = layers(steps).into_iter();
+    each_loop(&mut steps, &|looped| {
+        let layers = layers(&looped.steps).into_iter();
         let inside = layers.map(|id| (id, heard[&id].clone())).collect();
-        in_order(table, sizes, &inside, in_loop, |_| None)
+        looped.steps = in_order(table, sizes, &inside, in_loop, |_| None);
+        looped.past = Past::new(table, &all, roots, looped);
     });
     steps
 }
 
-/// Puts what `inside` gives for the steps of each loop in their place.
-fn loops(steps: &mut [Step], inside: &impl Fn(&[Step]) -> Vec<Step>) {
+fn each_loop(steps: &mut [Step], change: &impl Fn(&mut Loop)) {
     for step in steps {
         match step {
-            Step::When(_, _, steps) => loops(steps, inside),
-            Step::Loop(_, steps) => *steps = inside(steps),
+            Step::When(_, _, steps) => each_loop(steps, change),
+            Step::Loop(looped) => change(looped),
             Step::Layer(_) | Step::Joins(..) => {}
         }
     }
@@ -324,7 +338,7 @@ fn in_order<S: Set>(
                 joined(**id) || !heard.any(|(part, runs)| runs.is_some() && inside.contains(&part))
             };
             let (stands, first) = match (places, steps.last()) {
-                (Some(places), Some(Step::Loop(open, _))) if places == open => {
+                (Some(places), Some(Step::Loop(open))) if *places == open.places => {
                     let joins = ids.iter().find(joins);
                     joins.map_or((Stands::InNext, ids.first()?), |id| (Stands::InOpen, id))
                 }
@@ -348,12 +362,17 @@ fn in_order<S: Set>(
         }
         match (places, steps.last_mut()) {
             (None, _) => steps.push(step(id)),
-            (Some(_), Some(Step::Loop(_, layers))) if stands == Stands::InOpen => {
-                layers.push(step(id));
+            (Some(_), Some(Step::Loop(open))) if stands == Stands::InOpen => {
+                open.steps.push(step(id));
                 inside.insert(id);
             }
             (Some(places), _) => {
-                steps.push(Step::Loop(places, vec![step(id)]));
+                let steps_in = vec![step(id)];
+                steps.push(Step::Loop(Loop {
+                    places,
+                    steps: steps_in,
+                    past: None,
+                }));
                 inside = BTreeSet::from([id]);
             }
         }
@@ -392,7 +411,7 @@ pub fn spread<S: Set>(table: &Table<S>, id: Id) -> bool {
 fn heard<S: Compiles>(
     table: &Table<S>,
     sizes: &BTreeSet<usize>,
-    roots: impl Iterator<Item = Id>,
+    roots: &BTreeSet<Id>,
 ) -> BTreeMap<Id, Heard> {
     let mut heard = BTreeMap::new();
     // Adds a hearer of `id` that is heard itself when `tests` are so.
@@ -417,7 +436,7 @@ fn heard<S: Compiles>(
             .or_insert(tests);
     };
     for id in roots {
-        hear(&mut heard, id, &Heard::new());
+        hear(&mut heard, *id, &Heard::new());
     }
     // The parts of a layer are before it, so all that hear a layer have been here when it comes.
     for id in (0..table.nodes.len()).rev().map(Id) {
@@ -446,7 +465,12 @@ fn heard<S: Compiles>(
             }
         }
     }
+    heard
+}
 
+/// The same with those tests alone that save more than they cost.
+fn worth_a_test<S: Compiles>(table: &Table<S>, heard: &BTreeMap<Id, Heard>) -> BTreeMap<Id, Heard> {
+    let mut heard = heard.clone();
     let mut vectors = BTreeMap::<(Id, bool), usize>::new();
     for (id, tests) in &heard {
         let (lane, _) = S::answer(&table.node(*id).layer, Begins);

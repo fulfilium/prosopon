@@ -10,14 +10,15 @@ use proptest::test_runner::TestRunner;
 
 use super::engine::Plays;
 use super::grow::{self, Calls, Drawn, Tape, Told, Two};
-use super::{Heard, TICKS, choices, clocks, history, sample};
+use super::{Heard, TICKS, choices, clocks, history, sample, ticks};
 use crate::circuit::{Circuit, ClockName, Face, Faces, On};
 use crate::layer::Id;
 use crate::numbers::Numbers;
 use crate::run::Run;
 use crate::set::Answers;
 use crate::signal::{choose, delay};
-use crate::wasm::order::{self, Order, Step};
+use crate::wasm::order::{self, Loop, Order, Step};
+use crate::wasm::rest::Past;
 use crate::wasm::{Before, Begins, Blocks, Compiled, Lane, sizes};
 
 /// How the ticks reach the module. The first of these that fails says which part of the compiler is wrong.
@@ -314,19 +315,22 @@ fn a_choice_between_no_places_compiles() {
     Plays::new(&circuit.compile());
 }
 
-/// The loops of the function for each clock, each with its steps.
-fn loops(circuit: &Circuit<Numbers, Two<Numbers>>) -> Vec<Vec<Step>> {
-    fn found(steps: Vec<Step>) -> Vec<Vec<Step>> {
+/// The loops of the function for each clock.
+fn loops(circuit: &Circuit<Numbers, Two<Numbers>>) -> Vec<(ClockName, Loop)> {
+    fn found(steps: Vec<Step>) -> Vec<Loop> {
         let steps = steps.into_iter();
         let loops = steps.flat_map(|step| match step {
             Step::When(_, _, steps) => found(steps),
-            Step::Loop(_, steps) => vec![steps],
+            Step::Loop(looped) => vec![looped],
             Step::Layer(_) | Step::Joins(..) => vec![],
         });
         loops.collect()
     }
     let sizes = sizes(&circuit.definition.table);
-    let of = |clock| found(Order::new(&circuit.definition, &sizes, clock).steps);
+    let of = |clock| {
+        let loops = found(Order::new(&circuit.definition, &sizes, clock).steps);
+        loops.into_iter().map(move |looped| (clock, looped))
+    };
     Two::<Numbers>::clocks().into_iter().flat_map(of).collect()
 }
 
@@ -340,16 +344,18 @@ fn the_random_circuits_test_and_join_in_loops() {
         let tape = sample(&mut runner, &choices(300));
         let circuit = grow::two::<Numbers>(&mut Tape::new(&tape), Calls::Kept).written_out();
         let loops = loops(&circuit);
-        let joined = |steps: &Vec<Step>| {
-            let maps = order::joins(steps).into_values();
+        let joined = |looped: &Loop| {
+            let maps = order::joins(&looped.steps).into_values();
             maps.map(|runs| runs.lengths().collect::<Vec<_>>())
                 .collect::<BTreeSet<_>>()
         };
-        let some = |does: &dyn Fn(&Vec<Step>) -> bool| usize::from(loops.iter().any(does));
-        tests += some(&|steps| !order::tested(steps).is_empty());
-        all += some(&|steps| joined(steps).iter().any(|runs| runs.len() == 1));
-        runs += some(&|steps| joined(steps).iter().any(|runs| runs.len() > 1));
-        maps += some(&|steps| joined(steps).len() > 1);
+        let some = |does: &dyn Fn(&Loop) -> bool| {
+            usize::from(loops.iter().any(|(_, looped)| does(looped)))
+        };
+        tests += some(&|looped| !order::tested(&looped.steps).is_empty());
+        all += some(&|looped| joined(looped).iter().any(|runs| runs.len() == 1));
+        runs += some(&|looped| joined(looped).iter().any(|runs| runs.len() > 1));
+        maps += some(&|looped| joined(looped).len() > 1);
     }
     let counts = format!(
         "of 500 circuits {tests} test a truth in a loop, {all} join all its places there, {runs} join several runs and {maps} have two maps in a loop"
@@ -357,6 +363,67 @@ fn the_random_circuits_test_and_join_in_loops() {
     println!("{counts}");
     assert!(
         [tests, all, runs, maps].iter().all(|count| *count > 30),
+        "{counts}"
+    );
+}
+
+/// How many of 500 circuits have a loop that goes past runs at rest. In a history one falls asleep, one stays asleep and one
+/// wakes. What the loop leaves there is what a delay keeps, a sum of a run at rest alone, or a sum of others too, and a map has a
+/// run without a place.
+#[test]
+fn the_random_circuits_go_past_runs() {
+    let mut runner = TestRunner::deterministic();
+    let (mut go, mut sleep, mut stay, mut wake) = (0, 0, 0, 0);
+    let (mut keep, mut joined, mut added, mut empty) = (0, 0, 0, 0);
+    for _ in 0..500 {
+        let tape = sample(&mut runner, &choices(300));
+        let order = sample(&mut runner, &order_in_runs());
+        let ports = sample(&mut runner, &choices(200));
+        let circuit = grow::two::<Numbers>(&mut Tape::new(&tape), Calls::Kept).written_out();
+        let loops = loops(&circuit);
+        let pasts = loops.iter().filter_map(|(clock, looped)| {
+            let past = looped.past.as_ref()?;
+            Some((*clock, looped, past))
+        });
+        let pasts: Vec<_> = pasts.collect();
+        let some = |does: &dyn Fn(&Loop, &Past) -> bool| {
+            usize::from(pasts.iter().any(|(_, looped, past)| does(looped, past)))
+        };
+        let cuts = circuit.layers().filter(|(_, layer)| layer.is_cut());
+        let kept: BTreeSet<Id> = cuts.flat_map(|(id, _)| circuit.parts(id)).collect();
+        go += some(&|_, _| true);
+        keep += some(&|looped, past| {
+            let mut layers = order::layers(&looped.steps).into_iter();
+            layers.any(|id| kept.contains(&id) && past.at_rest.contains_key(&id))
+        });
+        joined += some(&|_, past| !past.joined.is_empty());
+        added += some(&|looped, past| order::joins(&looped.steps).len() > past.joined.len());
+        empty += some(&|_, past| past.runs.lengths().any(|length| length == 0));
+
+        let (heard, clocks) = (history(&circuit, &order, &ports), clocks(&order));
+        // Whether an owner that has places is at rest at one tick of the clock and at the next.
+        let mut goes = BTreeSet::new();
+        for (clock, _, past) in &pasts {
+            let ticks = ticks(&clocks, *clock);
+            let truths: Vec<_> = ticks.map(|tick| &heard[tick].rows[past.asks.0]).collect();
+            let rests = Drawn::<Numbers>::told(&past.rests);
+            for two in truths.windows(2) {
+                let owners = (0..two[0].len()).filter(|owner| !past.runs.run(*owner).is_empty());
+                goes.extend(owners.map(|owner| [two[0][owner] == rests, two[1][owner] == rests]));
+            }
+        }
+        sleep += usize::from(goes.contains(&[false, true]));
+        stay += usize::from(goes.contains(&[true, true]));
+        wake += usize::from(goes.contains(&[true, false]));
+    }
+    let counts = format!(
+        "of 500 circuits {go} go past a run, {sleep} have one that falls asleep, {stay} one that stays asleep and {wake} one that wakes, and {keep} leave what a delay keeps, {joined} a sum of the run, {added} a sum of more, and {empty} have an empty run"
+    );
+    println!("{counts}");
+    assert!(
+        [go, sleep, stay, wake, keep, joined, added, empty]
+            .iter()
+            .all(|count| *count > 20),
         "{counts}"
     );
 }

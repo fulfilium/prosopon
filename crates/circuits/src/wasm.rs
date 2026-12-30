@@ -20,6 +20,7 @@
 mod block;
 pub(crate) mod bytes;
 pub(crate) mod order;
+pub(crate) mod rest;
 
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -33,6 +34,7 @@ use order::{Order, Stretches};
 
 use crate::circuit::{Circuit, ClockName, Face, Faces, Table, Values};
 use crate::layer::{All, At, Id, Layer, Shape};
+use crate::run::Runs;
 use crate::set::{Answers, Ask, Kind, Question, Set};
 use crate::spans::Lengths;
 use crate::store::Store;
@@ -67,9 +69,11 @@ pub trait Coded {
     fn code(&self, code: &mut Code<'_>);
 }
 
-/// A set whose circuits compile: each kind is [`Held`] and has a default, and each operation is [`Coded`].
+/// A set whose circuits compile: each kind is [`Held`], each operation is [`Coded`], and the circuits run too, because the
+/// compiler works out what is constant while a run of places rests.
 pub trait Compiles:
-    Answers<Begins>
+    Runs
+    + Answers<Begins>
     + for<'a, 'b> Answers<&'b mut Code<'a>>
     + for<'a> Answers<Blank<'a, Self>>
     + for<'a> Answers<Taken<'a, Self>>
@@ -78,7 +82,8 @@ pub trait Compiles:
 }
 
 impl<S> Compiles for S where
-    S: Answers<Begins>
+    S: Runs
+        + Answers<Begins>
         + for<'a, 'b> Answers<&'b mut Code<'a>>
         + for<'a> Answers<Blank<'a, S>>
         + for<'a> Answers<Taken<'a, S>>
@@ -550,9 +555,9 @@ fn tables<S: Set>(
         }));
     }
     for order in orders {
-        for (places, steps) in order.loops() {
-            let maps = order.maps(table, steps);
-            if let Some(stretches) = Stretches::new(places, maps.iter()) {
+        for looped in order.loops() {
+            let maps = order.maps(table, looped);
+            if let Some(stretches) = Stretches::new(looped.places, maps.iter()) {
                 let runs = maps.iter().map(|runs| stretches.runs(runs));
                 all.extend(runs.filter(|runs| !counts(runs)));
                 all.push(stretches.ends);
@@ -1037,6 +1042,10 @@ where
                 then,
                 otherwise,
             } => {
+                // Such a truth is that of a run which a loop does not go past.
+                if let Holds::Constant(when) = &self.rows[&when.id()].held {
+                    return self.at(if bool::of(when) { *then } else { *otherwise });
+                }
                 self.at(*then);
                 self.at(*otherwise);
                 if K::LANE.size() == Lane::Truth.size() {
