@@ -1312,25 +1312,41 @@ body:has(#view.tiled) {
   cursor: row-resize;
 }
 
-/* The part a press takes, with the rule down its middle, and the handle on it. */
+/* The rule between the tiles, and the handle on it. */
 .tileline::before {
   content: "";
   position: absolute;
+  background-color: var(--rule);
+}
+
+.tileline[data-axis="Across"]::before {
   inset: 0;
-  background: linear-gradient(var(--rule), var(--rule)) center / 1px 100% no-repeat;
+  margin: 0 auto;
+  width: 1px;
 }
 
 .tileline[data-axis="Down"]::before {
-  background-size: 100% 1px;
+  inset: 0;
+  margin: auto 0;
+  height: 1px;
 }
 
+/* For a finger, the rule has padding on both sides, which takes the press and shows nothing. */
 @media (pointer: coarse) {
+  .tileline:not([data-fixed])::before {
+    background-clip: content-box;
+  }
+
   .tileline[data-axis="Across"]:not([data-fixed])::before {
     inset-inline: calc(50% - var(--tap) / 2);
+    padding-inline: calc(var(--tap) / 2 - 0.5px);
+    width: auto;
   }
 
   .tileline[data-axis="Down"]:not([data-fixed])::before {
     inset-block: calc(50% - var(--tap) / 2);
+    padding-block: calc(var(--tap) / 2 - 0.5px);
+    height: auto;
   }
 }
 
