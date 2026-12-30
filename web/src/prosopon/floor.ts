@@ -151,6 +151,7 @@ export namespace floor {
     const root = document.documentElement
     // Observing an element twice does nothing, and a new observation reports its first size.
     const sizes = new ResizeObserver(() => publish())
+    const changes = new MutationObserver(() => publish())
     const places = new WeakMap<Element, Place>()
     const placeOf = (e: Element): Place => {
       const known = places.get(e) ?? { held: EMPTY, room: 0, over: { page: null, height: 0, room: 0 } }
@@ -158,22 +159,16 @@ export namespace floor {
       return known
     }
 
-    const room = (at: HTMLElement, wanted: number): void => {
-      const place = placeOf(at)
-      // What of the room the page would scroll back without. At the top it cannot scroll back, so all of it may go.
-      const seen = at.scrollTop === 0 ? 0 : place.room - (at.scrollHeight - at.clientHeight - at.scrollTop)
-      place.room = Math.max(wanted, scroll.kept(place.room, seen))
-      scroll.set(at, "--room", place.room)
-    }
+    // What of the room the page would scroll back without. At the top it cannot scroll back, so all of it may go.
+    const seen = (at: HTMLElement, room: number): number => (at.scrollTop === 0 ? 0 : room - (at.scrollHeight - at.clientHeight - at.scrollTop))
 
-    // Another page that opens at its top stays there, with its first lines under what hangs over it.
-    const headroom = (at: HTMLElement, page: Element | null, height: number): void => {
+    // How far a page scrolled by `from` is scrolled on as the room at its head changes. Another page that opens at its top
+    // stays there, with its first lines under what hangs over it.
+    const headroom = (at: HTMLElement, page: Element | null, height: number, from: number): number => {
       const place = placeOf(at)
-      const [had, from] = [place.over, at.scrollTop]
+      const had = place.over
       place.over = above(had, page, height, from)
-      scroll.set(at, "--head-room", place.over.room)
-      const by = place.over.room - had.room
-      if (by !== 0 && (had.page === page || from > 0)) at.scrollTop = from + by
+      return had.page === page || from > 0 ? place.over.room - had.room : 0
     }
 
     // A thing's height with its margins; a sheet's, from the window's bottom to its top, which its slide does not move.
@@ -207,44 +202,64 @@ export namespace floor {
     // How far above the window's bottom a box ends.
     const under = (box: DOMRect): number => Math.max(0, root.clientHeight - box.bottom)
 
+    // The window and every tile are read before any of them is written, so the browser lays the page out once for all of
+    // them and not once for each. Two readings need a write first, and each is one round for all: the headroom moves the
+    // scroll, and the room is read off the page as the things and the head leave it.
     const publish = (): void => {
-      const things = [...document.querySelectorAll<HTMLElement>("[data-foot]")].flatMap(e => {
-        const layer = layerOf(e)
-        return layer === undefined ? [] : [{ e, layer, tile: tileOf(e), height: measure(e, STANDS[layer]) }]
-      })
       // A tile that no longer scrolls itself reads the window's foot again.
       for (const alone of document.querySelectorAll<HTMLElement>(names.at(":not(.tiled) > .tile")))
         for (const name of ["--head", "--head-edge", "--head-room", "--floor", "--foot", "--room"]) alone.style.removeProperty(name)
 
+      const things = [...document.querySelectorAll<HTMLElement>("[data-foot]")].flatMap(e => {
+        const layer = layerOf(e)
+        return layer === undefined ? [] : [{ e, layer, tile: tileOf(e), height: measure(e, STANDS[layer]) }]
+      })
       const tiles = [...document.querySelectorAll<HTMLElement>(scroll.TILE)]
       const heads = [...document.querySelectorAll<HTMLElement>("[data-head]")].filter(e => e.parentElement?.closest("[data-head]") === null).map(head)
       const outside = [keyboard(), ...things.filter(t => t.tile === null || STANDS[t.layer] === "Over")]
       const tileAt = (at: HTMLElement): Tile => ({ gap: under(at.getBoundingClientRect()), things: things.filter(t => t.tile === at && STANDS[t.layer] === "On") })
-      for (const at of [null, ...tiles]) {
+      const width = root.clientWidth
+      const read = [null, ...tiles].map(at => {
         if (at !== null) sizes.observe(at, { box: "border-box" })
-        const box = at?.getBoundingClientRect() ?? new DOMRect(0, 0, root.clientWidth, root.clientHeight)
-        const gap = under(box)
+        const box = at?.getBoundingClientRect() ?? new DOMRect(0, 0, width, root.clientHeight)
         const now = at === null ? across(outside, tiles.map(tileAt)) : inTile(outside, tileAt(at))
-        // The things' places first: the room is read off the page as they leave it.
+        const scroller = at ?? root
+        return { at, scroller, box, gap: under(box), now, from: scroller.scrollTop }
+      })
+
+      let moved = false
+      const written = read.map(({ at, scroller, box, gap, now, from }) => {
         // Each thing is placed by one foot: its tile's, or the window's.
         for (const t of things.filter(t => t.tile === at && STANDS[t.layer] === "On")) {
-          scroll.set(t.e, "--stand", gap + stand(now, t.layer))
+          moved = scroll.set(t.e, "--stand", gap + stand(now, t.layer)) || moved
           scroll.set(t.e, "--foot-left", box.left)
-          scroll.set(t.e, "--foot-right", Math.max(0, root.clientWidth - box.right))
+          scroll.set(t.e, "--foot-right", Math.max(0, width - box.right))
         }
-        const scroller = at ?? root
         const here = heads.filter(h => h.tile === at)
         scroll.set(scroller, "--head", Math.max(0, ...here.map(h => h.clear)))
         scroll.set(scroller, "--head-edge", Math.max(0, ...here.map(h => h.edge)))
         const hung = here.find(h => h.hangs > 0) ?? here[0]
-        headroom(scroller, hung?.page ?? null, hung?.hangs ?? 0)
+        const by = headroom(scroller, hung?.page ?? null, hung?.hangs ?? 0, from)
         const place = placeOf(scroller)
+        scroll.set(scroller, "--head-room", place.over.room)
         place.held = held(place.held, now)
         scroll.set(scroller, "--floor", top(place.held))
         scroll.set(scroller, "--foot", stays(place.held))
-        room(scroller, top(now))
-        scroll.refit(scroller)
+        return { scroller, place, wanted: top(now), from, by }
+      })
+
+      for (const { scroller, from, by } of written) if (by !== 0) scroller.scrollTop = from + by
+
+      const rooms = written.map(({ scroller, place, wanted }) => ({ scroller, place, room: Math.max(wanted, scroll.kept(place.room, seen(scroller, place.room))) }))
+      for (const { scroller, place, room } of rooms) {
+        place.room = room
+        scroll.set(scroller, "--room", room)
       }
+      // Nothing else ran meanwhile, so what `changes` holds by now was read above or written here, and a size that a write
+      // here changes is heard by `sizes`. A thing's margin can hang on where it stands (a notice's, `components.css`),
+      // which is no size, so after one moved the page is read again. What `refit` writes below is heard as any other write.
+      if (!moved) changes.takeRecords()
+      for (const { scroller } of rooms) scroll.refit(scroller)
     }
 
     // A tile's scroll does not bubble, so it is heard on the way down.
@@ -270,7 +285,7 @@ export namespace floor {
     document.addEventListener(ASKED, publish)
     // Read once the caller has drawn what it says it about.
     document.addEventListener(ANSWERED, () => queueMicrotask(publish))
-    new MutationObserver(publish).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "data-head", "data-foot", "class", "style"] })
+    changes.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "data-head", "data-foot", "class", "style"] })
     publish()
   }
 }
