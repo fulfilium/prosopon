@@ -8,6 +8,7 @@ use prodrome::event::{Actor, canonical};
 use prodrome::fold::sole::{One, Only, Whole};
 use prodrome::literal::codec::{Constructor, Fields, Literal};
 use prodrome::literal::{Datetime, ProdromeError, Value};
+use prodrome::schema::Schema;
 use prodrome::schema::headed::{Body, Event, Stored};
 use prodrome::store::{MemoryStore, Replica as _};
 use prosopon::{Device, Line, Thing};
@@ -90,7 +91,7 @@ fn what_brings_an_object_with_no_print_does_not_read_and_leaves_a_letter() {
     let opening = opening_named::<Notes>("example.test").expect("a genesis");
     let store = MemoryStore::<Event<Kept>>::default();
     let genesis = Dag::<Event<Kept>>::from_texts(
-        &Default::default(),
+        &<Event<Kept> as Schema>::Vocabulary::default(),
         opening.letter.0.prints.iter().map(String::as_str),
     );
     for (_, object) in genesis.held() {
@@ -112,8 +113,13 @@ fn what_brings_an_object_with_no_print_does_not_read_and_leaves_a_letter() {
         (server::server(), Says::Server(answer)),
     ] {
         let writer = Writer::session(Run::from([1; 32]), "ada", 0).expect("an actor");
-        let mut page: Shelf<Notes, Session, Server> =
-            Shelf::open(&Default::default(), writer, &opening, &Device::Barred).expect("opens");
+        let mut page: Shelf<Notes, Session, Server> = Shelf::open(
+            &<Event<Lossy> as Schema>::Vocabulary::default(),
+            writer,
+            &opening,
+            &Device::Barred,
+        )
+        .expect("opens");
         assert!(page.join(&from, &line).is_err());
         page.letters().expect("the page writes its letters");
     }
