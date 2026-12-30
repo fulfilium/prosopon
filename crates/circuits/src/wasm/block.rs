@@ -1,6 +1,7 @@
 //! The function that takes a block of ticks of one clock.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::iter;
 use std::ops::Range;
 
 use super::bytes::{self, EIGHT, Function, Lane, Local, Width};
@@ -47,7 +48,7 @@ impl Times {
             for step in steps {
                 match step {
                     Step::When(_, _, steps) => number(steps, worked, at),
-                    Step::Layer(id) | Step::Joins(id) => {
+                    Step::Layer(id) | Step::Joins(id, _) => {
                         worked.insert(*id, *at);
                         *at += 1;
                     }
@@ -66,7 +67,7 @@ impl Times {
         for (id, at) in &worked {
             for (part, runs) in table.hears(*id) {
                 // What a later round hears in runs may not be gone after this one.
-                let ends = runs.is_none() || joins.contains(id);
+                let ends = runs.is_none() || joins.contains_key(id);
                 let until = if ends { *at } else { at + 1 };
                 let last = last_heard.entry(part).or_insert(until);
                 *last = until.max(*last);
@@ -315,7 +316,7 @@ impl<S: Compiles> Tick<'_, S> {
                         self.rows[id].store(function, to);
                     }
                 }
-                Step::Joins(id) => {
+                Step::Joins(id, _) => {
                     self.join(function, *id, first, Stage::Round, lanes);
                     function.write(bytes::DROP);
                 }
@@ -336,7 +337,7 @@ impl<S: Compiles> Tick<'_, S> {
         let joins = order::joins(steps);
         let heard = layers.iter().flat_map(|id| {
             let hears = self.table.hears(*id).into_iter();
-            let hears = hears.filter(|(_, runs)| runs.is_none() || joins.contains(id));
+            let hears = hears.filter(|(_, runs)| runs.is_none() || joins.contains_key(id));
             hears.map(|(part, _)| part)
         });
         let heard = heard.chain(order::tested(steps));
@@ -347,18 +348,16 @@ impl<S: Compiles> Tick<'_, S> {
         // for a layer of one place.
         let mut runs = BTreeMap::<Vec<usize>, (Local, Vec<Id>)>::new();
         let mut whole = vec![];
-        for id in &joins {
+        for (id, of) in &joins {
             self.join(function, *id, self.state, Stage::Begin, &mut lanes);
             function.write(bytes::DROP);
-            let places = self.table.node(*id).places;
-            let mut of = self.table.hears(*id).into_iter();
-            match of.find_map(|(_, runs)| runs) {
-                Some(of) if places > 1 => {
-                    let run = runs.entry(ends(&of, places));
+            match self.table.node(*id).places {
+                1 => whole.push(*id),
+                places => {
+                    let run = runs.entry(ends(of, places));
                     let (_, joins) = run.or_insert_with(|| (function.zero(), vec![]));
                     joins.push(*id);
                 }
-                Some(_) | None => whole.push(*id),
             }
         }
         let round = |function: &mut Function, place, lanes: &mut Lanes| {
@@ -367,27 +366,26 @@ impl<S: Compiles> Tick<'_, S> {
             }
             self.steps(function, goes, steps, place, lanes);
         };
-        if runs.is_empty() {
-            function.over(places, |function, place| {
-                round(function, place, &mut lanes);
-            });
-        } else {
+        let mut all = runs.iter();
+        if let Some(run) = all.next() {
+            // The place at which the run that the loop is in ends.
+            let end = |function: &mut Function, (table, (run, _)): (&Vec<usize>, &(Local, _))| {
+                let from = function.address(self.state, *run, Lane::Truth);
+                let end = function.local(Lane::Truth, Width::One);
+                function.load(Lane::Truth, Width::One, from, self.tables[table]);
+                function.set(end);
+                end
+            };
             let place = function.zero();
             function.until(place, places, |function| {
-                let ends = runs.keys().zip(runs.values());
-                let ends = ends.map(|(table, (run, _))| {
-                    let from = function.address(self.state, *run, Lane::Truth);
-                    let end = function.local(Lane::Truth, Width::One);
-                    function.load(Lane::Truth, Width::One, from, self.tables[table]);
-                    function.set(end);
-                    end
-                });
-                let ends: Vec<_> = ends.collect();
-                let first = function.least(&ends);
-                function.until(place, first, |function| {
+                let first = end(function, run);
+                let others: Vec<_> = all.clone().map(|run| end(function, run)).collect();
+                let least = function.least(first, &others);
+                function.until(place, least, |function| {
                     round(function, place, &mut lanes);
                     function.further(place, EIGHT);
                 });
+                let ends = iter::once(first).chain(others);
                 for ((run, joins), end) in runs.values().zip(ends) {
                     function.get(end);
                     function.get(place);
@@ -399,6 +397,10 @@ impl<S: Compiles> Tick<'_, S> {
                         function.further(*run, 1);
                     });
                 }
+            });
+        } else {
+            function.over(places, |function, place| {
+                round(function, place, &mut lanes);
             });
         }
         for id in whole {

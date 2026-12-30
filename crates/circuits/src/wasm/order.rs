@@ -8,15 +8,16 @@ use super::{Begins, Compiles};
 use crate::circuit::Table;
 use crate::layer::{Id, Shape};
 use crate::set::Set;
+use crate::spans::Lengths;
 
 /// A step of a tick, or of a round of a loop.
 pub enum Step {
     /// These are taken when some place of the row, or of the eight that the loop is at, has this truth.
     When(Id, bool, Vec<Step>),
     Layer(Id),
-    /// The layer joins runs of the places that the loop goes over. It takes the eight of this round, and has the value of a
+    /// The layer joins these runs of the places that the loop goes over. It takes the eight of this round, and has the value of a
     /// run when the loop is at its end.
-    Joins(Id),
+    Joins(Id, Lengths),
     /// These, for eight of so many places and then for the next eight. Each layer in them has so many places or joins them.
     Loop(usize, Vec<Step>),
 }
@@ -24,15 +25,15 @@ pub enum Step {
 /// The layers that steps work out, in their order.
 pub fn layers(steps: &[Step]) -> Vec<Id> {
     listed(steps, &|step| match step {
-        Step::Layer(id) | Step::Joins(id) => Some(*id),
+        Step::Layer(id) | Step::Joins(id, _) => Some(*id),
         Step::When(..) | Step::Loop(..) => None,
     })
 }
 
-/// The layers that join the places of a loop.
-pub fn joins(steps: &[Step]) -> BTreeSet<Id> {
+/// The layers that join the places of a loop, with their runs.
+pub fn joins(steps: &[Step]) -> BTreeMap<Id, Lengths> {
     let joins = listed(steps, &|step| match step {
-        Step::Joins(id) => Some(*id),
+        Step::Joins(id, runs) => Some((*id, runs.clone())),
         Step::Layer(_) | Step::When(..) | Step::Loop(..) => None,
     });
     joins.into_iter().collect()
@@ -42,14 +43,14 @@ pub fn joins(steps: &[Step]) -> BTreeSet<Id> {
 pub fn tested(steps: &[Step]) -> Vec<Id> {
     listed(steps, &|step| match step {
         Step::When(truth, _, _) => Some(*truth),
-        Step::Layer(_) | Step::Joins(_) | Step::Loop(..) => None,
+        Step::Layer(_) | Step::Joins(..) | Step::Loop(..) => None,
     })
 }
 
-fn listed(steps: &[Step], of: &impl Fn(&Step) -> Option<Id>) -> Vec<Id> {
+fn listed<T>(steps: &[Step], of: &impl Fn(&Step) -> Option<T>) -> Vec<T> {
     let inside = |step: &Step| match step {
         Step::When(_, _, steps) | Step::Loop(_, steps) => listed(steps, of),
-        Step::Layer(_) | Step::Joins(_) => vec![],
+        Step::Layer(_) | Step::Joins(..) => vec![],
     };
     let all = steps.iter();
     all.flat_map(|step| of(step).into_iter().chain(inside(step)))
@@ -59,8 +60,8 @@ fn listed(steps: &[Step], of: &impl Fn(&Step) -> Option<Id>) -> Vec<Id> {
 /// The truths that must be so for a layer to be heard, each at the place of the layer or at the one place that it has.
 type Heard = BTreeSet<(Id, bool)>;
 
-/// How many vectors must be worked out for one side of a choice alone, so that a loop tests whether a place hears it. The
-/// processor guesses a test, and a wrong guess costs it as much as these.
+/// How many vectors must be worked out for one side of a choice alone, for eight places, so that a truth of several places is
+/// tested. The processor guesses a test, and a wrong guess costs it as much as these.
 const WORTH_A_TEST: usize = 8;
 
 /// The steps that give each of `roots` its value. Each layer that they hear comes after its parts, inside the tests of the
@@ -95,7 +96,7 @@ fn loops(steps: &mut [Step], inside: &impl Fn(&[Step]) -> Vec<Step>) {
         match step {
             Step::When(_, _, steps) => loops(steps, inside),
             Step::Loop(_, steps) => *steps = inside(steps),
-            Step::Layer(_) | Step::Joins(_) => {}
+            Step::Layer(_) | Step::Joins(..) => {}
         }
     }
 }
@@ -104,13 +105,18 @@ fn loops(steps: &mut [Step], inside: &impl Fn(&[Step]) -> Vec<Step>) {
 fn over<S: Set>(table: &Table<S>, sizes: &BTreeSet<usize>, id: Id) -> Option<usize> {
     let places = table.node(id).places;
     let own = (sizes.contains(&places) && !spread(table, id)).then_some(places);
-    joined(table, sizes, id).or(own)
+    let joined = joined_runs(table, sizes, id).map(|(places, _)| places);
+    joined.or(own)
 }
 
-/// The number of places whose runs a layer joins in the loop that goes over them, if it can. It hears nothing else, there
+/// The runs that a layer joins in the loop over their places, if it can, and how many places these are. It hears nothing else, there
 /// is a run, and each one is whole eights of places and has some. Then a place has the lane in its run that it has in the
 /// round, whatever other runs the loop joins, and each run has a round after which it is at its end.
-pub fn joined<S: Set>(table: &Table<S>, sizes: &BTreeSet<usize>, id: Id) -> Option<usize> {
+pub fn joined_runs<S: Set>(
+    table: &Table<S>,
+    sizes: &BTreeSet<usize>,
+    id: Id,
+) -> Option<(usize, Lengths)> {
     let Shape::Operation = table.node(id).shape() else {
         return None;
     };
@@ -121,7 +127,7 @@ pub fn joined<S: Set>(table: &Table<S>, sizes: &BTreeSet<usize>, id: Id) -> Opti
     let whole = |length: usize| length > 0 && length.is_multiple_of(EIGHT);
     let one = others.iter().all(|other| *other == (*places, runs.clone()));
     let whole = *places > 0 && runs.lengths().all(whole);
-    (one && whole && sizes.contains(places)).then_some(*places)
+    (one && whole && sizes.contains(places)).then(|| (*places, runs.clone()))
 }
 
 /// Where the next layer goes, the best first: in the loop that is open, in no loop, or in one that begins with it. So the
@@ -148,13 +154,10 @@ fn in_order<S: Set>(
         (*id, tests.collect())
     });
     let opened: BTreeMap<Id, Heard> = tests.collect();
-    let joined = |id: Id| joined(table, sizes, id).is_some();
-    let step = |id: Id| {
-        if joined(id) {
-            Step::Joins(id)
-        } else {
-            Step::Layer(id)
-        }
+    let joined = |id: Id| joined_runs(table, sizes, id).is_some();
+    let step = |id: Id| match joined_runs(table, sizes, id) {
+        Some((_, runs)) => Step::Joins(id, runs),
+        None => Step::Layer(id),
     };
     // How many layers each one waits for, and which wait for it.
     let mut waits = BTreeMap::new();
@@ -339,7 +342,7 @@ fn can_test<S: Set>(table: &Table<S>, sizes: &BTreeSet<usize>, truth: Id, id: Id
     let over = |id: Id| over(table, sizes, id);
     let with = || (places(truth), over(truth)) == (places(id), over(id));
     let some = places(truth) > 0;
-    places(truth) == 1 || (some && joined(table, sizes, id).is_none() && with())
+    places(truth) == 1 || (some && joined_runs(table, sizes, id).is_none() && with())
 }
 
 /// The layer that a truth has its values from: when all its places have the value of one, that one.

@@ -12,8 +12,9 @@
 //! Where the runs of a row begin and end, and which run a place belongs to, stand in tables that the module writes into its
 //! memory once.
 //!
-//! A layer that is heard only through one side of a choice is worked out only when the choice hears that side, and in a loop
-//! only when one of the eight places does, if that side is dear enough for a test.
+//! A layer that is heard only through one side of a choice is worked out only when the choice hears that side. For a truth of
+//! several places that is when one of them does, or one of the eight that a loop is at, if the side is dear enough for a
+//! test.
 
 mod block;
 pub(crate) mod bytes;
@@ -328,7 +329,7 @@ fn tables<S: Set>(table: &Table<S>, sizes: &BTreeSet<usize>, after: usize) -> (T
         if node.places == 1 || order::spread(table, id) {
             continue;
         }
-        let joined = order::joined(table, sizes, id).is_some();
+        let joined = order::joined_runs(table, sizes, id).is_some();
         for runs in table.hears(id).into_iter().filter_map(|(_, runs)| runs) {
             let rows = match node.shape() {
                 Shape::Operation if joined => ends(&runs, node.places),
@@ -529,11 +530,17 @@ impl Code<'_> {
         if part.runs().are_single() {
             return self.row(part, self.vector);
         }
-        let Joining::Loop(stage, lanes) = &mut self.joining else {
-            return self.lanes(K::LANE, |code| code.joined(part, nothing, join));
+        let (stage, lanes) = match &mut self.joining {
+            Joining::Itself => {
+                return self.lanes(K::LANE, |code| code.joined(part, nothing, join));
+            }
+            Joining::Loop(stage, all) => {
+                let next = all.pop_front();
+                let lanes = next.unwrap_or_else(|| locals(self.function, K::LANE, EIGHT));
+                all.push_back(lanes.clone());
+                (*stage, lanes)
+            }
         };
-        let (stage, next) = (*stage, lanes.pop_front());
-        let lanes = next.unwrap_or_else(|| locals(self.function, K::LANE, EIGHT));
         match stage {
             Stage::Begin => {
                 set_each(self.function, &lanes, nothing);
@@ -547,13 +554,9 @@ impl Code<'_> {
                 self.constant(nothing);
             }
             Stage::End => {
-                let row = Value::Lanes(lanes.clone());
-                self.equal(&row, EIGHT, nothing, join);
+                self.equal(&Value::Lanes(lanes.clone()), EIGHT, nothing, join);
                 set_each(self.function, &lanes, nothing);
             }
-        }
-        if let Joining::Loop(_, all) = &mut self.joining {
-            all.push_back(lanes);
         }
     }
 

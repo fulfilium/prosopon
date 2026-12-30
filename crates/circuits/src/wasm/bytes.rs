@@ -370,9 +370,9 @@ impl Function {
     }
 
     /// The least of these numbers.
-    pub fn least(&mut self, of: &[Local]) -> Local {
-        let mut least = of[0];
-        for next in &of[1..] {
+    pub fn least(&mut self, first: Local, others: &[Local]) -> Local {
+        let mut least = first;
+        for next in others {
             let less = self.local(Lane::Truth, Width::One);
             self.get(least);
             self.get(*next);

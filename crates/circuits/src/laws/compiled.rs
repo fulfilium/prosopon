@@ -178,7 +178,7 @@ fn loops(circuit: &Circuit<Numbers, Two<Numbers>>) -> Vec<Vec<Step>> {
         let loops = steps.flat_map(|step| match step {
             Step::When(_, _, steps) => found(steps),
             Step::Loop(_, steps) => vec![steps],
-            Step::Layer(_) | Step::Joins(_) => vec![],
+            Step::Layer(_) | Step::Joins(..) => vec![],
         });
         loops.collect()
     }
@@ -206,12 +206,9 @@ fn the_random_circuits_test_and_join_in_loops() {
         let circuit = grow::two::<Numbers>(&mut Tape::new(&tape), Calls::Kept).written_out();
         let loops = loops(&circuit);
         let joined = |steps: &Vec<Step>| {
-            let lengths = |id: &Id| {
-                let mut hears = circuit.definition.table.hears(*id).into_iter();
-                hears.find_map(|(_, runs)| Some(runs?.lengths().collect::<Vec<_>>()))
-            };
-            let maps = order::joins(steps);
-            maps.iter().filter_map(lengths).collect::<BTreeSet<_>>()
+            let maps = order::joins(steps).into_values();
+            maps.map(|runs| runs.lengths().collect::<Vec<_>>())
+                .collect::<BTreeSet<_>>()
         };
         let some = |does: &dyn Fn(&Vec<Step>) -> bool| usize::from(loops.iter().any(does));
         tests += some(&|steps| !order::tested(steps).is_empty());
