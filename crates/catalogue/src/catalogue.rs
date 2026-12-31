@@ -51,7 +51,7 @@ const ORDER: &str = "\n## The order of a page\n\n\
     ```\n\n\
     The scene there serves the built page with `serveSite(\"<site>\")`; `serve(\"<app>\")` builds with nix.\n\n\
     The runtime drops a press on a control that came or moved in the window in the last 500 ms, so a list may close\n\
-    up at once when a row leaves. A keyboard's press always counts.\n";
+    up at once when a row leaves; a page's first drawing takes a press at once. A keyboard's press always counts.\n";
 
 fn worked_pages(root: &Path) -> Result<String, String> {
     let mut out = String::from(

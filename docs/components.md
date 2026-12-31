@@ -750,7 +750,7 @@ No part was missing: the page put no "missing:" label. What it lacked, most need
 4. A shared part for a map of records (the schema's body, `Part`, `Recorded`, `Folded`).
 5. A `HostedPage` for a page whose only ask is one of its own writes.
 6. A list that does not put the next row's press under the finger when a row leaves. The library already drops a press
-   on a control that came or moved in the window in the last 500 ms (`web/src/prosopon/stay.ts`), so such a row takes no
+   on a control that came or moved in the window in the last 500 ms, after the first drawing (`web/src/prosopon/stay.ts`), so such a row takes no
    second tap, and the catalogue says so.
 
 At phone width the clear cross of a search field was under 44 px. Done: its target is 44 px square.
