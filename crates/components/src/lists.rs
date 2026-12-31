@@ -17,7 +17,7 @@ use crate::button::button;
 use crate::catalogue::Catalogued;
 use crate::go::Go;
 use crate::label::Label;
-use crate::layout::{self, column, section};
+use crate::layout::{self, column, rows, section};
 
 /// Whether the answer the rows come from has come.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -282,6 +282,14 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             |_, m: ()| m,
         )
     };
+    let drawn = |answered, people: &People, empty: Empty<()>| {
+        rows(
+            people
+                .iter()
+                .map(|(k, (name, _))| (format!("person-{k}"), crate::label(*name))),
+        )
+        .answered(answered, empty)
+    };
     let none = BTreeMap::new();
     crate::catalogue::states(
         "list",
@@ -308,6 +316,30 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                 ),
             ),
             ("rows", plain(Answered::In, &people)),
+            (
+                "drawn rows, loading",
+                drawn(Answered::Waiting, &none, "No people yet.".into()),
+            ),
+            (
+                "drawn rows, empty",
+                drawn(Answered::In, &none, "No people yet.".into()),
+            ),
+            (
+                "drawn rows, empty with a press",
+                drawn(
+                    Answered::In,
+                    &none,
+                    Empty::Press(
+                        "Nothing matches.".into(),
+                        "Clear".into(),
+                        Go::Link("#/".into()),
+                    ),
+                ),
+            ),
+            (
+                "drawn rows",
+                drawn(Answered::In, &people, "No people yet.".into()),
+            ),
             ("grouped loading", by_group(Answered::Waiting, &none)),
             ("grouped empty", by_group(Answered::In, &none)),
             ("grouped rows", by_group(Answered::In, &people)),

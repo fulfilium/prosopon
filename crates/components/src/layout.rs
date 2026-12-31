@@ -15,6 +15,7 @@ use partnames::{Attr, Node, Tag, view};
 use crate::catalogue::Catalogued;
 use crate::disclosure::{Fold, chevron, folding};
 use crate::label::label;
+use crate::lists::{Answered, Empty, Pile};
 
 /// A run of keyed views, in the order they sit. Each key is given once in a run.
 #[derive(Debug, Clone)]
@@ -122,6 +123,21 @@ const LINE: &str = "\u{1f}first";
 #[derive(Debug, Clone)]
 #[must_use]
 pub struct Rows<M>(Vec<(String, Node<M>)>);
+
+impl<M: Clone + 'static> Rows<M> {
+    /// The list once it is known whether its answer has come: the rows, or in their place what [`list`](crate::list)
+    /// shows, a wait before the answer and `empty` when it holds none.
+    ///
+    /// ```
+    /// use components::{Answered, label, rows};
+    /// let parts: [(&str, _); 0] = [];
+    /// let none = rows::<_, ()>(parts).answered(Answered::In, "No people yet.");
+    /// ```
+    #[must_use]
+    pub fn answered(self, answered: Answered, empty: impl Into<Empty<M>>) -> Node<M> {
+        Pile::of(answered, self, |rows| rows.0.is_empty()).draw(empty.into(), Node::from)
+    }
+}
 
 impl<M> Rows<M> {
     /// The first `n` rows and a line for the rest.

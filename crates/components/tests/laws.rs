@@ -10,7 +10,7 @@ use components::laws::{
     sentence_reads_in_order, steps_cut_in_two_is_one_line, talk_is_its_messages, thumb_size,
     waiting_is_the_button,
 };
-use components::{Answered, column, grouped, list, row};
+use components::{Answered, Empty, column, grouped, list, row, rows};
 use components::{
     AnyKind, Case, Date, Days, Field, Heard, Keyed, Kind, Layout, Said, Typed, Unkeyed,
 };
@@ -918,6 +918,23 @@ proptest! {
         };
         let none = BTreeMap::new();
         pile_says_why(&draw(Answered::Waiting, &items), &draw(Answered::In, &none), &draw(Answered::In, &items));
+    }
+
+    /// Rows that a page drew itself are a list: with nothing, both show the same for the same answer and `Empty`.
+    #[test]
+    fn rows_and_a_list_show_nothing_alike(words in "[A-Za-z]{1,12}", press in proptest::option::of("[A-Za-z]{1,8}")) {
+        let empty = || match &press {
+            None => Empty::<()>::from(words.as_str()),
+            Some(press) => Empty::Press(words.clone(), press.as_str().into(), Go::Link("#/".into())),
+        };
+        for answered in [Answered::Waiting, Answered::In] {
+            let listed = list(
+                &All::<BTreeMap<u8, String>>::new(), &BTreeMap::new(), answered, 0, "things", empty(),
+                &(), |_, name: &String, _, ()| label::<()>(name.as_str()), |k| format!("thing-{k}"), |_, m: ()| m,
+            );
+            let drawn = rows(Vec::<(String, Node<()>)>::new()).answered(answered, empty());
+            prop_assert_eq!(format!("{listed:?}"), format!("{drawn:?}"));
+        }
     }
 
     /// Law 6: an item keeps its elements, keys, title and taps quiet, still trying and refused.
