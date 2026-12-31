@@ -1,3 +1,5 @@
+use components::Pressed;
+
 use crate::address::Number;
 use crate::deck::Deck;
 use crate::model::View;
@@ -12,6 +14,8 @@ pub enum Msg {
     /// The store's place, which it sends when it opens and at every write.
     Stored(Number),
     Show(View),
+    /// A key was pressed, or a button of what can be done.
+    Keys(Pressed<Msg>),
     /// The host typeset the deck.
     Opened(Deck),
     /// The host could not do or read what the deck asked, in the words that say why.

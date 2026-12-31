@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,13 +7,19 @@
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="components.css">
 <style>
-  :root { color-scheme: dark; font: 16px/1.4 system-ui, sans-serif; --ground: #101418; --ink: #f2f4f6; --note: #8a96a3; --danger: #ff9a8a; }
+  :root { color-scheme: dark; font: 16px/1.4 system-ui, sans-serif; --ground: #101418; }
   html, body, #root { height: 100%; margin: 0; }
   body { font: inherit; overflow: hidden; }
 
   /* A slide is a page of the deck's Typst, which fits itself to the slide's box by the page's aspect ratio. */
   .slide { height: 100%; }
   .slide pre { margin: 2rem; font-size: 1.1rem; }
+
+  /* The deck takes the window, and the line of keys is under it. What a key leaves on the audience's screen stands over the
+     slide's foot, so the slide keeps its size. */
+  .deck { position: relative; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+  .deck > .presenter + *, .deck > .remote + * { padding: 0 1.5rem; }
+  .deck > .audience + * { position: absolute; inset: auto 1.5rem 1rem; font-size: 1.2rem; }
 
   .audience { position: relative; height: 100%; }
   .audience .back, .audience .next { position: absolute; top: 0; bottom: 0; width: 50%; }
@@ -33,15 +39,14 @@
   .presenter .upcoming > h2 { margin: 0.75rem 1.5rem 0; }
   .presenter .end { padding: 1.5rem; color: var(--note); }
   .presenter .count { font-size: 1.5rem; margin: 0; }
-  .presenter button { font: inherit; font-size: 1.2rem; padding: 0.5rem 1.2rem; }
+  @media (width < 56rem) { .presenter .bar { flex-direction: column; } }
   .remote { height: 100%; display: flex; flex-direction: column; }
   .remote .notes { flex: 1; min-height: 0; padding: 1.5rem; font-size: 1.3rem; overflow: auto; }
   .remote .notes > h2 { font-size: 0.9rem; font-weight: 600; margin: 0 0 0.5rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--note); }
   .remote .notes .words { margin: 0 0 0.8em; }
   .remote .count { font-size: 1.5rem; margin: 0; padding: 0.5rem; text-align: center; }
   .remote .bar { display: flex; gap: 1px; height: 40%; }
-  .remote button { flex: 1; font: inherit; font-size: 2rem; border: 0; background: #2a323b; color: inherit; }
-  .remote button:active { background: #3a4552; }
+  .remote .bar > * { flex: 1; height: auto; margin: 0; font-size: 1.6rem; border: 0; border-radius: 0; background: #2a323b; align-items: center; justify-content: center; text-align: center; }
 </style>
 </head>
 <body>

@@ -1,4 +1,4 @@
-use viewtree::kit::button;
+use components::Keys;
 use viewtree::node::{block, el};
 use viewtree::{Attr, Node, Tag, view};
 
@@ -6,6 +6,7 @@ use crate::address::Number;
 use crate::deck::Upcoming;
 use crate::model::{At, Model, View};
 use crate::msg::Msg;
+use crate::offers::{NEXT, PREVIOUS};
 
 /// The page of the deck's Typst that a number names, which the host typesets into the block.
 fn page(number: Number) -> Node<Msg> {
@@ -18,21 +19,33 @@ fn page(number: Number) -> Node<Msg> {
 impl Model {
     #[must_use]
     pub fn view(&self) -> Node<Msg> {
+        let keys = self.keys();
+        let line = match self.shown() {
+            // The audience reads what a key left on the screen, and no list of keys.
+            View::Audience => keys.said(),
+            View::Presenter | View::Remote => keys.line(),
+        };
+        keys.hears(el(Tag::Div))
+            .set(Attr::Class, "deck")
+            .child(self.stage(&keys))
+            .child(line)
+            .child(keys.sheet())
+            .node()
+    }
+
+    fn stage(&self, keys: &Keys<Msg>) -> Node<Msg> {
         match (self.at(), self.shown()) {
             (At::Opening(_), View::Remote) => {
                 view! { Div "remote" [view! { P "count" ["Typesetting"] }] }
             }
             (at @ At::Opening(_), View::Audience | View::Presenter) | (at, View::Audience) => {
-                audience(at.number())
+                audience(at.number(), keys)
             }
             (At::Open { deck, place }, View::Remote) => {
                 view! { Div "remote" [
                     notes(deck.notes(*place)),
                     view! { P "count" [format!("{} of {}", place.number().get(), deck.count())] },
-                    view! { Nav "bar" [
-                        button("back", "Back", Msg::Back),
-                        button("next", "Next", Msg::Next),
-                    ] },
+                    view! { Nav "bar" [keys.button(PREVIOUS), keys.button(NEXT)] },
                 ] }
             }
             (At::Open { deck, place }, View::Presenter) => {
@@ -45,9 +58,9 @@ impl Model {
                     notes(deck.notes(*place)),
                     view! { Section "upcoming" [view! { H2 ["Next"] }, upcoming] },
                     view! { Nav "bar" [
-                        button("back", "Back", Msg::Back),
+                        keys.button(PREVIOUS),
                         view! { P "count" [format!("{} of {}", place.number().get(), deck.count())] },
-                        button("next", "Next", Msg::Next),
+                        keys.button(NEXT),
                     ] },
                 ] }
             }
@@ -58,11 +71,12 @@ impl Model {
 /// The slide, and over its two halves what a tap lands on. They are not buttons, so a tap leaves
 /// no focus for the space key to press again. While the deck is typeset, the presenter sees this
 /// too.
-fn audience(number: Number) -> Node<Msg> {
+fn audience(number: Number, keys: &Keys<Msg>) -> Node<Msg> {
+    let half = |side, verb| keys.presses(el(Tag::Div).set(Attr::Class, side), verb);
     view! { Div "audience" [
         page(number),
-        view! { Div "back" @click(Msg::Back) },
-        view! { Div "next" @click(Msg::Next) },
+        half("back", PREVIOUS).node(),
+        half("next", NEXT).node(),
     ] }
 }
 

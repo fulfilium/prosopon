@@ -66,7 +66,7 @@ proptest! {
                     shown = opened.place(shown).number();
                     deck = Some(opened.clone());
                 }
-                Msg::Next | Msg::Back | Msg::To(_) | Msg::Show(_) | Msg::Failed(_) => {}
+                Msg::Next | Msg::Back | Msg::To(_) | Msg::Show(_) | Msg::Keys(_) | Msg::Failed(_) => {}
             }
             model.update(m);
             prop_assert!(inside(&model));

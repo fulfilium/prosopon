@@ -1,10 +1,10 @@
 // The deck's page: the framework's host over the deck's program (`crates/prosopon-slides`) and what this page gives
 // it. The deck is `deck.typ`, which `typeset` compiles in the page: each slide's block is a page of it, and the
-// page answers `Pages`, an effect of the program's own, with their count and notes. The program names the keys it listens to, and
-// `sources.keys` hears them. It asks the address to hold the slide (`Replace`), which is `history.replaceState`, and is
-// told when the address moves (`sources.address`). A deck the address names has its place in the server that served the page
-// (`serve.mjs`): the program writes it with a POST and hears it as a stream, which `sources.open` keeps open. It reaches
-// the framework alone (`test/framework.test.ts`).
+// page answers `Pages`, an effect of the program's own, with their count and notes. `SlidesSheets` is the stack of
+// the one sheet over it, which lists what can be done. The program asks the address to hold the slide (`Replace`),
+// which is `history.replaceState`, and is told when the address moves (`sources.address`). A deck the address names has
+// its place in the server that served the page (`serve.mjs`): the program writes it with a POST and hears it as a
+// stream, which `sources.open` keeps open. It reaches the framework alone (`test/framework.test.ts`).
 
 import effects from "../prosopon/effects"
 import plain from "../prosopon/plain"
@@ -13,11 +13,11 @@ import typeset from "../prosopon/typeset"
 import type { Input, Sub } from "../wire/generated/prosopon"
 import type { Note, Own } from "../wire/generated/slides"
 import type { Answer, Handle } from "../wire/generated/viewtree"
-import init, { SlidesPage } from "./slides.js"
+import init, { SlidesPage, SlidesSheets } from "./slides.js"
 
-// What the host tells the program, and the keys it names (as `KeyboardEvent.key` spells them).
+// What the host tells the program.
 type In = Input<never, Handle, Handle, Handle>
-type Source = Sub<never, string>
+type Source = Sub<never, never>
 
 // The typesetter and the fonts the deck names, which the build puts in `typst/` beside the page.
 const here = (path: string): URL => new URL(path, import.meta.url)
@@ -33,10 +33,9 @@ const write = (path: string, body: unknown): Promise<Answer> =>
     r.ok ? { type: "Done", body: new Uint8Array(await r.arrayBuffer()) } : { type: "Refused", status: r.status, words: await r.text() },
   )
 
-// The deck listens to keys, and to the stream of its place.
+// The deck listens to the stream of its place.
 const listen = (slot: Handle, source: Source, send: (input: In) => void): (() => void) =>
-  source.type === "Keys" ? sources.keys(source.keys, slot, send)
-  : source.type === "Stream" ? sources.open(source.from, slot, send)
+  source.type === "Stream" ? sources.open(source.from, slot, send)
   : () => {}
 
 await init({ module_or_path: new URL("./slides_bg.wasm", import.meta.url) })
@@ -53,5 +52,6 @@ plain.mount<never, Source, never, Own<Handle>>({
   },
   handlers: { Replace: e => history.replaceState(null, "", e.href) },
   listen,
+  layers: new SlidesSheets(),
   address: sources.address,
 })

@@ -174,7 +174,7 @@ nix run .#prosopon-talk
 
 Each builds the application and serves it on http://127.0.0.1:8788/ (an argument names another port, or a `host:port` to listen on another address; it never listens on every interface unless you say so). The slides open
 on a deck that presents Prosopon, typeset in the browser from `web/slides/deck.typ`: right, space or page down for the
-next slide, left or page up for the one before, `p` for the presenter's view, a tap on the right or left half of a
+next slide, left or page up for the one before, `p` for the presenter's view, `?` for all that can be done, a tap on the right or left half of a
 phone. The address (`#7`) holds the slide. The viewer takes a store's address in the page's: `#/?gh:owner/repo@ref/dir`, or
 `#/?https://host/path/` for a static host whose `objects/` and `index.json` lie under it, and lists the store's open todos.
 A base URL is https; plain `http://` is read only on this machine (`localhost`, `127.0.0.1`, `[::1]`) or at the origin the page was served from over plain http, so a page served over https reads no plain http store.

@@ -24,3 +24,11 @@ export class SlidesPage implements run.Module {
   let_go(handle: number): Uint8Array
   free(): void
 }
+
+/** The stack of the one sheet over the page, as `plain.mount` takes it. */
+export class SlidesSheets {
+  constructor()
+  reading(): string
+  step(event: string): string
+  free(): void
+}

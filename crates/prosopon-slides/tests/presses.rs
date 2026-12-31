@@ -1,15 +1,14 @@
-//! Every press of the deck answers in each of its three views, at a page with one before and one after it. At the
-//! first page a press of Back, and at the last a press of Next, moves nothing and is silent; the deck's draw still
-//! offers them, and this test does not look at those places.
+//! Every press of the deck answers in each of its three views, also at the first page and at the last, where a press
+//! that cannot move says why.
 
 use std::num::NonZeroUsize;
 
 use prosopon_slides::{Address, Deck, Model, Msg, Slides, View};
 use viewtree::silent_presses;
 
-fn open_in(view: View) -> Model {
+fn open_in(view: View, number: usize) -> Model {
     let address = Address {
-        hash: "#2".to_owned(),
+        hash: format!("#{number}"),
         search: String::new(),
     };
     let (mut model, _) = Model::start(&address);
@@ -23,11 +22,16 @@ fn open_in(view: View) -> Model {
 
 #[test]
 fn every_press_answers() {
-    let silent = silent_presses::<Slides>([
-        ("audience", open_in(View::Audience)),
-        ("presenter", open_in(View::Presenter)),
-        ("remote", open_in(View::Remote)),
-    ]);
+    let views = [
+        ("audience", View::Audience),
+        ("presenter", View::Presenter),
+        ("remote", View::Remote),
+    ];
+    let silent = silent_presses::<Slides>(
+        views
+            .into_iter()
+            .flat_map(|(name, view)| (1..=3).map(move |n| (name, open_in(view, n)))),
+    );
     assert!(
         silent.is_empty(),
         "{}",
