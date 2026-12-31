@@ -1,5 +1,7 @@
 // Since when a thing stands where it stands. What moved and what came are both new there, and a press on what is new was
-// aimed at what stood there before, so it is no press. A keyboard's press always counts: focus does not move under a finger.
+// aimed at what stood there before, so it is no press. Until a control has stood in the document there was nothing to aim
+// at, so nothing is new: the first drawing takes a press at once. A keyboard's press always counts: focus does not move
+// under a finger.
 // The time of a press is that of the control that takes it, so two presses on one control at one moment have one answer,
 // wherever in it they land and whatever in it is new. Where no control takes it, it is that of what is under the finger.
 
@@ -20,9 +22,16 @@ export namespace stay {
     return Number.NEGATIVE_INFINITY
   }
 
+  let stood = false
   export const stands = (e: Element, from: number = performance.now()): void => {
     listen()
-    known.set(e, from)
+    known.set(e, stood ? from : Number.NEGATIVE_INFINITY)
+  }
+
+  // Who has read a page says what of it was in view. It counts from the next task on, so that all the pages of one document
+  // that are first read in one frame, as two programs side by side, are its first drawing.
+  export const looked = (seen: readonly Element[]): void => {
+    if (!stood && seen.some(e => e.matches(control.CONTROL))) setTimeout(() => (stood = true))
   }
 
   // Who reads the page once a frame reads it before a press is judged, too: the press may come between a patch and its frame.

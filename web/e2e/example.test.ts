@@ -7,9 +7,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { PHONE, SHOTS, stands, suite } from "../harness/harness";
+import { PHONE, SHOTS, suite } from "../harness/harness";
 import type { Page } from "../harness/cdp";
 import { serve } from "./apps";
+import { stands } from "./stands";
 
 const app = await suite("example", PHONE);
 const BASE = await serve("example");
@@ -849,13 +850,10 @@ const pressIn = (n: number, label: string): string => `[...${message(n)}.querySe
 const bubble = `${message(5)}.querySelector(".prosopon-bubble")`;
 const writes = (piece: string): string => `window.writers[0].says(${piece})`;
 const ended = `document.documentElement.scrollHeight - innerHeight - scrollY < 2`;
-// A press on what has just come is dropped (stay.ts).
-const settled = `new Promise((k) => setTimeout(k, 600))`;
 
 const openAnswers = async (): Promise<void> => {
   await app.page.navigate(ANSWERS);
   await app.page.waitFor(`document.querySelectorAll(".prosopon-message").length === 5 && document.querySelector("img").complete`);
-  await app.page.evaluate(settled);
 };
 
 app.scene("a question in a talk takes one of its two acts, also after a refusal, and the messages beside it are left alone", async () => {
@@ -872,7 +870,6 @@ app.scene("a question in a talk takes one of its two acts, also after a refusal,
   await app.page.waitFor(`${message(3)}.innerText.includes("Not sent. Choose again.")`);
   await app.page.screenshot(join(SHOTS, "answers-3-choice-refused.png"));
 
-  await app.page.evaluate(settled);
   await app.page.clickNode(pressIn(3, "Leave it"));
   await app.page.waitFor(`window.posts.length === 2`);
   await app.page.evaluate(`window.posts[1].answer("unreached")`);
@@ -880,7 +877,6 @@ app.scene("a question in a talk takes one of its two acts, also after a refusal,
   assert.equal(await app.page.evaluate(`${message(3)}.querySelectorAll("button").length`), 1, "the choice that may have been taken is the only one to send again");
   await app.page.screenshot(join(SHOTS, "answers-3-choice-unheard.png"));
 
-  await app.page.evaluate(settled);
   await app.page.clickNode(pressIn(3, "Leave it"));
   await app.page.waitFor(`window.posts.length === 3`);
   await app.page.evaluate(`window.posts[2].answer("done")`);
@@ -893,7 +889,6 @@ app.scene("a question in a talk takes one of its two acts, also after a refusal,
 app.scene("steps open where they stand, and a wide table scrolls alone in its bubble", async () => {
   await openAnswers();
   await app.page.evaluate(`scrollTo(0, 0)`);
-  await app.page.evaluate(settled);
   const top = `${pressIn(1, "2 steps")}.getBoundingClientRect().top`;
   const before = await app.page.evaluate(top);
   await app.page.clickNode(pressIn(1, "2 steps"));
@@ -927,7 +922,6 @@ app.scene("an answer is written with its end in view, and what the person asks n
   await app.page.evaluate(writes(`{ type: "End" }`));
   await app.page.waitFor(`${bubble}.getAttribute("aria-busy") === null`);
   await app.page.screenshot(join(SHOTS, "answers-10-written.png"));
-  await app.page.evaluate(settled);
   await app.page.evaluate(`${send}.click()`);
   await app.page.waitFor(`window.posts.length === 2`);
   assert.deepEqual(await app.page.evaluate(posted), ["Can I take oat milk?", "And honey?"]);
@@ -937,7 +931,6 @@ app.scene("an answer is written with its end in view, and what the person asks n
   await app.page.evaluate(`window.writers[1].says({ type: "More", words: "A spoon of it" })`);
   await app.page.waitFor(`${message(7)}.innerText.includes("A spoon of it")`);
   await app.page.type(`[data-field="write"]`, "And salt?");
-  await app.page.evaluate(settled);
   await app.page.evaluate(`${send}.click()`);
   await app.page.waitFor(`window.posts.length === 3 && ${message(7)}.innerText.includes("The answer stopped here.")`);
   await app.page.evaluate(`window.writers[1].says({ type: "More", words: " and no more" })`);

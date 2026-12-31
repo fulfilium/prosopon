@@ -74,7 +74,8 @@ const look = (): void => {
   last = now
 }
 const draw = (): void => {
-  look()
+  // Before the first drawing there is nothing to compare: a look at the half-made page would take the rows for new.
+  if (last !== null) look()
   for (const row of rows) if (!nodes.has(row.id)) nodes.set(row.id, rowNode(row))
   list.replaceChildren(...rows.flatMap(row => nodes.get(row.id) ?? []))
   look()
