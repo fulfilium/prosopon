@@ -120,14 +120,14 @@ export namespace tiles {
     readonly heard: Set<() => void>
     // Made and waiting for its turn to mount, or mounted; a page whose turn was overtaken is never mounted.
     mounted: { readonly type: "Waiting" } | { readonly type: "Mounted"; readonly page: Mounted }
-    placed: string
+    placed: placing.Style
     // What the person last pressed in it: a click or a tap, which focuses nothing in every browser.
     pressed: Element | null
   }
 
   // An element of the lines' layer, and what it lets go of as it is removed.
   type Made = { readonly root: HTMLElement; readonly gone: () => void }
-  type Mark = Made & { placed: string; drew: string }
+  type Mark = Made & { placed: placing.Style; drew: string }
   // A mark the drawing names: `drew` is what `fill` writes, compared before it is written again.
   type Want = { readonly key: string; readonly rect: Area; readonly drew: string; readonly make: () => Made; readonly fill: (e: HTMLElement) => void }
 
@@ -152,11 +152,12 @@ export namespace tiles {
   // The pages a drawing draws, which a drawing of the same pages need not mount.
   const pagesOf = <L>(x: Drawing<L> | null): string => JSON.stringify(x?.tiles.map(t => [t.key, t.leaf]) ?? [])
 
-  const restyle = (e: HTMLElement, was: string, style: string): string => {
-    if (style !== was) {
-      if (style === "") e.removeAttribute("style")
-      else e.setAttribute("style", style)
-    }
+  const restyle = (e: HTMLElement, was: placing.Style, style: placing.Style): placing.Style => {
+    // An element that stops being placed, hidden or alone, keeps nothing that was written on it for that place.
+    const leaves = was.left !== "" && style.left === ""
+    if (leaves) e.removeAttribute("style")
+    const had = leaves ? placing.UNPLACED : was
+    for (const name of placing.PLACING) if (style[name] !== had[name]) e.style.setProperty(name, style[name])
     return style
   }
 
@@ -218,18 +219,18 @@ export namespace tiles {
       t.heard.forEach(f => f())
     }
 
-    const at = (r: Area): string => (lone() ? "" : placing.rectStyle(room, r))
+    const at = (r: Area): placing.Style => (lone() ? placing.UNPLACED : placing.rectStyle(room, r))
 
     // A tile's place, and where its page stands inside it as padding in rem: none, for every page that flows.
     const tileOf = (d: Drawn<L>): placing.Tile => ({ id: d.key, rect: d.rect, fill: d.fill })
-    const placeOf = (d: Drawn<L>): string => [at(d.rect), placing.inset(tileOf(d), 16)].filter(x => x !== "").join(";")
+    const placeOf = (d: Drawn<L>): placing.Style => ({ ...at(d.rect), padding: placing.inset(tileOf(d), 16) })
 
     const unmark = (m: Mark): void => (m.root.remove(), m.gone())
     const mark = (want: readonly Want[]): void => {
       const named = new Set(want.map(w => w.key))
       for (const [k, m] of marks) if (!named.has(k)) (unmark(m), marks.delete(k))
       want.forEach(({ key, rect, drew, make, fill }, i) => {
-        const m = marks.get(key) ?? { ...make(), placed: "", drew: "" }
+        const m = marks.get(key) ?? { ...make(), placed: placing.UNPLACED, drew: "" }
         marks.set(key, m)
         m.placed = restyle(m.root, m.placed, at(rect))
         if (m.drew !== drew) (fill(m.root), (m.drew = drew))
@@ -306,7 +307,7 @@ export namespace tiles {
       for (const t of live) {
         const d = drawn(t)
         if (d === undefined) {
-          if (behind(t)) t.placed = restyle(t.root, t.placed, "")
+          if (behind(t)) t.placed = restyle(t.root, t.placed, placing.UNPLACED)
           continue
         }
         t.placed = restyle(t.root, t.placed, placeOf(d))
@@ -389,7 +390,7 @@ export namespace tiles {
         layer: element("div", { class: names.of("tilelayer") }),
         heard: new Set(),
         mounted: { type: "Waiting" },
-        placed: "",
+        placed: placing.UNPLACED,
         pressed: null,
       }
       t.root.addEventListener("pointerdown", e => void (t.pressed = e.target instanceof Element ? e.target : null), { passive: true })

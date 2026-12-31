@@ -10,15 +10,26 @@ export namespace placing {
 
   const pct = (n: number, of: number): string => `${((100 * n) / Math.max(1, of)).toFixed(3)}%`
 
-  // The rectangle as shares of the room, so a room of any size is filled by the same text.
-  export const rectStyle = (room: Room, r: Rect): string =>
-    `left:${pct(r.x, room.w)};top:${pct(r.y, room.h)};width:${pct(r.w, room.w)};height:${pct(r.h, room.h)}`
+  // What places an element, one value for each property; "" is a property it does not have. A host writes these and no
+  // other: a tile also has the variables `floor.ts` writes on it, and its page lays out and is styled again when they go.
+  export const PLACING = ["left", "top", "width", "height", "padding"] as const
+  export type Style = Readonly<Record<(typeof PLACING)[number], string>>
+  export const UNPLACED: Style = { left: "", top: "", width: "", height: "", padding: "" }
+
+  // The rectangle as shares of the room, so a room of any size is filled by the same values.
+  export const rectStyle = (room: Room, r: Rect): Style => ({
+    ...UNPLACED,
+    left: pct(r.x, room.w),
+    top: pct(r.y, room.h),
+    width: pct(r.w, room.w),
+    height: pct(r.h, room.h),
+  })
 
   // Where the page stands inside its tile as padding in rem (top, right, bottom, left), `rem` being the pixels to one: none where the
   // page fills it.
   export const inset = (t: Tile, rem: number): string => {
     const [top, right, bottom, left] = [t.fill.y - t.rect.y, t.rect.x + t.rect.w - t.fill.x - t.fill.w, t.rect.y + t.rect.h - t.fill.y - t.fill.h, t.fill.x - t.rect.x]
-    return top === 0 && right === 0 && bottom === 0 && left === 0 ? "" : `padding:${top / rem}rem ${right / rem}rem ${bottom / rem}rem ${left / rem}rem`
+    return top === 0 && right === 0 && bottom === 0 && left === 0 ? "" : `${top / rem}rem ${right / rem}rem ${bottom / rem}rem ${left / rem}rem`
   }
 
   // An element goes in the container before `before`, or last where that is null; or goes out of it.
