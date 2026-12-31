@@ -125,8 +125,8 @@ const LINE: &str = "\u{1f}first";
 pub struct Rows<M>(Vec<(String, Node<M>)>);
 
 impl<M: Clone + 'static> Rows<M> {
-    /// The list once it is known whether its answer has come: the rows, or in their place what [`list`](crate::list)
-    /// shows, a wait before the answer and `empty` when it holds none.
+    /// The rows, a wait, or `empty`. It is what [`list`](crate::list) shows, once the page says whether its answer
+    /// has come.
     ///
     /// ```
     /// use components::{Answered, label, rows};

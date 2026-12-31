@@ -88,12 +88,12 @@ fn without_rows<M>(line: Node<M>, under: Vec<Node<M>>) -> Node<M> {
     view! { Div "pile-without" [line, under] }
 }
 
-/// Content that is coming where this stands, of a page or a region. Nothing shows for 300 ms, and then the wheel of a
-/// press that waits, which is still under reduced motion. `said` is for a screen reader alone, in one status line.
+/// A wait for content. Nothing shows for 300 ms, and then the wheel of a press that waits, which is still under
+/// reduced motion. It stands where the content will, of a page or a region. `said` is for a screen reader alone.
 ///
 /// ```
 /// use components::waiting;
-/// let region = waiting::<()>("Loading the letters\u{2026}");
+/// waiting::<()>("Loading\u{2026}");
 /// ```
 #[must_use]
 pub fn waiting<M>(said: impl Into<String>) -> Node<M> {

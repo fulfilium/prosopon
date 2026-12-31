@@ -83,8 +83,8 @@ impl<A: Clone + 'static> Item<A> {
         self
     }
 
-    /// [`Item::opens`], for the one row of a list whose thing is open beside the list. It has the ground and the edge of a
-    /// chosen option, and a reader hears that it is the current one (`aria-current`).
+    /// `opens`, for the open row. That is the row whose thing is on the screen beside the list. It has the ground and
+    /// the edge of a chosen option, and a reader hears that it is the current one (`aria-current`).
     ///
     /// ```
     /// use components::{Go, Item, item};

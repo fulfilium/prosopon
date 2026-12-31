@@ -1,7 +1,7 @@
 //! The laws of `components::laws`, run over the functions and the three layouts of an opening.
 
 use components::laws::{
-    a_list_keeps_the_run, chips_press_what_is_lit, code_is_a_named_picture,
+    a_list_keeps_the_run, a_wait_is_told_once, chips_press_what_is_lit, code_is_a_named_picture,
     destinations_say_where_they_stand, draw_is_idempotent, entry_names_what_it_removes,
     every_form_has_the_mark, expanded_is_the_fold, field_is_named_and_said, film_has_its_shape,
     first_shows_a_prefix, instant_is_its_moment, item_keeps_its_title_and_taps,
@@ -10,7 +10,7 @@ use components::laws::{
     sentence_reads_in_order, steps_cut_in_two_is_one_line, talk_is_its_messages, thumb_size,
     waiting_is_the_button,
 };
-use components::{Answered, Empty, column, grouped, list, row, rows};
+use components::{Answered, Empty, column, grouped, list, row, rows, waiting};
 use components::{
     AnyKind, Case, Date, Days, Field, Heard, Keyed, Kind, Layout, Said, Typed, Unkeyed,
 };
@@ -918,6 +918,12 @@ proptest! {
         };
         let none = BTreeMap::new();
         pile_says_why(&draw(Answered::Waiting, &items), &draw(Answered::In, &none), &draw(Answered::In, &items));
+    }
+
+    /// A wait says its words once, in a status line that is not busy.
+    #[test]
+    fn a_wait_is_told_once_to_a_reader(said in "[A-Za-z]{1,12}") {
+        a_wait_is_told_once(&waiting::<()>(said.as_str()), &said);
     }
 
     /// A press is named by what it shows, first, and by its row's title.
