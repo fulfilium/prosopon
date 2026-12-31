@@ -70,7 +70,7 @@ pub use sentence::{Sentence, Telling, link, sentence};
 pub use settle::Settle;
 pub use sheet::{Edge, Seat, Sheet};
 pub use shell::{Back, Bar, Body, Shell, Write, page};
-pub use talk::{Bubble, By, Content, Message, Reached, Tap, talk};
+pub use talk::{Bubble, By, Content, Filling, Message, Reached, Tap, talk};
 pub use title::{Time, Title};
 pub use toggle::{Role, Switch, toggle};
 pub use topline::{Matter, News, Topline};

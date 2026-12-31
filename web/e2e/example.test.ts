@@ -854,11 +854,12 @@ const ended = `document.documentElement.scrollHeight - innerHeight - scrollY < 2
 const openAnswers = async (): Promise<void> => {
   await app.page.navigate(ANSWERS);
   await app.page.waitFor(`document.querySelectorAll(".prosopon-message").length === 5 && document.querySelector("img").complete`);
+  // The page opens at the end of the talk. It goes there in the frame after the picture has its height.
+  await app.page.waitFor(ended);
 };
 
 app.scene("a question in a talk takes one of its two acts, also after a refusal, and the messages beside it are left alone", async () => {
   await openAnswers();
-  assert.equal(await app.page.evaluate(ended), true, "the page opens at the end of the talk");
   await app.page.screenshot(join(SHOTS, "answers-1-before.png"));
   await app.page.evaluate(`void (window.others = [0, 1, 2, 4].map((n) => document.querySelectorAll(".prosopon-message")[n].outerHTML))`);
 

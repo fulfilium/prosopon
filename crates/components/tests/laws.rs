@@ -15,7 +15,7 @@ use components::{
     AnyKind, Case, Date, Days, Field, Heard, Keyed, Kind, Layout, Said, Typed, Unkeyed,
 };
 use components::{Back, Matter, News, Topline, layers::LayerId};
-use components::{Bubble, By, Content, Message, Reached, Tap, talk};
+use components::{Bubble, By, Content, Filling, Message, Reached, Tap, talk};
 use components::{
     Chosen, Disclosure, Fold, Folds, Go, Here, Press, Role, Shows, Switch, Tick, button,
     button_unavailable, button_waiting, checkbox, chips, choice, destinations, entry, label,
@@ -650,7 +650,7 @@ fn voice<S>(message: &Message<S>) -> Option<&str> {
     }
 }
 
-fn spoken<S: Content>(told: &Told<S>) -> Node<(usize, Tap<S::Act>)> {
+fn spoken<S: Filling>(told: &Told<S>) -> Node<(usize, Tap<S::Act>)> {
     talk(
         &Talk,
         told,
@@ -662,6 +662,49 @@ fn spoken<S: Content>(told: &Told<S>) -> Node<(usize, Tap<S::Act>)> {
         |n| format!("message-{n}"),
         |n, tap| (*n, tap),
     )
+}
+
+/// The same messages, each holding the bubble that its content draws.
+fn already_drawn(told: &Told) -> Told<Bubble<()>> {
+    told.iter()
+        .map(|(message, fate)| {
+            let Message { by, at, said } = message.clone();
+            (
+                Message {
+                    by,
+                    at,
+                    said: said.drawn(),
+                },
+                fate.clone(),
+            )
+        })
+        .collect()
+}
+
+/// A talk of `told` is its messages, draws once, has a row for each, and offers what each offers.
+fn a_talk_of<S: Filling<Act = ()>>(told: &Told<S>, holds: &Told) -> Result<(), TestCaseError> {
+    let marks = holds
+        .iter()
+        .map(|(message, fate)| (message.said.words(), fate.mark()))
+        .collect::<Vec<_>>();
+    if !told.is_empty() {
+        talk_is_its_messages(&spoken(told), &marks);
+    }
+    draw_is_idempotent(|| spoken(told));
+    // The rows of a talk are its messages: so what arrives waits as in any list.
+    prop_assert_eq!(row_ids(&spoken(told)).len(), told.len());
+    // What sends a message again names the message, and so does an act in one.
+    let painter = Painter::start(spoken(told)).0;
+    let taps = (1..400)
+        .filter_map(|id| painter.message(id, viewtree::node::On::Click, String::new()))
+        .collect::<Vec<_>>();
+    let offered = holds.iter().enumerate().flat_map(|(n, (message, fate))| {
+        let act = matches!(message.said, Holds::Card(_)).then_some((n, Tap::Said(())));
+        let again = matches!(fate, Fate::Refused(_)).then_some((n, Tap::Again));
+        act.into_iter().chain(again)
+    });
+    prop_assert_eq!(taps, offered.collect::<Vec<_>>());
+    Ok(())
 }
 
 /// Each message as the talk frames it, without what stands in its bubble, and the bubble.
@@ -844,22 +887,16 @@ proptest! {
     /// A talk holds each message once, in order, whoever wrote it and whenever, and says what became of it.
     #[test]
     fn a_talk_draws_its_messages(told in told()) {
-        let marks = told.iter().map(|(message, fate)| (message.said.words(), fate.mark())).collect::<Vec<_>>();
-        if !told.is_empty() {
-            talk_is_its_messages(&spoken(&told), &marks);
-        }
-        draw_is_idempotent(|| spoken(&told));
-        // The rows of a talk are its messages: so what arrives waits as in any list.
-        prop_assert_eq!(row_ids(&spoken(&told)).len(), told.len());
-        // What sends a message again names the message, and so does an act in one.
-        let painter = Painter::start(spoken(&told)).0;
-        let taps = (1..400).filter_map(|id| painter.message(id, viewtree::node::On::Click, String::new())).collect::<Vec<_>>();
-        let offered = told.iter().enumerate().flat_map(|(n, (message, fate))| {
-            let act = matches!(message.said, Holds::Card(_)).then_some((n, Tap::Said(())));
-            let again = matches!(fate, Fate::Refused(_)).then_some((n, Tap::Again));
-            act.into_iter().chain(again)
-        });
-        prop_assert_eq!(taps, offered.collect::<Vec<_>>());
+        a_talk_of(&told, &told)?;
+        a_talk_of(&already_drawn(&told), &told)?;
+    }
+
+    /// Drawing what the messages hold first gives the same talk, so each law of a talk of content is one of a talk of bubbles.
+    #[test]
+    fn a_talk_of_drawn_bubbles_is_the_talk_of_their_contents(told in told()) {
+        // `map` draws every lazy part, so the two are compared as they are painted.
+        let whole = |view: Node<(usize, Tap<()>)>| format!("{:?}", view.map(|tap| tap));
+        prop_assert_eq!(whole(spoken(&already_drawn(&told))), whole(spoken(&told)));
     }
 
     /// Law 5: a pile that waits or is empty is one status region with words; a pile with rows has none.
