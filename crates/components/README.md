@@ -165,7 +165,7 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   What is said is a `String`, a type of the program's that is `Content` (data that says how it is drawn), or a `Bubble` that
   the program has drawn itself (`Filling` is what `talk` takes). A message of data is drawn again only when it changed; a
   drawn bubble is drawn at every step, which is slow in a long talk. An answer keeps out of "1 new" when its row is there, under its
-  key, from when the question is sent (see `talk`). A `Bubble` is
+  key, from when the question is sent; `talk` says what an answer needs when another message follows it. A `Bubble` is
   `Words`, `Drawn` parts (a typeset answer, a picture, a card with its acts, steps in a `Disclosure`), or `Growing`, the
   parts so far of a message that is still being written. What a person does in it comes to the program as `Tap::Said`, and "Try again" as `Tap::Again`.
   Lines wider than the bubble scroll in it. While the end of the talk is in view, it stays there as a message grows, until the message fills the window from its first line.

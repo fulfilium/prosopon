@@ -61,7 +61,7 @@ impl By {
     }
 }
 
-/// One message, which holds words or other [`Content`].
+/// One message: words, [`Content`] or a [`Bubble`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Message<S = String> {
     pub by: By,
@@ -69,7 +69,7 @@ pub struct Message<S = String> {
     pub said: S,
 }
 
-/// What a message can hold: data, and how it is drawn. A [`talk`] takes a drawn [`Bubble`] too.
+/// What a message can hold: data, and how it is drawn.
 /// A message is not drawn again while its data and the frame around it stay the same, so keep a typeset answer as the key
 /// of its [`block`](partnames::node::block). An id in the drawing, such as the one of a [`Disclosure`](crate::Disclosure),
 /// is the only one on its page when it is made from the data.
@@ -237,11 +237,17 @@ fn reached<'a, S>(message: &'a Message<S>, mark: &Mark<'_>) -> Option<&'a str> {
 /// # The answer to a message
 ///
 /// Give an answer its row when the question is sent: a [`Bubble::Growing`] under the key that the answer will have.
-/// The answer then rewrites that row, so it is no new row. Keep the question in
-/// [`Sealed::unanswered`](partnames::Sealed::unanswered) until the
-/// answer is whole, and what the answer rewrites shows at once, also when another message stands after it or comes
-/// with it. A new row for the answer, or another key in the place of the row that said it was coming, is told as any
-/// other message is.
+/// The answer then rewrites that row, so it is no new row, and while the row is the last in view it shows as it comes.
+///
+/// A row that another message follows waits, as any rewrite above the end does. So keep the question in
+/// [`Sealed::unanswered`](partnames::Sealed::unanswered) until the answer is whole: what the reading that takes it out
+/// rewrites shows at once, wherever the row stands. Parts of an answer that come before that reading still wait there.
+///
+/// Say how an answer failed in the same row. A row that is taken away stays on the screen, unless the same reading puts
+/// the question in [`Sealed::refused`](partnames::Sealed::refused), which shows everything at once. An answer under
+/// another key is a new row, and is told as any other that a reading brings. A
+/// [`Page`](partnames::page::Page) program seals what its store has not taken, so this holds there only until the
+/// store takes the question; after that the last row still shows its answer.
 ///
 /// ```
 /// # use components::{Answered, Bubble, By, Message, Reached, label, talk};
