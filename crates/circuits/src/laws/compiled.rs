@@ -12,7 +12,7 @@ use super::engine::Plays;
 use super::grow::{self, Calls, Drawn, Tape, Told, Two};
 use super::{Heard, TICKS, choices, clocks, history, sample, ticks};
 use crate::circuit::{Circuit, ClockName, Face, Faces, On, Only};
-use crate::layer::Id;
+use crate::layer::{Id, Shape};
 use crate::numbers::Numbers;
 use crate::run::Run;
 use crate::set::Answers;
@@ -508,11 +508,12 @@ fn loops(orders: &[(ClockName, Order)]) -> Vec<(ClockName, &Loop)> {
 }
 
 /// How many of 500 circuits have a loop that the law is about: one that tests a truth, one that joins all its places, one
-/// that joins several runs of them, and one whose runs end at different places for different layers.
+/// that joins several runs of them, one whose runs end at different places for different layers, and one that reads what
+/// it keeps itself, from its owners.
 #[test]
 fn the_random_circuits_test_and_join_in_loops() {
     let mut runner = TestRunner::deterministic();
-    let (mut tests, mut all, mut runs, mut maps) = (0, 0, 0, 0);
+    let (mut tests, mut all, mut runs, mut maps, mut back) = (0, 0, 0, 0, 0);
     for _ in 0..500 {
         let tape = sample(&mut runner, &choices(300));
         let circuit = grow::two::<Numbers>(&mut Tape::new(&tape), Calls::Kept).written_out();
@@ -530,13 +531,29 @@ fn the_random_circuits_test_and_join_in_loops() {
         all += some(&|looped| joined(looped).iter().any(|runs| runs.len() == 1));
         runs += some(&|looped| joined(looped).iter().any(|runs| runs.len() > 1));
         maps += some(&|looped| joined(looped).len() > 1);
+        let reads_back = |order: &Order, looped: &Loop| {
+            let table = &circuit.definition.table;
+            let joins = order::joins(&looped.steps);
+            let mut heard = joins.keys().flat_map(|join| table.parts(*join));
+            heard.any(|part| {
+                let owners = order.owned.get(&part);
+                owners.is_some_and(|(owners, _)| {
+                    let kept = matches!(table.node(*owners).shape(), Shape::Earlier(_));
+                    kept && table.parts(*owners).iter().any(|by| joins.contains_key(by))
+                })
+            })
+        };
+        back += usize::from(orders.iter().any(|(_, order)| {
+            let mut loops = order.loops().into_iter();
+            loops.any(|looped| reads_back(order, looped))
+        }));
     }
     let counts = format!(
-        "of 500 circuits {tests} test a truth in a loop, {all} join all its places there, {runs} join several runs and {maps} have two maps in a loop"
+        "of 500 circuits {tests} test a truth in a loop, {all} join all its places there, {runs} join several runs, {maps} have two maps in a loop and {back} read what a loop keeps from its owners"
     );
     println!("{counts}");
     assert!(
-        [tests, all, runs, maps].iter().all(|count| *count > 30),
+        [tests, all, runs, maps].iter().all(|count| *count > 30) && back > 5,
         "{counts}"
     );
 }
