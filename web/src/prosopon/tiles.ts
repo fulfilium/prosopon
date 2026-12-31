@@ -543,10 +543,11 @@ export namespace tiles {
     const step = async (did: (m: M) => Step | null): Promise<void> => {
       await coming?.popped
       const m = await opened
-      if (state.type !== "Tiles") return
+      // A page that could not load leaves the desktop where the circuit has it, and what stands beside the windows still leads on.
+      if (state.type === "Waiting") return
       const stepped = did(m)
       if (stepped === null) return
-      entered(m, state.address, stepped)
+      entered(m, spec.address(), stepped)
       await go(false, stepped.entry === "Back")
       const blinks = live.find(t => t.page === stepped.blinks && t.shown === "Drawn")
       if (blinks !== undefined) blink(blinks.root)
