@@ -59,9 +59,13 @@ const chord = (ev: KeyboardEvent): boolean => (ev.ctrlKey || (ev.metaKey && appl
 const struck = (ev: KeyboardEvent): string => [moment(ev.timeStamp), ev.repeat ? "1" : "", chord(ev) ? "1" : "", ev.key].join("\0")
 
 // The browser's own: a key with Alt or the system's key, a letter with Control and Shift, and Shift with a key that types
-// no sign. A sign with Control can need Shift to be typed.
+// no sign. A sign with Control can need Shift to be typed. And a composition's keys: Safari says the one that ends it
+// after the composition, which only the code 229 tells.
 const browsers = (ev: KeyboardEvent): boolean =>
-  ev.isComposing || (ev.metaKey && !apple()) || (ev.altKey && !typing(ev)) || (ev.shiftKey && ((chord(ev) && /^\p{L}$/u.test(ev.key)) || ev.key.length > 1 || ev.key === " "))
+  ev.isComposing || ev.keyCode === 229 || (ev.metaKey && !apple()) || (ev.altKey && !typing(ev)) || (ev.shiftKey && ((chord(ev) && /^\p{L}$/u.test(ev.key)) || ev.key.length > 1 || ev.key === " "))
+
+// Escape in a field, which the field has only if it takes it, and says so by preventing it: it is heard on its way up.
+const rising = (ev: KeyboardEvent): boolean => ev.key === "Escape" && ev.target instanceof Element && ev.target.matches(":read-write")
 
 // Whether a key is the focused element's own: what is typed into a field, a key that moves a slider or a divider, or Space
 // and Enter on a control that shows the keyboard's focus. A heading that a page focused is no control, and keeps neither.
@@ -112,18 +116,23 @@ function hear(): void {
     touched(ev)
     reached = ev.target instanceof Element && ev.target.matches(":focus-visible") ? ev.target : null
   }, true)
-  // In the capture phase, so that a button the finger left focused does not press itself with a key that means more here.
-  addEventListener("keydown", ev => {
-    // A key held since before this page heard it means nothing.
-    if (ev.repeat || browsers(ev)) return
-    if (document.activeElement !== null && theirs(ev, document.activeElement, reached)) return
+  // A key held since before this page heard it means nothing.
+  const meant = (ev: KeyboardEvent): boolean => !ev.repeat && !browsers(ev)
+  const give = (ev: KeyboardEvent): void => {
     const words = struck(ev)
     const took = asked().find(e => hearers.get(e)?.(words))
     if (took === undefined) return
     ev.preventDefault()
     ev.stopPropagation()
     spent.key = { name: ev.key, chord: chord(ev), to: took }
+  }
+  // In the capture phase, so that a button the finger left focused does not press itself with a key that means more here.
+  addEventListener("keydown", ev => {
+    if (!meant(ev) || rising(ev)) return
+    if (document.activeElement !== null && theirs(ev, document.activeElement, reached)) return
+    give(ev)
   }, true)
+  addEventListener("keydown", ev => void (meant(ev) && rising(ev) && !ev.defaultPrevented && give(ev)))
 }
 
 /** Says each stroke that `e` is asked for to `say`, which answers whether it took it, until the returned function is called. */

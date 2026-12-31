@@ -39,7 +39,7 @@ writeFileSync(
 writeFileSync(
   join(site, "keys.html"),
   `<!doctype html><meta charset="utf-8"><style>button, input { display: block; width: 200px; height: 40px }</style>
-<div id="page" data-hears="j,PageDown, ,Enter,Ctrl k,Ctrl +"><button id="other">Other</button><input id="field"><input id="slider" type="range">
+<div id="page" data-hears="j,PageDown, ,Enter,Escape,Ctrl k,Ctrl +"><button id="other">Other</button><input id="field"><input id="clears"><select id="pick"><option>a</option></select><input id="slider" type="range">
 <div id="row" data-hears="j,x"><button id="inner">Inner</button></div></div><div id="bar" data-hears="j,b"><button id="low">Low</button></div>
 <script type="module">
   import { strokes } from "./press.js"
@@ -55,6 +55,8 @@ writeFileSync(
     said.push(e.id + (again === "" ? " " : " again ") + named)
     return true
   })
+  // As a field that takes its Escape says so.
+  document.getElementById("clears").addEventListener("keydown", ev => ev.key === "Escape" && ev.preventDefault())
   for (const e of document.querySelectorAll("[data-hears]")) hears(e)
   for (const e of document.querySelectorAll("button")) e.addEventListener("click", () => said.push("click " + e.id))
 </script>`,
@@ -199,6 +201,22 @@ scene("a field keeps what is typed and not a chord with Control, and every other
   // AltGr, which types a sign, holds Control and Alt on some systems.
   await chord("j", "ctrlKey: true, altKey: true, modifierAltGraph: true");
   assert.deepEqual(await heard(), ["page j"]);
+});
+
+scene("a field that takes Escape has it, the page has one that no field took, and a select keeps its own", async () => {
+  await openKeys();
+  for (const id of ["clears", "pick"]) {
+    await page.evaluate(`document.getElementById("${id}").focus()`);
+    await stroke("Escape");
+    assert.deepEqual(await heard(), ["page's Escape"], id);
+  }
+  await page.click("#field");
+  // Safari's end of a composition, and a key held since before.
+  for (const mods of ["keyCode: 229", "repeat: true"]) await chord("Escape", mods);
+  assert.deepEqual(await heard(), ["page's Escape", "page's Escape"]);
+  await stroke("Escape");
+  // The page's own listener hears it on the way up, before the window's lists do.
+  assert.deepEqual(await heard(), ["page's Escape", "page Escape"]);
 });
 
 scene("on an Apple keyboard Command makes the chords of Control, and one that no list takes is the browser's", async () => {
