@@ -12,7 +12,7 @@ use super::engine::Plays;
 use super::grow::{self, Calls, Drawn, Tape, Told, Two};
 use super::{Heard, TICKS, choices, clocks, history, sample, ticks};
 use crate::circuit::{Circuit, ClockName, Face, Faces, On, Only};
-use crate::layer::Id;
+use crate::layer::{Id, Shape};
 use crate::numbers::Numbers;
 use crate::run::Run;
 use crate::set::Answers;
@@ -316,6 +316,69 @@ fn a_choice_between_no_places_compiles() {
     Plays::new(&circuit.compile());
 }
 
+/// Runs a circuit of one number and its module side by side, a tick in each block.
+fn agree<F>(circuit: &Circuit<Numbers, F>) -> Result<(), TestCaseError>
+where
+    F: Face<Numbers, grow::Sound, Only, Input = f32>,
+    F::Output: Debug,
+{
+    let compiled = circuit.compile();
+    let (mut run, mut plays) = (circuit.start(), Plays::new(&compiled));
+    let mut sound = Runner::new(grow::Sound);
+    for x in [0.5, 0.25, 1.0] {
+        one_tick(&compiled, &mut run, &mut plays, sound.tick(), x)?;
+    }
+    Ok(())
+}
+
+/// A sum in runs, kept by a delay, and a sum of that in the loop which works out the first one. Each place reads its
+/// run's kept value of the tick before, so the loop may not write the new one before the last place that reads it.
+#[test]
+fn a_loop_reads_what_it_keeps_before_it_writes_it() -> Result<(), TestCaseError> {
+    type One = On<grow::Sound, f32, f32>;
+    type Called = On<grow::Sound, f32, [f32; 3]>;
+    // By halves, each run is read up to where its sum ends. By the first run, the first sum ends before that.
+    for read in [[24, 24], [48, 0]] {
+        agree(&Circuit::<Numbers, One>::new(
+            "late",
+            ("x", "total"),
+            |p, x| {
+                let halves = Spans::<48, 2>::new("half", [24, 24]).expect("forty-eight places");
+                let read = Spans::<48, 2>::new("read", read).expect("forty-eight places");
+                let sums = x.each::<48>().sums(&halves);
+                let kept = p.feedback(delay(0.125), |was| (sums, was));
+                kept.along(&read).sum()
+            },
+        ))?;
+    }
+    // A call at three places reads by runs of its own, one copy after another. The second copy reads the second kept
+    // value up to the place 96, and the second sum ends at 72.
+    let spread = Circuit::<Numbers, One>::new("spread", ("y", "sum"), |_, y| y.each::<48>().sum());
+    agree(&Circuit::<Numbers, Called>::new(
+        "copies",
+        ("x", "sums"),
+        |p, x| {
+            let runs = Spans::<144, 3>::new("part", [64, 8, 72]).expect("144 places");
+            let sums = x.each::<144>().sums(&runs);
+            let kept = p.feedback(delay(0.125), |was| (sums, was));
+            p.call_each(&spread, kept)
+        },
+    ))?;
+    // A layer writes the kept value place by place. The owner at the place 1 is read by a run that begins at the place 24.
+    let mut ends = [0; 48];
+    (ends[0], ends[1]) = (24, 24);
+    agree(&Circuit::<Numbers, One>::new(
+        "layer",
+        ("x", "total"),
+        |p, x| {
+            let read = Spans::<48, 48>::new("read", ends).expect("forty-eight places");
+            let many = x.each::<48>() * 3.0;
+            let kept = p.feedback(delay(0.125), |was| (many, was));
+            kept.along(&read).sum()
+        },
+    ))
+}
+
 /// Any number, with the zeros and the NaNs of both signs often.
 fn number() -> impl Strategy<Value = f32> {
     const SPECIAL: &[f32] = &[0.0, -0.0, f32::NAN, -f32::NAN];
@@ -480,11 +543,12 @@ fn loops(orders: &[(ClockName, Order)]) -> Vec<(ClockName, &Loop)> {
 }
 
 /// How many of 500 circuits have a loop that the law is about: one that tests a truth, one that joins all its places, one
-/// that joins several runs of them, and one whose runs end at different places for different layers.
+/// that joins several runs of them, one whose runs end at different places for different layers, and one that reads what
+/// it keeps itself, from its owners.
 #[test]
 fn the_random_circuits_test_and_join_in_loops() {
     let mut runner = TestRunner::deterministic();
-    let (mut tests, mut all, mut runs, mut maps) = (0, 0, 0, 0);
+    let (mut tests, mut all, mut runs, mut maps, mut back) = (0, 0, 0, 0, 0);
     for _ in 0..500 {
         let tape = sample(&mut runner, &choices(300));
         let circuit = grow::two::<Numbers>(&mut Tape::new(&tape), Calls::Kept).written_out();
@@ -502,13 +566,29 @@ fn the_random_circuits_test_and_join_in_loops() {
         all += some(&|looped| joined(looped).iter().any(|runs| runs.len() == 1));
         runs += some(&|looped| joined(looped).iter().any(|runs| runs.len() > 1));
         maps += some(&|looped| joined(looped).len() > 1);
+        let reads_back = |order: &Order, looped: &Loop| {
+            let table = &circuit.definition.table;
+            let joins = order::joins(&looped.steps);
+            let mut heard = joins.keys().flat_map(|join| table.parts(*join));
+            heard.any(|part| {
+                let owners = order.owned.get(&part);
+                owners.is_some_and(|(owners, _)| {
+                    let kept = matches!(table.node(*owners).shape(), Shape::Earlier(_));
+                    kept && table.parts(*owners).iter().any(|by| joins.contains_key(by))
+                })
+            })
+        };
+        back += usize::from(orders.iter().any(|(_, order)| {
+            let mut loops = order.loops().into_iter();
+            loops.any(|looped| reads_back(order, looped))
+        }));
     }
     let counts = format!(
-        "of 500 circuits {tests} test a truth in a loop, {all} join all its places there, {runs} join several runs and {maps} have two maps in a loop"
+        "of 500 circuits {tests} test a truth in a loop, {all} join all its places there, {runs} join several runs, {maps} have two maps in a loop and {back} read what a loop keeps from its owners"
     );
     println!("{counts}");
     assert!(
-        [tests, all, runs, maps].iter().all(|count| *count > 30),
+        [tests, all, runs, maps].iter().all(|count| *count > 30) && back > 5,
         "{counts}"
     );
 }

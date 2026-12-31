@@ -173,16 +173,6 @@ impl Order {
         })
     }
 
-    /// What a layer hears, and in runs when it is not in its own place. Who hears an owned layer hears the owners.
-    pub fn hears<S: Set>(&self, table: &Table<S>, id: Id) -> Vec<(Id, Option<Lengths>)> {
-        let hears = table.hears(id).into_iter();
-        let hears = hears.map(|(part, runs)| match self.owned.get(&part) {
-            Some((owners, runs)) => (*owners, Some(runs.clone())),
-            None => (part, runs),
-        });
-        hears.collect()
-    }
-
     /// The owned layers that a loop with these steps hears or tests.
     pub fn owned_in<S: Set>(&self, table: &Table<S>, steps: &[Step]) -> BTreeSet<Id> {
         let heard = layers(steps).into_iter().flat_map(|id| table.parts(id));
