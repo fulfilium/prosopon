@@ -13,6 +13,7 @@ use crate::node::{Attr, Element, Node, On, Picked, Place};
 use crate::paint::Painter;
 use crate::patch::Patch;
 use crate::program::Program;
+use crate::stroke::{Stroke, Struck};
 
 /// A press that answers nothing: where its handler stands, what it is called, and which model it was found in.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -133,6 +134,7 @@ fn samples<M>(on: On, e: &Element<M>) -> Vec<String> {
                 .print()
             })
             .to_vec(),
+        On::Stroke => Stroke::each().map(|s| Struck::once(s).print()).collect(),
         On::Files => vec![Picked::print(&[Picked {
             media: "text/plain".to_owned(),
             base64: String::new(),

@@ -30,11 +30,6 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   has no box of its own, so the button is the drawing: its target, its press, its ring and its corners are the drawing's.
   To make one large round button, draw a round picture and set `--r-control: var(--r-round)` around it. A screen reader
   says the name, and why a refused one is refused, and nothing inside the drawing, so a heading or a live region stands outside the button.
-- `Tone::keyed(keys, label, go)` is a button that `keys` press too, from anywhere on the page: a page turner or a foot
-  pedal presses it, and its act is told the key's instant. The keys are `viewtree::Shortcut`'s. A field keeps what is
-  typed, and a button or link that shows the keyboard's focus keeps its Space and Enter. Of two buttons with one key the
-  first that can be pressed has it, under a sheet only one on the sheet, and a held key presses once. A shown button that
-  names a key has it also while nothing can be pressed: neither the page's `keys` nor scrolling gets it.
 - `choice(said, &chosen, options, go)` picks one of a few options; `go` gives each option's act or link. `Chosen::Required`
   always has its value among the options, and its lit option takes no touch when it is an act; `Chosen::Optional` may hold none,
   and the lit one sends whatever `go` gives it, which the caller makes the act that clears. `choice_of_lines` is the same
@@ -119,7 +114,7 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   panel exactly while the fold is open. `Edge::Foot(inset)` stands on the keyboard and has a grabber, and it covers
   the whole window. `Edge::Head` hangs under what stays at the head of the page (`data-head`) and ends above what
   stays at its foot (`data-foot`), so a bar and tabs stay free to press while it is open. It is therefore not
-  `aria-modal`, and Tab and the shortcuts reach the bar and the foot too. A bar inside a tile is a part of the page,
+  `aria-modal`, and Tab and the page's keys reach the bar and the foot too. A bar inside a tile is a part of the page,
   and the panel covers it. Escape, the scrim, the focus that goes in and comes back, and the way out are the same at
   both edges. How it moves is the browser's: it enters when it is drawn, follows a pull on its grabber (`pull.ts`: let
   go past `0.4` of its height, or flicked down, it is asked to shut), and leaves as a picture when it is gone

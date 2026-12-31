@@ -35,6 +35,7 @@ pub mod replica;
 pub mod scroll;
 pub mod state;
 pub mod still;
+pub mod stroke;
 pub mod subpatch;
 pub mod subs;
 #[cfg(feature = "host")]
@@ -50,7 +51,7 @@ pub use asks::{Answerable, Answerer, Asks, Handle, Kinded};
 #[cfg(feature = "host")]
 pub use at::{At, Frontier, ReadAt};
 pub use node::{
-    Attr, Key, Keying, Kids, Listener, Moment, Node, On, Picked, Printed, Run, Shortcut, Tag, When,
+    Attr, Key, Keying, Kids, Listener, Moment, Node, On, Picked, Printed, Run, Tag, When,
 };
 pub use paint::{Painter, stays};
 pub use parts::View;
@@ -60,6 +61,7 @@ pub use program::{Covered, Frame, Hearing, Program, Runtime, Sealed, Source, Ste
 #[cfg(feature = "host")]
 pub use scroll::Scroll;
 pub use still::{News, Path, Still, Window, still};
+pub use stroke::{Beat, Stroke, Struck};
 pub use subpatch::SubPatch;
 pub use subs::Subs;
 #[cfg(feature = "host")]

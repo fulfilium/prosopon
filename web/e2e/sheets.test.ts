@@ -275,8 +275,7 @@ phone.scene("the bar and the foot are free under a panel: a press, a key, Tab, a
     await page.waitFor(`document.querySelectorAll(".prosopon-sheet-layer").length === 1`);
     assert.deepEqual(await layers(), ["news"], "Escape shuts the sheet on top alone");
 
-    await page.evaluate(`(${BAR}.setAttribute("aria-keyshortcuts", "p"), document.activeElement.blur())`);
-    await page.press("p");
+    await pressBar();
     await gone();
   }
 });

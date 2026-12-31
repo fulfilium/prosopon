@@ -8,6 +8,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 
 use crate::part::{Names, PAGE};
+use crate::stroke::{Stroke, Struck};
 
 /// Closed: no `script`, `iframe` or `style`. The wire number is the index in `ALL`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -237,17 +238,6 @@ pub enum Attr {
     Data(&'static str),
 }
 
-/// A key for a button
-///
-/// It presses the button from anywhere on the page: it is what a page turner or a foot pedal sends.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Shortcut {
-    Space,
-    Enter,
-    PageUp,
-    PageDown,
-}
-
 /// A mark that nothing outside this module can make.
 #[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -333,11 +323,14 @@ pub enum On {
     Press,
     /// The finger or the key going down, reported as that [`Moment`].
     Down,
+    /// A key pressed anywhere on the page, reported as `Struck::print`; the next element is asked when the handler answers
+    /// none, and the browser has the key when none is left.
+    Stroke,
 }
 
 impl On {
     /// In the order of their codes.
-    pub const ALL: [On; 9] = [
+    pub const ALL: [On; 10] = [
         On::Click,
         On::Input,
         On::Submit,
@@ -347,6 +340,7 @@ impl On {
         On::Intent,
         On::Press,
         On::Down,
+        On::Stroke,
     ];
 
     #[must_use]
@@ -361,6 +355,7 @@ impl On {
             On::Intent => "intent",
             On::Press => "press",
             On::Down => "down",
+            On::Stroke => "stroke",
         }
     }
 
@@ -376,6 +371,7 @@ impl On {
             On::Intent => 6,
             On::Press => 7,
             On::Down => 8,
+            On::Stroke => 9,
         }
     }
 
@@ -391,6 +387,7 @@ impl On {
             6 => Some(On::Intent),
             7 => Some(On::Press),
             8 => Some(On::Down),
+            9 => Some(On::Stroke),
             _ => None,
         }
     }
@@ -400,7 +397,7 @@ impl On {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum When {
     /// At the click, as any button: a finger that slides off takes it back. Its time is the click's: a finger leaving, Space
-    /// coming up on a focused button, Enter or a named shortcut going down.
+    /// coming up on a focused button, Enter going down.
     Release,
     /// As the finger comes down, for a control that is played: nothing takes it back, and a scroll that starts on it
     /// presses it. Each finger that lands presses.
@@ -437,6 +434,8 @@ pub enum Listener<M> {
     Intent(Handler<String, M>),
     /// A button's act with the instant at which it acts.
     Press(When, Handler<Moment, M>),
+    /// `None` leaves the key to the next element that hears strokes, and then to the browser.
+    Stroke(Handler<Struck, Option<M>>),
 }
 
 /// What makes a message of an event: a value beside a function that holds nothing, so two can be compared. Every
@@ -499,6 +498,12 @@ impl<A: 'static, B: 'static> Handler<A, B> {
         Handler(Rc::new(Given { data, code }))
     }
 
+    /// `f` of what this one makes. Two are equal only as copies of one.
+    #[must_use]
+    pub fn map<C: 'static>(self, f: impl Fn(B) -> C + 'static) -> Handler<A, C> {
+        self.then(Rc::new(f))
+    }
+
     fn then<C: 'static>(self, then: Rc<dyn Fn(B) -> C>) -> Handler<A, C> {
         Handler(Rc::new(Then { first: self, then }))
     }
@@ -540,6 +545,7 @@ impl<M: Clone> Listener<M> {
             Listener::Toggle(f) => Some(f.call(!words.is_empty())),
             Listener::Files(f) => Some(f.call(Picked::read(&words))),
             Listener::Press(_, f) => Moment::read(&words).map(|m| f.call(m)),
+            Listener::Stroke(f) => Struck::read(&words).and_then(|s| f.call(s)),
         }
     }
 }
@@ -551,9 +557,8 @@ impl<M: 'static> Listener<M> {
             Listener::Click(m) => Listener::Click(f(m)),
             Listener::Submit(m) => Listener::Submit(f(m)),
             Listener::Input(h) => Listener::Input(h.then(g)),
-            Listener::Keydown(h) => {
-                Listener::Keydown(h.then(Rc::new(move |m: Option<M>| m.map(&*g))))
-            }
+            Listener::Keydown(h) => Listener::Keydown(h.map(move |m| m.map(&*g))),
+            Listener::Stroke(h) => Listener::Stroke(h.map(move |m| m.map(&*g))),
             Listener::Toggle(h) => Listener::Toggle(h.then(g)),
             Listener::Files(h) => Listener::Files(h.then(g)),
             Listener::Intent(h) => Listener::Intent(h.then(g)),
@@ -769,6 +774,7 @@ impl<M> Listener<M> {
             Listener::Intent(_) => On::Intent,
             Listener::Press(When::Release, _) => On::Press,
             Listener::Press(When::Down, _) => On::Down,
+            Listener::Stroke(_) => On::Stroke,
         }
     }
 
@@ -1147,6 +1153,13 @@ impl<M: 'static> El<M> {
         self.on(Listener::Files(Handler::new(data, f)))
     }
 
+    /// Hears each key pressed on the page that no field and no focused control keeps for itself; with Control, in a field
+    /// too. The elements the focus is in are asked first, from the inside out, and then the others in their order.
+    #[must_use]
+    pub fn strokes(self, f: impl Fn(Struck) -> Option<M> + 'static) -> Self {
+        self.on(Listener::Stroke(Handler::new((), |(), s| s).map(f)))
+    }
+
     /// A click on an intent inside it sends `f` of the intent's words.
     #[must_use]
     pub fn intent<D: Clone + Eq + 'static>(self, data: D, f: fn(D, String) -> M) -> Self {
@@ -1200,11 +1213,10 @@ impl<M> El<M> {
         self.on(Listener::Press(when, Handler::new(data, f)))
     }
 
-    /// The keys that press it.
+    /// Tells a screen reader the keys that do what this button does. [`El::strokes`] is what hears them.
     #[must_use]
-    pub fn shortcuts(self, keys: &[Shortcut]) -> Self {
-        // Each variant is spelled as `aria-keyshortcuts` names the key.
-        let said: Vec<String> = keys.iter().map(|k| format!("{k:?}")).collect();
+    pub fn shortcuts(self, keys: &[Stroke]) -> Self {
+        let said: Vec<String> = keys.iter().map(|k| k.aria()).collect();
         let value = (!said.is_empty()).then(|| said.join(" "));
         self.set(Attr::AriaKeyshortcuts(Listed(())), value)
     }

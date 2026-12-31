@@ -5,7 +5,7 @@ import files from "./files"
 import { code } from "./code"
 import { instant } from "./instant"
 import leaving from "./leaving"
-import { pressed, shortcuts } from "./press"
+import { pressed, strokes } from "./press"
 import stay from "./stay"
 
 export namespace painter {
@@ -98,7 +98,6 @@ export namespace painter {
     refresh: Refresh = () => false,
     layer: HTMLElement | null = null,
   ): T => {
-    shortcuts()
     const nodes = new Map<number, Node>([[0, root]])
     // A layered element's place among its siblings, and the element a place holds.
     const places = new Map<Node, Text>()
@@ -311,6 +310,10 @@ export namespace painter {
             const e = element(id)
             if (name === "press" || name === "down") {
               heard.set(`${id}:${name}`, pressed(e, name, moment => void report(id, on, String(moment), null)))
+              break
+            }
+            if (name === "stroke") {
+              heard.set(`${id}:${name}`, strokes(e, words => report(id, on, words, null)))
               break
             }
             // A submit is reported, never performed: the page decides where it goes. Files are read whole first (`files.ts`).
