@@ -130,6 +130,9 @@ pub struct Function {
     parameters: usize,
     code: Vec<u8>,
     locals: Vec<u8>,
+    /// The locals that have been taken, and those that may be taken again, with their types.
+    taken: Vec<(u8, Local)>,
+    free: Vec<(u8, Local)>,
 }
 
 impl Function {
@@ -138,16 +141,35 @@ impl Function {
             parameters: PARAMETERS,
             code: vec![],
             locals: vec![],
+            taken: vec![],
+            free: vec![],
         };
         (function, std::array::from_fn(|at| Local(whole(at))))
     }
 
     pub fn local(&mut self, lane: Lane, width: Width) -> Local {
-        self.locals.push(match width {
+        let kind = match width {
             Width::One => lane.of_value(),
             Width::Lanes => 0x7b,
-        });
-        Local(whole(self.parameters + self.locals.len() - 1))
+        };
+        let again = self.free.iter().rposition(|(free, _)| *free == kind);
+        let local = again.map_or_else(
+            || {
+                self.locals.push(kind);
+                Local(whole(self.parameters + self.locals.len() - 1))
+            },
+            |at| self.free.swap_remove(at).1,
+        );
+        self.taken.push((kind, local));
+        local
+    }
+
+    /// A body whose locals nothing reads after it, so that the code after it may take them again. So the ways of a branch,
+    /// which each have all their instructions, take about as many locals as one of them.
+    pub fn aside(&mut self, body: impl FnOnce(&mut Self)) {
+        let before = self.taken.len();
+        body(self);
+        self.free.extend(self.taken.drain(before..));
     }
 
     pub fn write(&mut self, instruction: Instruction) {

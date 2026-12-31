@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use super::bytes::{self, EIGHT, Function, Lane, Local, VECTOR, Width};
 use super::order::{self, Loop, Order, Step, Stretches};
-use super::rest::{Constants, Past};
+use super::versions::{Asks, Constants, Owner, Version, Versions, Whole};
 use super::{
     Address, Before, Begins, Blocks, Code, Compiles, Held, Holds, Joining, Row, Stage, Tables,
     counts, locals, row, width,
@@ -37,6 +37,12 @@ type Lanes = BTreeMap<Id, VecDeque<Vec<Local>>>;
 
 /// The layers that join runs of a loop.
 type Joins = BTreeMap<Id, Lengths>;
+
+/// The layers that join the places of a loop: in runs that end at its stretches, or all of them, which ends after it.
+struct Joined {
+    runs: Joins,
+    whole: Vec<Id>,
+}
 
 /// Where a loop leaves each layer.
 type Goes = BTreeMap<Id, Vec<Address>>;
@@ -75,7 +81,11 @@ impl Times {
                     Step::Loop(looped) => {
                         let layers = order::layers(&looped.steps).into_iter();
                         worked.extend(layers.map(|id| (id, *at)));
-                        asked.extend(looped.past.iter().map(|past| (past.asks, *at)));
+                        for whole in looped.versions.told() {
+                            let owners = whole.owners.asked().into_iter();
+                            asked.extend(owners.map(|owner| (owner.asks, *at)));
+                        }
+                        asked.extend(looped.versions.asked().into_iter().map(|id| (*id, *at)));
                         *at += 1;
                     }
                 }
@@ -124,7 +134,10 @@ struct Tick<'a, S: Compiles> {
     input: Local,
     output: Local,
     rows: BTreeMap<Id, Row>,
-    /// Where each loop that goes past runs remembers which stretches have their constants, by the first of its layers.
+    /// The layers that are one value in each place, whose row is that of their part.
+    shared: BTreeSet<Id>,
+    /// Where each loop that leaves constants in stretches remembers which version each was in last, by the first of its
+    /// layers.
     remember: BTreeMap<Id, Address>,
 }
 
@@ -150,6 +163,7 @@ pub(super) fn block<S: Compiles>(
         input,
         output,
         rows: BTreeMap::new(),
+        shared: BTreeSet::new(),
         remember: BTreeMap::new(),
     };
     let (cuts, mut leaves) = tick.keep(&mut function, kept);
@@ -298,6 +312,7 @@ impl<S: Compiles> Tick<'_, S> {
                     Holds::Each(function.local(lane, Width::Lanes))
                 }
                 (Shape::Each(one, _), Before::Nothing) if self.rows[&one].is_each(places) => {
+                    self.shared.insert(id);
                     self.rows[&one].held.clone()
                 }
                 (Shape::Each(..), Before::Nothing) if order::spread(self.table, id) => {
@@ -341,7 +356,10 @@ impl<S: Compiles> Tick<'_, S> {
         for looped in self.order.loops() {
             let maps = self.order.maps(self.table, looped);
             let stretches = Stretches::new(looped.places, maps.iter());
-            if let (Some(_), Some(stretches)) = (&looped.past, stretches) {
+            let versions = looped.versions.told();
+            let versions = versions.iter().flat_map(|whole| whole.owners.told());
+            let leaves = versions.into_iter().any(|version| !version.left.is_empty());
+            if let (true, Some(stretches)) = (leaves, stretches) {
                 let places = stretches.ends.len().next_multiple_of(EIGHT);
                 let at = row(Lane::Truth, places, end);
                 let (base, offset) = (self.state, at.start);
@@ -404,60 +422,248 @@ impl<S: Compiles> Tick<'_, S> {
             self.join(function, *id, self.state, Stage::Begin, &mut lanes);
             function.write(bytes::DROP);
         }
-        // One that joins places of resting runs alone has its value from them then, and ends in a run that is awake.
-        let past = looped.past.as_ref();
-        let (awake, joins): (Joins, Joins) = joins
-            .into_iter()
-            .partition(|(id, _)| past.is_some_and(|past| past.joined.contains_key(id)));
         // The loop is one run for a layer of one place, and the others end in it, by the runs of the stretches.
-        let (whole, joins): (Joins, Joins) = joins
+        let (whole, runs): (Joins, Joins) = joins
             .into_iter()
             .partition(|(id, _)| self.table.node(*id).places == 1);
-
-        let places = looped.places;
+        let joined = Joined {
+            runs,
+            whole: whole.into_keys().collect(),
+        };
         let maps = self.order.maps(self.table, looped);
-        if let Some(stretches) = Stretches::new(places, maps.iter()) {
+        let stretches = Stretches::new(looped.places, maps.iter());
+        self.ask_whole(
+            function,
+            goes,
+            looped,
+            &looped.versions,
+            stretches.as_ref(),
+            &joined,
+            &mut lanes,
+        );
+    }
+
+    /// Asks the truths of the whole circuit, and has the loop for each answer.
+    #[expect(clippy::too_many_arguments, reason = "they are one loop's")]
+    fn ask_whole(
+        &self,
+        function: &mut Function,
+        goes: &Goes,
+        looped: &Loop,
+        versions: &Versions,
+        stretches: Option<&Stretches>,
+        joined: &Joined,
+        lanes: &mut Lanes,
+    ) {
+        match versions {
+            Asks::Told(whole) => function.aside(|function| {
+                self.whole(function, goes, looped, whole, stretches, joined, lanes);
+            }),
+            Asks::Ask(truth, next) => {
+                let row = &self.rows[truth];
+                row.value().get(function, row.lane, 0);
+                let [not, so] = &**next;
+                function.open();
+                self.ask_whole(function, goes, looped, so, stretches, joined, lanes);
+                function.otherwise();
+                self.ask_whole(function, goes, looped, not, stretches, joined, lanes);
+                function.close();
+            }
+        }
+    }
+
+    /// The loop when the truths of the whole circuit have their answers.
+    #[expect(clippy::too_many_arguments, reason = "they are one loop's")]
+    fn whole(
+        &self,
+        function: &mut Function,
+        goes: &Goes,
+        looped: &Loop,
+        whole: &Whole,
+        stretches: Option<&Stretches>,
+        joined: &Joined,
+        lanes: &mut Lanes,
+    ) {
+        let places = looped.places;
+        let heard = match &whole.owners {
+            Asks::Told(version) => version,
+            Asks::Ask(..) => whole.owners.told()[0],
+        };
+        if let Some(stretches) = stretches {
             let (place, stretch) = (function.zero(), function.zero());
             function.until(place, places, |function| {
                 let end = self.look_up(function, &stretches.ends, stretch, 0);
                 let at = Stretch {
-                    of: &stretches,
+                    of: stretches,
                     at: stretch,
                     place,
                     end,
                 };
-                if let Some(past) = past {
-                    let run = self.run(function, &stretches.runs(&past.runs), stretch, 0);
-                    let asks = &self.rows[&past.asks];
-                    let truth = asks.value().at(function, run, asks.lane);
-                    truth.get(function, asks.lane, 0);
-                    if !past.rests {
-                        function.write(bytes::I32_IS_ZERO);
-                    }
-                    function.open();
-                    self.rest(function, goes, looped, past, &at, &mut lanes);
-                    function.otherwise();
-                    let Address { base, offset } = self.remembers(function, looped, stretch);
-                    function.store(Lane::Truth, Width::One, base, offset, |function| {
-                        function.i32(0);
-                    });
-                    let tick = self.with(&past.awake);
-                    tick.stretch(function, goes, &looped.steps, &at, &mut lanes);
-                    tick.ends(function, goes, awake, &at, &mut lanes);
-                    function.close();
-                } else {
-                    self.stretch(function, goes, &looped.steps, &at, &mut lanes);
-                }
-                self.ends(function, goes, joins, &at, &mut lanes);
+                self.ask_owners(function, goes, looped, &whole.owners, &at, joined, lanes);
                 function.further(stretch, 1);
             });
+        } else if let Asks::Told(version) = &whole.owners {
+            // Without runs there is no owner to ask.
+            let tick = self.with(&version.constants);
+            if !version.steps.is_empty() {
+                function.over(places, |function, place| {
+                    tick.round(function, goes, &version.steps, place, lanes);
+                });
+            }
+            if !version.left.is_empty() {
+                let place = function.zero();
+                tick.leave_constants(function, goes, &version.left, place, places);
+            }
+        }
+        let tick = self.with(&heard.constants);
+        for id in &joined.whole {
+            if let Some(bytes) = whole.joined.get(id) {
+                function.constant(self.rows[id].lane, Width::One, bytes);
+                tick.leave_joined(function, goes, *id, self.state);
+            } else {
+                self.end(function, goes, *id, self.state, lanes);
+            }
+        }
+    }
+
+    /// Asks the truths of owners at a stretch, and works it out for each answer.
+    #[expect(clippy::too_many_arguments, reason = "they are one loop's")]
+    fn ask_owners(
+        &self,
+        function: &mut Function,
+        goes: &Goes,
+        looped: &Loop,
+        owners: &Asks<Owner, Version>,
+        at: &Stretch,
+        joined: &Joined,
+        lanes: &mut Lanes,
+    ) {
+        match owners {
+            Asks::Told(version) => function.aside(|function| {
+                self.version(function, goes, looped, version, at, joined, lanes);
+            }),
+            Asks::Ask(owner, next) => {
+                let run = self.run(function, &at.of.runs(&owner.runs), at.at, 0);
+                let asks = &self.rows[&owner.asks];
+                let truth = asks.value().at(function, run, asks.lane);
+                truth.get(function, asks.lane, 0);
+                let [not, so] = &**next;
+                function.open();
+                self.ask_owners(function, goes, looped, so, at, joined, lanes);
+                function.otherwise();
+                self.ask_owners(function, goes, looped, not, at, joined, lanes);
+                function.close();
+            }
+        }
+    }
+
+    /// A stretch when all that the loop asks has its answer.
+    #[expect(clippy::too_many_arguments, reason = "they are one loop's")]
+    fn version(
+        &self,
+        function: &mut Function,
+        goes: &Goes,
+        looped: &Loop,
+        version: &Version,
+        at: &Stretch,
+        joined: &Joined,
+        lanes: &mut Lanes,
+    ) {
+        let tick = self.with(&version.constants);
+        // What stands at one place from tick to tick is left there by the first tick of the ticks of one version that come one
+        // after another.
+        let to = |stays: bool| {
+            let goes = goes.iter().map(|(id, to)| {
+                let to = to.iter().filter(|to| (to.base == self.state) == stays);
+                (*id, to.copied().collect())
+            });
+            goes.collect::<Goes>()
+        };
+        // Where the stretch begins, for what is left there after its rounds have read what it held.
+        let start = |function: &mut Function| {
+            let place = function.local(Lane::Truth, Width::One);
+            function.get(at.place);
+            function.set(place);
+            place
+        };
+        let (state, output) = (start(function), start(function));
+        if version.steps.is_empty() {
+            function.get(at.end);
+            function.set(at.place);
         } else {
-            function.over(places, |function, place| {
-                self.round(function, goes, &looped.steps, place, &mut lanes);
+            tick.stretch(function, goes, &version.steps, at, lanes);
+        }
+        if let Some(remember) = self.remember.get(&order::layers(&looped.steps)[0]) {
+            let Address { base, offset } = remember.at(function, at.at, Lane::Truth);
+            function.load(Lane::Truth, Width::One, base, offset);
+            function.i32(version.number);
+            function.write(bytes::I32_DIFFERS);
+            function.when(|function| {
+                function.store(Lane::Truth, Width::One, base, offset, |function| {
+                    function.i32(version.number);
+                });
+                tick.leave_constants(function, &to(true), &version.left, state, at.end);
             });
         }
-        for id in whole.into_keys() {
-            self.end(function, goes, id, self.state, &mut lanes);
+        tick.leave_constants(function, &to(false), &version.left, output, at.end);
+        // A sum without a round has its value at the end of its run.
+        let known = joined.runs.iter().filter_map(|(id, runs)| {
+            let bytes = version.joined.get(id)?;
+            Some((*id, bytes, at.of.runs(runs)))
+        });
+        for (id, bytes, runs) in known {
+            tick.at_the_end(function, &runs, at, |function, run| {
+                function.constant(self.rows[&id].lane, Width::One, bytes);
+                tick.leave_joined(function, goes, id, run);
+            });
+        }
+        let ends = order::joins(&version.steps);
+        let ends = ends.into_keys().filter_map(|id| {
+            let runs = joined.runs.get(&id)?;
+            Some((id, runs.clone()))
+        });
+        tick.ends(function, goes, ends.collect(), at, lanes);
+    }
+
+    /// Puts the constants of these layers where the loop leaves them, from `place` to `end`.
+    fn leave_constants(
+        &self,
+        function: &mut Function,
+        goes: &Goes,
+        layers: &[Id],
+        place: Local,
+        end: impl Into<bytes::Count>,
+    ) {
+        let rows = layers.iter().copied();
+        let rows = rows.filter(|id| goes.get(id).is_some_and(|to| !to.is_empty()));
+        let rows: Vec<Id> = rows.collect();
+        if !rows.is_empty() {
+            function.until(place, end, |function| {
+                for id in &rows {
+                    self.store(function, goes, *id, place);
+                }
+                function.further(place, EIGHT);
+            });
+        }
+    }
+
+    /// `body` for the run of a map that a stretch is in, when the stretch is the last of the run.
+    fn at_the_end(
+        &self,
+        function: &mut Function,
+        runs: &Vec<usize>,
+        at: &Stretch,
+        body: impl FnOnce(&mut Function, Local),
+    ) {
+        let run = self.run(function, runs, at.at, 0);
+        if counts(runs) {
+            body(function, run);
+        } else {
+            let next = self.run(function, runs, at.at, 1);
+            function.get(run);
+            function.get(next);
+            function.write(bytes::I32_DIFFERS);
+            function.when(|function| body(function, run));
         }
     }
 
@@ -471,9 +677,25 @@ impl<S: Compiles> Tick<'_, S> {
         }
         Tick {
             rows,
+            shared: self.shared.clone(),
             remember: self.remember.clone(),
             ..*self
         }
+    }
+
+    /// What a layer hears in this tick: a choice on a constant truth hears one side.
+    fn hears(&self, id: Id) -> Vec<(Id, Option<Lengths>)> {
+        if let Shape::Choose {
+            when,
+            then,
+            otherwise,
+        } = self.table.node(id).shape()
+            && let Some(Holds::Constant(when)) = self.rows.get(&when).map(|row| &row.held)
+        {
+            let side = if bool::of(when) { then } else { otherwise };
+            return vec![(side, None)];
+        }
+        self.table.hears(id)
     }
 
     /// The instructions of one round of a loop.
@@ -488,7 +710,7 @@ impl<S: Compiles> Tick<'_, S> {
         let layers = order::layers(steps);
         let joins = order::joins(steps);
         let heard = layers.iter().flat_map(|id| {
-            let hears = self.table.hears(*id).into_iter();
+            let hears = self.hears(*id).into_iter();
             let hears = hears.filter(|(_, runs)| runs.is_none() || joins.contains_key(id));
             hears.map(|(part, _)| part)
         });
@@ -511,7 +733,7 @@ impl<S: Compiles> Tick<'_, S> {
     ) {
         for id in self.order.owned_in(self.table, steps) {
             let (owners, runs) = &self.order.owned[&id];
-            // It is no local where the loop goes past runs by this very truth.
+            // It is no local when the loop asked this very truth.
             if let Holds::Each(local) = self.rows[&id].held {
                 let run = self.run(function, &at.of.runs(runs), at.at, 0);
                 let owners = &self.rows[owners];
@@ -541,115 +763,12 @@ impl<S: Compiles> Tick<'_, S> {
             by_runs.entry(at.of.runs(&runs)).or_default().push(id);
         }
         for (runs, joins) in by_runs {
-            let run = self.run(function, &runs, at.at, 0);
-            let mut end = |function: &mut Function| {
+            self.at_the_end(function, &runs, at, |function, run| {
                 for id in &joins {
                     self.end(function, goes, *id, run, lanes);
                 }
-            };
-            if counts(&runs) {
-                end(function);
-            } else {
-                let next = self.run(function, &runs, at.at, 1);
-                function.get(run);
-                function.get(next);
-                function.write(bytes::I32_DIFFERS);
-                function.when(end);
-            }
-        }
-    }
-
-    /// Goes past a stretch of a run at rest. A row that stands at one place from tick to tick has its constants from the first
-    /// of the ticks at rest one after another.
-    fn rest(
-        &self,
-        function: &mut Function,
-        goes: &Goes,
-        looped: &Loop,
-        past: &Past,
-        at: &Stretch,
-        lanes: &mut Lanes,
-    ) {
-        let tick = self.with(&past.at_rest);
-        let to = |stays: bool| {
-            let goes = goes.iter().map(|(id, to)| {
-                let to = to.iter().filter(|to| (to.base == self.state) == stays);
-                (*id, to.copied().collect())
-            });
-            goes.collect::<Goes>()
-        };
-        let Address { base, offset } = self.remembers(function, looped, at.at);
-        function.load(Lane::Truth, Width::One, base, offset);
-        function.write(bytes::I32_IS_ZERO);
-        function.when(|function| {
-            function.store(Lane::Truth, Width::One, base, offset, |function| {
-                function.i32(1);
-            });
-            tick.leave_constants(function, &to(true), looped, past, at);
-        });
-        tick.leave_constants(function, &to(false), looped, past, at);
-        // The constant comes to a lane as often as it does in a round, whatever joining it once more would change.
-        let added = order::joins(&looped.steps).into_keys();
-        let added = added.filter(|id| !past.joined.contains_key(id));
-        // Nobody hears one now whose parts are not all constant.
-        let is_constant = |part: &Id| past.at_rest.contains_key(part);
-        let added = added.filter(|id| self.table.parts(*id).iter().all(is_constant));
-        let added: Vec<Id> = added.collect();
-        if added.is_empty() {
-            function.get(at.end);
-            function.set(at.place);
-        } else {
-            function.until(at.place, at.end, |function| {
-                for id in added {
-                    tick.join(function, id, at.place, Stage::Round, lanes);
-                    function.write(bytes::DROP);
-                }
-                function.further(at.place, EIGHT);
             });
         }
-    }
-
-    /// Puts what is constant in a stretch at rest where the loop leaves it.
-    fn leave_constants(
-        &self,
-        function: &mut Function,
-        goes: &Goes,
-        looped: &Loop,
-        past: &Past,
-        at: &Stretch,
-    ) {
-        let joins = order::joins(&looped.steps);
-        let rows = order::layers(&looped.steps).into_iter();
-        let rows = rows.filter(|id| past.at_rest.contains_key(id));
-        let rows = rows.filter(|id| goes.get(id).is_some_and(|to| !to.is_empty()));
-        let rows: Vec<Id> = rows.collect();
-        if !rows.is_empty() {
-            let place = function.local(Lane::Truth, Width::One);
-            function.get(at.place);
-            function.set(place);
-            function.until(place, at.end, |function| {
-                for id in &rows {
-                    self.store(function, goes, *id, place);
-                }
-                function.further(place, EIGHT);
-            });
-        }
-        // A layer of one place has a local for it too.
-        let joined = past.joined.iter().filter(|(id, _)| {
-            let left = goes.get(id).is_some_and(|to| !to.is_empty());
-            left || width(self.rows[id].places) == Width::One
-        });
-        for (id, bytes) in joined {
-            let run = self.run(function, &at.of.runs(&joins[id]), at.at, 0);
-            function.constant(self.rows[id].lane, Width::One, bytes);
-            self.leave_joined(function, goes, *id, run);
-        }
-    }
-
-    /// Where a loop remembers whether a stretch has its constants: 1 when it was at rest the last time.
-    fn remembers(&self, function: &mut Function, looped: &Loop, stretch: Local) -> Address {
-        let at = self.remember[&order::layers(&looped.steps)[0]];
-        at.at(function, stretch, Lane::Truth)
     }
 
     /// Leaves eight places of a layer from `first` on.
@@ -738,7 +857,7 @@ impl<S: Compiles> Tick<'_, S> {
         let locals: &[Local] = match (&row.held, node.shape()) {
             // What it holds is a constant, or the value of its one part.
             (Holds::Constant(_), _) => &[],
-            (_, Shape::Each(one, _)) if self.rows[&one].is_each(row.places) => &[],
+            (_, Shape::Each(..)) if self.shared.contains(&id) => &[],
             (Holds::Each(local), _) => std::slice::from_ref(local),
             (Holds::Locals(locals) | Holds::Memory(_, locals), _) => locals,
         };
