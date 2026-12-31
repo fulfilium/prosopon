@@ -225,13 +225,13 @@ fn steps<S: Compiles>(
     let heard = worth_a_test(table, &all);
     let in_loop = |truth: Id| table.node(truth).places != 1 && over(truth).is_some();
     let stands = |id: Id| over(id).filter(|_| !owned.contains_key(&id));
-    // A loop asks the truths of one place itself, so its layers stand in no test of them.
+    // A loop stands in no test: it asks some truths of one place itself, and tests the others in its rounds.
     let outside = |id: Id, truth: Id| stands(id).is_none() && !in_loop(truth);
     let mut steps = in_order(table, sizes, &heard, outside, stands);
     each_loop(&mut steps, &|looped| {
         let layers = layers(&looped.steps).into_iter();
         let inside = layers.map(|id| (id, heard[&id].clone())).collect();
-        looped.steps = in_order(table, sizes, &inside, |_, truth| in_loop(truth), |_| None);
+        looped.steps = in_order(table, sizes, &inside, |_, _| true, |_| None);
         looped.versions = versions::versions(table, &all, roots, &looped.steps, looped.places);
     });
     steps

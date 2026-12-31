@@ -176,10 +176,10 @@ the letters of a text in disorder.
 and `y` at the others, and nothing else: at such a tick the other side has no part in any value. So the equations already
 say when `x` is not wanted, and the language needs no word for it. `every 512th sample then … else x` is a signal that the
 program counts with a delay, and a partial that is silent is `x[n] = if sounds[key[n]] then … else 0`, because a number
-that decays never arrives at 0. Where the truth is one of the whole circuit, or one of the owner of a run of places, a
-compiled circuit can ask it once and work the side out only where it holds. §8 says when it does: where that saves enough, and
-for an owner where the runs are long. This is a question about one tick and not about a
-history: what a delay gave before does not matter.
+that decays never arrives at 0. A compiled circuit does not work out a side on a truth of the whole circuit where the
+truth does not hold. One on a truth of the owner of a run of places it leaves out where the runs are long or the side is
+large. §8 says what that costs. This is a question about one tick and not about a history: what a delay gave before does
+not matter.
 
 A sum need not walk terms that are all chosen by a truth that is asked: `sum(if t[key[n]] then x[n] else z, n)` is
 `if t[k] then sum(x[n], n) else sum(z, n)`, bit for bit. Here `sum(z, n)` is `-0` where `z` is `-0`, for a sum of no terms
@@ -602,6 +602,10 @@ A truth is asked only where the answer saves eight vectors of a round or more, o
 truths at most on the way to one version of its code, so it has eight at most. Which of them it asks first is the one that
 saves most.
 
+A truth that a loop does not ask is tested in its rounds, as the sides of several places are. So a side on a truth of the
+whole circuit that is not wanted still is not worked out: it costs one test for eight places, however many such truths a
+circuit has. A sum of such terms is still added up.
+
 **The bytes have the types of the circuit.** `Compiled<S, F>` keeps the faces of its circuit. For the face at a clock,
 `write` puts an input into the bytes of one tick, and `read` takes an output from them, both by the walk over arrays and
 tuples that `step` takes. So, for each history of ticks of the clocks of a circuit,
@@ -758,7 +762,7 @@ circuit.
 7. Done: a loop goes past a run whose owner is silent (§4, §8). It brought no function, no type and no construct: the author
    writes an `if` on the truth of the owner. The 88 keys take 0.9 µs a tick at rest and 2.5 with ten of them held, where
    they took 8 (§7). With all dampers up nothing rests and they take 8.9. The same rule now serves a truth of the whole
-   circuit and a sum beside other work: an `if` on one costs one test where the side is not wanted (§8).
+   circuit and a sum beside other work: an `if` on one saves its side where it is not wanted (§8).
 
 ## 10. Not taken
 
