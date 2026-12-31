@@ -349,8 +349,8 @@ impl<S: Compiles> Tick<'_, S> {
         (goes, end)
     }
 
-    /// Finds room from `end` on for what loops remember of runs at rest, and says that they know nothing. A block begins so, and
-    /// it does not matter who changed the state before it.
+    /// Finds room from `end` on for the versions that loops remember of their stretches, and says that they know none. A block
+    /// begins so, and it does not matter who changed the state before it.
     fn forget(&mut self, function: &mut Function, mut end: usize) -> usize {
         let begin = end.next_multiple_of(VECTOR);
         for looped in self.order.loops() {
@@ -359,8 +359,10 @@ impl<S: Compiles> Tick<'_, S> {
             let versions = looped.versions.told();
             let versions = versions.iter().flat_map(|whole| whole.owners.told());
             let leaves = versions.into_iter().any(|version| !version.left.is_empty());
-            if let (true, Some(stretches)) = (leaves, stretches) {
-                let places = stretches.ends.len().next_multiple_of(EIGHT);
+            if leaves {
+                // A loop without runs is one stretch.
+                let count = stretches.map_or(1, |stretches| stretches.ends.len());
+                let places = count.next_multiple_of(EIGHT);
                 let at = row(Lane::Truth, places, end);
                 let (base, offset) = (self.state, at.start);
                 let first = order::layers(&looped.steps)[0];
@@ -485,10 +487,6 @@ impl<S: Compiles> Tick<'_, S> {
         lanes: &mut Lanes,
     ) {
         let places = looped.places;
-        let heard = match &whole.owners {
-            Asks::Told(version) => version,
-            Asks::Ask(..) => whole.owners.told()[0],
-        };
         if let Some(stretches) = stretches {
             let (place, stretch) = (function.zero(), function.zero());
             function.until(place, places, |function| {
@@ -510,16 +508,21 @@ impl<S: Compiles> Tick<'_, S> {
                     tick.round(function, goes, &version.steps, place, lanes);
                 });
             }
-            if !version.left.is_empty() {
-                let place = function.zero();
-                tick.leave_constants(function, goes, &version.left, place, places);
-            }
+            let (stretch, state, output) = (function.zero(), function.zero(), function.zero());
+            tick.leave_known(
+                function,
+                goes,
+                looped,
+                version,
+                stretch,
+                [state, output],
+                places,
+            );
         }
-        let tick = self.with(&heard.constants);
         for id in &joined.whole {
             if let Some(bytes) = whole.joined.get(id) {
                 function.constant(self.rows[id].lane, Width::One, bytes);
-                tick.leave_joined(function, goes, *id, self.state);
+                self.leave_joined(function, goes, *id, self.state);
             } else {
                 self.end(function, goes, *id, self.state, lanes);
             }
@@ -570,15 +573,6 @@ impl<S: Compiles> Tick<'_, S> {
         lanes: &mut Lanes,
     ) {
         let tick = self.with(&version.constants);
-        // What stands at one place from tick to tick is left there by the first tick of the ticks of one version that come one
-        // after another.
-        let to = |stays: bool| {
-            let goes = goes.iter().map(|(id, to)| {
-                let to = to.iter().filter(|to| (to.base == self.state) == stays);
-                (*id, to.copied().collect())
-            });
-            goes.collect::<Goes>()
-        };
         // Where the stretch begins, for what is left there after its rounds have read what it held.
         let start = |function: &mut Function| {
             let place = function.local(Lane::Truth, Width::One);
@@ -586,26 +580,14 @@ impl<S: Compiles> Tick<'_, S> {
             function.set(place);
             place
         };
-        let (state, output) = (start(function), start(function));
+        let starts = [start(function), start(function)];
         if version.steps.is_empty() {
             function.get(at.end);
             function.set(at.place);
         } else {
             tick.stretch(function, goes, &version.steps, at, lanes);
         }
-        if let Some(remember) = self.remember.get(&order::layers(&looped.steps)[0]) {
-            let Address { base, offset } = remember.at(function, at.at, Lane::Truth);
-            function.load(Lane::Truth, Width::One, base, offset);
-            function.i32(version.number);
-            function.write(bytes::I32_DIFFERS);
-            function.when(|function| {
-                function.store(Lane::Truth, Width::One, base, offset, |function| {
-                    function.i32(version.number);
-                });
-                tick.leave_constants(function, &to(true), &version.left, state, at.end);
-            });
-        }
-        tick.leave_constants(function, &to(false), &version.left, output, at.end);
+        tick.leave_known(function, goes, looped, version, at.at, starts, at.end);
         // A sum without a round has its value at the end of its run.
         let known = joined.runs.iter().filter_map(|(id, runs)| {
             let bytes = version.joined.get(id)?;
@@ -623,6 +605,43 @@ impl<S: Compiles> Tick<'_, S> {
             Some((id, runs.clone()))
         });
         tick.ends(function, goes, ends.collect(), at, lanes);
+    }
+
+    /// Leaves what a version of a loop knows without a round, in a stretch whose rounds are done. What stands at one place
+    /// from tick to tick is left there by the first tick of the ticks of one version that come one after another, and what
+    /// stands elsewhere at each tick by each. `starts` has a local with the first place of the stretch for each of the two.
+    #[expect(clippy::too_many_arguments, reason = "they are one stretch's")]
+    fn leave_known(
+        &self,
+        function: &mut Function,
+        goes: &Goes,
+        looped: &Loop,
+        version: &Version,
+        stretch: Local,
+        starts: [Local; 2],
+        end: impl Into<bytes::Count> + Copy,
+    ) {
+        let to = |stays: bool| {
+            let goes = goes.iter().map(|(id, to)| {
+                let to = to.iter().filter(|to| (to.base == self.state) == stays);
+                (*id, to.copied().collect())
+            });
+            goes.collect::<Goes>()
+        };
+        let [state, output] = starts;
+        if let Some(remember) = self.remember.get(&order::layers(&looped.steps)[0]) {
+            let Address { base, offset } = remember.at(function, stretch, Lane::Truth);
+            function.load(Lane::Truth, Width::One, base, offset);
+            function.i32(version.number);
+            function.write(bytes::I32_DIFFERS);
+            function.when(|function| {
+                function.store(Lane::Truth, Width::One, base, offset, |function| {
+                    function.i32(version.number);
+                });
+                self.leave_constants(function, &to(true), &version.left, state, end);
+            });
+        }
+        self.leave_constants(function, &to(false), &version.left, output, end);
     }
 
     /// Puts the constants of these layers where the loop leaves them, from `place` to `end`.

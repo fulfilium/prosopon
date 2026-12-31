@@ -349,29 +349,46 @@ where
     let (mut run, mut plays) = (circuit.start(), Plays::new(&compiled));
     let mut sound = Runner::new(grow::Sound);
     let mut gave = vec![];
-    for input in given {
-        let mut bytes = vec![0xff; compiled.clocks[0].inputs.size];
-        compiled.write::<grow::Sound, Only>(*input, &mut bytes);
-        let out = plays.block(0, &bytes, 1);
-        let read = bits(compiled.read::<grow::Sound, Only>(&out));
-        let ran = bits(run.step(sound.tick(), *input));
-        prop_assert_eq!(&read, &ran);
-        gave.push(ran);
+    // Blocks of several ticks, so that a loop finds what an earlier tick of the block left.
+    for block in given.chunks(3) {
+        let clock = &compiled.clocks[0];
+        let mut bytes = vec![0xff; block.len() * clock.inputs.size];
+        for (input, record) in block.iter().zip(bytes.chunks_mut(clock.inputs.size)) {
+            compiled.write::<grow::Sound, Only>(*input, record);
+        }
+        let out = plays.block(0, &bytes, block.len());
+        for (input, record) in block.iter().zip(out.chunks(clock.outputs.size)) {
+            let read = bits(compiled.read::<grow::Sound, Only>(record));
+            let ran = bits(run.step(sound.tick(), *input));
+            prop_assert_eq!(&read, &ran);
+            gave.push(ran);
+        }
     }
     Ok(gave)
 }
 
-type Places = On<grow::Sound, Owned, (([f32; 96], [f32; 4]), ([f32; 4], [f32; 4]), [f32; 4])>;
+type Places = On<
+    grow::Sound,
+    Owned,
+    (
+        ([f32; 96], [f32; 4]),
+        ([f32; 4], [f32; 4]),
+        ([f32; 4], [f32; 32]),
+    ),
+>;
 type Summed = On<grow::Sound, Owned, [f32; 4]>;
 
 /// The sum of work that each owner's truth chooses, place by place, with what else reads such a truth: a choice inside one
 /// on another truth, a sum of `+0.0` where the truth does not hold, a row that a delay keeps, and a truth of the whole.
 fn chosen_places() -> Circuit<Numbers, Places> {
-    let names = (("nested", "sum"), ("plus", "kept"), "whole");
+    let names = (("nested", "sum"), ("plus", "kept"), ("whole", "later"));
     Circuit::<Numbers, Places>::new(
         "places",
         (("x", "a", "b", "w"), names),
         |p, (x, a, b, w)| {
+            // A loop without runs, whose delay has a known value while the truth of the whole does not hold.
+            let small = (0..6).fold(x, |x, _| x * x + 0.25);
+            let later = p.feedback(delay(1.0), |was| (choose(w.each(), small, 0.0), was));
             let owners = owners();
             let x = x.along(&wide());
             let work = (0..6).fold(x, |x, _| x * x + 0.5);
@@ -386,7 +403,7 @@ fn chosen_places() -> Circuit<Numbers, Places> {
                 (next, next.sums(&owners))
             });
             let whole = choose(w.each(), work - 1.0, -0.0).sums(&owners);
-            ((nested, sum), (plus, kept), whole)
+            ((nested, sum), (plus, kept), (whole, later))
         },
     )
 }
@@ -429,11 +446,12 @@ fn a_sum_of_chosen_places_is_the_choice_of_the_sum() {
     TestRunner::new(ProptestConfig::with_cases(100))
         .run(&given, |given| {
             let four = |four: [f32; 4]| four.map(f32::to_bits).to_vec();
-            let sums = bits_of(&places, &given, |(nested, (plus, kept), whole)| {
+            let sums = bits_of(&places, &given, |(nested, (plus, kept), (whole, later))| {
                 let (nested, sum) = nested;
                 let mut all = four(sum);
                 all.extend(nested.map(f32::to_bits));
                 all.extend([plus, kept, whole].into_iter().flat_map(four));
+                all.extend(later.map(f32::to_bits));
                 all
             })?;
             let chosen = bits_of(&owners, &given, four)?;

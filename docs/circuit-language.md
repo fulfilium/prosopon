@@ -177,10 +177,11 @@ and `y` at the others, and nothing else: at such a tick the other side has no pa
 say when `x` is not wanted, and the language needs no word for it. `every 512th sample then … else x` is a signal that the
 program counts with a delay, and a partial that is silent is `x[n] = if sounds[key[n]] then … else 0`, because a number
 that decays never arrives at 0. Where the truth is one of the whole circuit, or one of the owner of a run of places, a
-compiled circuit asks it once and works the side out where it holds (§8). This is a question about one tick and not about a
+compiled circuit can ask it once and work the side out only where it holds. §8 says when it does: where that saves enough, and
+for an owner where the runs are long. This is a question about one tick and not about a
 history: what a delay gave before does not matter.
 
-A sum does not walk terms that are all chosen by such a truth: `sum(if t[key[n]] then x[n] else z, n)` is
+A sum need not walk terms that are all chosen by a truth that is asked: `sum(if t[key[n]] then x[n] else z, n)` is
 `if t[k] then sum(x[n], n) else sum(z, n)`, bit for bit. Here `sum(z, n)` is `-0` where `z` is `-0`, for a sum of no terms
 is `-0`, and `+0` where `z` is `0` and the run has places. The compiler finds which it is with the code of the run, and
 assumes nothing of the other values. `x * 0` is no constant while `x` is not known: `x` may be infinite or not a number,
