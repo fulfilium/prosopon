@@ -335,10 +335,11 @@ where
 /// run's kept value of the tick before, so the loop may not write the new one before the last place that reads it.
 #[test]
 fn a_loop_reads_what_it_keeps_before_it_writes_it() -> Result<(), TestCaseError> {
+    type One = On<grow::Sound, f32, f32>;
+    type Called = On<grow::Sound, f32, [f32; 3]>;
     // By halves, each run is read up to where its sum ends. By the first run, the first sum ends before that.
     for read in [[24, 24], [48, 0]] {
-        type Summed = On<grow::Sound, f32, f32>;
-        agree(&Circuit::<Numbers, Summed>::new(
+        agree(&Circuit::<Numbers, One>::new(
             "late",
             ("x", "total"),
             |p, x| {
@@ -352,9 +353,7 @@ fn a_loop_reads_what_it_keeps_before_it_writes_it() -> Result<(), TestCaseError>
     }
     // A call at three places reads by runs of its own, one copy after another. The second copy reads the second kept
     // value up to the place 96, and the second sum ends at 72.
-    type One = On<grow::Sound, f32, f32>;
     let spread = Circuit::<Numbers, One>::new("spread", ("y", "sum"), |_, y| y.each::<48>().sum());
-    type Called = On<grow::Sound, f32, [f32; 3]>;
     agree(&Circuit::<Numbers, Called>::new(
         "copies",
         ("x", "sums"),
