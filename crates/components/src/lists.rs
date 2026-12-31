@@ -300,16 +300,8 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             |_, m: ()| m,
         )
     };
-    let drawn = |answered, people: &People, empty: Empty<()>| {
-        rows(
-            people
-                .iter()
-                .map(|(k, (name, _))| (format!("person-{k}"), crate::label(*name))),
-        )
-        .answered(answered, empty)
-    };
     let none = BTreeMap::new();
-    crate::catalogue::states(
+    let mut states = crate::catalogue::states(
         "list",
         [
             ("loading", plain(Answered::Waiting, &none)),
@@ -334,51 +326,58 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                 ),
             ),
             ("rows", plain(Answered::In, &people)),
+            ("grouped loading", by_group(Answered::Waiting, &none)),
+            ("grouped empty", by_group(Answered::In, &none)),
+            ("grouped rows", by_group(Answered::In, &people)),
+        ],
+    );
+    states.extend(drawn_and_waiting());
+    states
+}
+
+/// Rows that a page drew itself, and a wait under a field.
+fn drawn_and_waiting() -> Vec<Catalogued> {
+    let drawn = |answered, names: &[&str], empty: Empty<()>| {
+        rows(names.iter().map(|name| (*name, crate::label(*name)))).answered(answered, empty)
+    };
+    let clear = || {
+        Empty::Press(
+            "Nothing matches.".into(),
+            "Clear".into(),
+            Go::Link("#/".into()),
+        )
+    };
+    let find = crate::Field::new("find", "Find", crate::Keyed::Line { most: None }, "Ada");
+    crate::catalogue::states(
+        "list",
+        [
             (
                 "a region under a field, waiting",
                 column([
-                    (
-                        "find",
-                        crate::field(
-                            &crate::Field::new(
-                                "find",
-                                "Find",
-                                crate::Keyed::Line { most: None },
-                                "Ada",
-                            ),
-                            |_| (),
-                        ),
-                    ),
+                    ("find", crate::field(&find, |_| ())),
                     ("found", waiting("Loading\u{2026}")),
                 ]),
             ),
             (
                 "drawn rows, loading",
-                drawn(Answered::Waiting, &none, "No people yet.".into()),
+                drawn(Answered::Waiting, &[], "No people yet.".into()),
             ),
             (
                 "drawn rows, empty",
-                drawn(Answered::In, &none, "No people yet.".into()),
+                drawn(Answered::In, &[], "No people yet.".into()),
             ),
             (
                 "drawn rows, empty with a press",
-                drawn(
-                    Answered::In,
-                    &none,
-                    Empty::Press(
-                        "Nothing matches.".into(),
-                        "Clear".into(),
-                        Go::Link("#/".into()),
-                    ),
-                ),
+                drawn(Answered::In, &[], clear()),
             ),
             (
                 "drawn rows",
-                drawn(Answered::In, &people, "No people yet.".into()),
+                drawn(
+                    Answered::In,
+                    &["Ada", "Grace", "Edsger"],
+                    "No people yet.".into(),
+                ),
             ),
-            ("grouped loading", by_group(Answered::Waiting, &none)),
-            ("grouped empty", by_group(Answered::In, &none)),
-            ("grouped rows", by_group(Answered::In, &people)),
         ],
     )
 }
