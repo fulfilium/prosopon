@@ -84,6 +84,8 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   store's refusal, in the place of the time and the facts.
 - `item(name).press(label, act)` is a row's button. A screen reader says the label and then the row's title, "Cancel, Pear
   porridge", so the caller gives it no name of its own.
+- `item(name).current(go)` is `opens(go)` for the row whose thing is open beside the list: the ground and the edge of a
+  chosen option, and `aria-current`.
 - `item(name).measured(words, share)` gives an item its number: the words at its end and a bar on a scale from none to all.
   A share still to come (`Loading`) holds the bar's room empty, and one that will not come (`Error`) holds none;
   neither is the bar of none. `Places` puts more on the same scale, one

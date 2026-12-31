@@ -17,8 +17,16 @@ use crate::title::Title;
 pub struct Item<A> {
     title: Title,
     measure: Option<(String, Places)>,
-    opens: Option<Go<A>>,
+    opens: Opens<A>,
     press: Option<(String, Press<A>)>,
+}
+
+/// What a tap on the item does, and whether what it opens is on the screen now.
+#[derive(Debug, Clone, PartialEq)]
+enum Opens<A> {
+    Nothing,
+    Another(Go<A>),
+    Current(Go<A>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -41,7 +49,7 @@ pub fn item<A>(title: impl Into<Title>) -> Item<A> {
     Item {
         title: title.into(),
         measure: None,
-        opens: None,
+        opens: Opens::Nothing,
         press: None,
     }
 }
@@ -71,7 +79,24 @@ impl<A: Clone + 'static> Item<A> {
     /// A tap anywhere on the item does `go`; a reader hears one button or link named by the title.
     #[must_use]
     pub fn opens(mut self, go: Go<A>) -> Self {
-        self.opens = Some(go);
+        self.opens = Opens::Another(go);
+        self
+    }
+
+    /// [`Item::opens`], for the one row of a list whose thing is open beside the list. It has the ground and the edge of a
+    /// chosen option, and a reader hears that it is the current one (`aria-current`).
+    ///
+    /// ```
+    /// use components::{Go, Item, item};
+    /// let open = "pears";
+    /// let row = |name: &'static str| {
+    ///     let row: Item<&str> = item(name);
+    ///     if name == open { row.current(Go::Act(name)) } else { row.opens(Go::Act(name)) }
+    /// };
+    /// ```
+    #[must_use]
+    pub fn current(mut self, go: Go<A>) -> Self {
+        self.opens = Opens::Current(go);
         self
     }
 
@@ -97,14 +122,18 @@ impl<A: Clone + 'static> Item<A> {
         let title = self.title.under(mark);
         let facts = title.line();
         let words = title.words.clone();
-        let title = match self.opens {
-            None => view! { P "item-title" [title.words] },
-            go @ Some(_) => Go::tap(
-                go,
+        let open = |go, current: Option<&'static str>, words: String| {
+            Go::tap(
+                Some(go),
                 "item-title item-open tap",
-                vec![text(title.words)],
-                |e, _| e,
-            ),
+                vec![text(words)],
+                |e, _| e.set(Attr::AriaCurrent, current),
+            )
+        };
+        let title = match self.opens {
+            Opens::Nothing => view! { P "item-title" [title.words] },
+            Opens::Another(go) => open(go, None, title.words),
+            Opens::Current(go) => open(go, Some("true"), title.words),
         };
         let press = self.press.map(|(label, press)| {
             let (class, go) = match press {
@@ -162,6 +191,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             ("plain", drawn(item("Rhubarb fool"), Mark::Quiet)),
             ("with facts", drawn(facts(), Mark::Quiet)),
             ("opens", drawn(open(), Mark::Quiet)),
+            ("the current one, among others", current()),
             (
                 "with a press",
                 drawn(facts().press("Done", ()), Mark::Quiet),
@@ -207,6 +237,28 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             ),
         ],
     )
+}
+
+/// A list whose second row is open, with a press on each, then one refused and one with a time and a bar.
+fn current() -> Node<()> {
+    let dish = |name, facts| item::<()>(Title::new(name).facts([facts])).press("Cancel", ());
+    let refused = Mark::Refused {
+        words: "The store kept the older copy.",
+    };
+    rows([
+        ("before", dish("Pear porridge", "15 min").opens(Go::Act(())).draw(Mark::Quiet)),
+        ("open", dish("Rhubarb fool", "40 min").current(Go::Act(())).draw(Mark::Quiet)),
+        ("after", dish("Leek soup", "30 min").opens(Go::Act(())).draw(Mark::Quiet)),
+        ("refused", dish("Plain toast", "5 min").current(Go::Act(())).draw(refused)),
+        (
+            "measured",
+            item("Cold sesame noodles")
+                .measured("43%", Share::clamped(0.43))
+                .current(Go::Act(()))
+                .draw(Mark::Quiet),
+        ),
+    ])
+    .into()
 }
 
 fn timed() -> Node<()> {
