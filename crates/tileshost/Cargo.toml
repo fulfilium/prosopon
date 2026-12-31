@@ -1,6 +1,6 @@
 [package]
 name = "tileshost"
-description = "What a browser host draws of `tiles`: the drawing, what a pull at a divider does, and its TypeScript contract"
+description = "A desktop of `tiles` on a screen: what a host draws, what each press, touch and address does, and its TypeScript contract"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

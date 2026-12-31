@@ -1,26 +1,29 @@
-//! What a browser host draws of [`tiles`]: the [`Drawing`] an application's view hands to `web/src/prosopon/tiles.ts`,
-//! and what a person's [`Pull`] at a divider makes of the desk ([`pull`]). The application says, once, what it adds to each leaf
-//! ([`Dressed`]); it writes no arithmetic of its own.
+//! A desktop of [`tiles`] on a screen. A [`Stage`] holds the desktop and what the person sees it at; it answers each press,
+//! touch and address with what the history does, and says what to draw ([`Drawing`]). The host places what it is given
+//! (`web/src/prosopon/tiles.ts` does so in a browser) and decides nothing. The application says, once, what it adds to
+//! each page ([`Dressed`]).
 #![forbid(unsafe_code)]
 
 mod drawing;
+mod hand;
 mod read;
+mod stage;
 mod told;
 
 pub use drawing::{
-    Along, App, Area, At, Closes, Crumb, Crumbs, Drawing, Drawn, Line, Opens, Pull, Scroller,
-    Stands, Undrawn, Way, draw, pull,
+    Along, Area, At, Drawing, Drawn, Held, Line, Name, Out, Rules, Scroller, Stands, Window,
 };
+pub use hand::{Point, Touch};
+pub use stage::{Answer, Entry, Press, Stage, Step};
 
 use serde::Serialize;
-use tiles::Home;
+use tiles::Address;
 use ts_rs::TS;
 
-/// A page the host draws: what the application adds to each leaf it hands over, as data the host's
-/// page loader and crumb renderer read.
-pub trait Dressed: Home {
-    /// Its address, its label, its name for the loader: whatever the application's own TypeScript
-    /// reads beside the host's.
+/// A page the host draws: what the application adds to each leaf it hands over, as data the host's page loader and its
+/// row of names read.
+pub trait Dressed: Address {
+    /// Its label, and whatever the application's own TypeScript reads beside the host's.
     type Leaf: Serialize + TS + Clone;
     fn leaf(&self) -> Self::Leaf;
 }
@@ -31,8 +34,8 @@ pub mod contract {
     use viewtree::contract::module;
 
     use crate::{
-        Along, App, Area, At, Closes, Crumb, Crumbs, Drawing, Drawn, Line, Opens, Pull, Scroller,
-        Stands, Undrawn,
+        Along, Answer, Area, At, Drawing, Drawn, Entry, Held, Line, Name, Out, Point, Press,
+        Scroller, Stands, Step, Touch, Window,
     };
 
     /// The module's text: each declaration names only those before it.
@@ -42,20 +45,23 @@ pub mod contract {
             "// GENERATED FROM crates/tileshost BY `cargo test -p tileshost --test contract`. DO NOT EDIT.\n",
             [
                 Area::decl(),
-                Opens::decl(),
                 Scroller::decl(),
                 At::decl(),
-                Stands::decl(),
                 Along::decl(),
+                Stands::decl(),
+                Held::decl(),
                 Line::decl(),
-                Pull::decl(),
-                Closes::<()>::decl(),
+                Name::<()>::decl(),
                 Drawn::<()>::decl(),
-                Undrawn::<()>::decl(),
-                Crumb::<()>::decl(),
-                Crumbs::<()>::decl(),
-                App::<()>::decl(),
+                Out::<()>::decl(),
+                Window::<()>::decl(),
                 Drawing::<()>::decl(),
+                Point::decl(),
+                Touch::decl(),
+                Press::decl(),
+                Entry::decl(),
+                Step::decl(),
+                Answer::decl(),
             ],
         )
     }

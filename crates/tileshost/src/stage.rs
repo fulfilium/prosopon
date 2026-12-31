@@ -1,0 +1,205 @@
+//! A desktop on a screen: what a person sees of it, and what each press, touch and address does to it.
+
+use serde::{Deserialize, Serialize};
+use tiles::{Act, Asked, Desktop, Size, Spot, act, entry, parse, print, spot};
+use ts_rs::TS;
+
+use crate::Dressed;
+use crate::drawing::{Drawing, Rules, draw};
+use crate::hand::{Hand, Touch, Touched};
+
+/// A desktop, the size a person sees it at, the desktop of the history's entry before, and the hand at a line. Where the
+/// desktop or the size changes the hand lets go, so while it holds a line the desktop is that of the press.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stage<P: Dressed> {
+    rules: Rules,
+    size: Size,
+    desktop: Desktop<P>,
+    before: Option<Desktop<P>>,
+    hand: Hand<P>,
+}
+
+/// A press on what the drawing names. A page is named by its address.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
+#[serde(tag = "type")]
+pub enum Press {
+    /// `to` was pressed in the page `from`, or is a name over it.
+    Go { from: String, to: String },
+    /// It was pressed outside the windows.
+    Open { page: String },
+    /// × over the window of the page.
+    Close { page: String },
+}
+
+/// How the desktop moved.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct Step {
+    pub entry: Entry,
+    /// The desktop's address, which the history's entry takes.
+    pub address: String,
+    /// The page that was open in another window and has come: the press led to what was there.
+    pub blinks: Option<String>,
+}
+
+/// What the host's history does, as `tiles::Entry` has it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+pub enum Entry {
+    Push,
+    Replace,
+    Back,
+}
+
+/// What a touch did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "type")]
+pub enum Answer {
+    /// Nothing: it is the browser's.
+    Passes,
+    /// The desktop is as it was, and may be drawn in another way.
+    Draws,
+    Steps {
+        step: Step,
+    },
+}
+
+impl<P: Dressed> Stage<P> {
+    #[must_use]
+    pub fn new(desktop: Desktop<P>, size: Size, rules: Rules) -> Stage<P> {
+        Stage {
+            rules,
+            size,
+            desktop,
+            before: None,
+            hand: Hand::Idle,
+        }
+    }
+
+    #[must_use]
+    pub fn desktop(&self) -> &Desktop<P> {
+        &self.desktop
+    }
+
+    /// The room for the windows is of this size now.
+    pub fn room(&mut self, size: Size) {
+        if size != self.size {
+            self.size = size;
+            self.hand = Hand::Idle;
+        }
+    }
+
+    /// Where a window opened from the page `from` stands, for an act on what is seen now.
+    #[must_use]
+    pub fn spot(&self, from: &P) -> Spot<P> {
+        spot(&self.desktop, from, self.size, &self.rules.measures)
+    }
+
+    /// The history is at the entry with this address, and the one before it has the address `before`. A page's own address
+    /// opens it on the desktop that is there. Answers the desktop's address, which the entry takes; where `address` names no
+    /// page the desktop stays.
+    pub fn arrives(&mut self, address: &str, before: Option<&str>) -> String {
+        let read = |address: &str| parse(address, &self.desktop);
+        let before = before.and_then(read).and_then(|asked| match asked {
+            Asked::Desktop(desktop) => Some(desktop),
+            Asked::Page(_) => None,
+        });
+        let desktop = match read(address) {
+            Some(Asked::Desktop(desktop)) => desktop,
+            Some(Asked::Page(page)) => {
+                let spot = self.spot(self.desktop.focused());
+                act(self.desktop.clone(), Act::Open { page, spot })
+            }
+            None => self.desktop.clone(),
+        };
+        self.before = before;
+        self.becomes(desktop);
+        print(&self.desktop)
+    }
+
+    /// `None` where the press leaves the desktop as it is, or names no page.
+    pub fn pressed(&mut self, press: &Press) -> Option<Step> {
+        let act = match press {
+            Press::Go { from, to } => {
+                let from = P::parse(from)?;
+                Act::Go {
+                    to: P::parse(to)?,
+                    spot: self.spot(&from),
+                    from,
+                }
+            }
+            Press::Open { page } => Act::Open {
+                page: P::parse(page)?,
+                spot: self.spot(self.desktop.focused()),
+            },
+            Press::Close { page } => Act::Close(P::parse(page)?),
+        };
+        self.does(&act)
+    }
+
+    /// What a person does at a line.
+    pub fn touched(&mut self, touch: &Touch) -> Answer {
+        let hand = std::mem::replace(&mut self.hand, Hand::Idle);
+        let Touched { hand, did } = hand.touched(touch, &self.desktop, self.size, &self.rules);
+        self.hand = hand;
+        did.answer(|act| self.does(&act))
+    }
+
+    /// `None` where the act leaves the desktop as it is.
+    pub fn does(&mut self, did: &Act<P>) -> Option<Step> {
+        let to = act(self.desktop.clone(), did.clone());
+        if to == self.desktop {
+            return None;
+        }
+        let (from, m) = (&self.desktop, &self.rules.measures);
+        let entry = match entry(did, self.before.as_ref(), from, &to, self.size, m) {
+            tiles::Entry::Push => Entry::Push,
+            tiles::Entry::Replace => Entry::Replace,
+            tiles::Entry::Back => Entry::Back,
+        };
+        let blinks = match did {
+            Act::Go { from, to, .. } => self.elsewhere(from, to),
+            Act::Open { page, .. } => self.elsewhere(self.desktop.focused(), page),
+            Act::TakeOut { .. }
+            | Act::Turn { .. }
+            | Act::Close(_)
+            | Act::Gone(_)
+            | Act::Slide(_)
+            | Act::Swap(..)
+            | Act::Put { .. } => None,
+        };
+        let from = self.becomes(to);
+        match entry {
+            Entry::Push => self.before = Some(from),
+            // After `Back` the host says what is before the entry it comes to (`arrives`).
+            Entry::Replace | Entry::Back => {}
+        }
+        Some(Step {
+            entry,
+            address: print(&self.desktop),
+            blinks,
+        })
+    }
+
+    /// `page`, where it is open in another window than `from`.
+    fn elsewhere(&self, from: &P, page: &P) -> Option<String> {
+        let around = self.desktop.around(page);
+        (!around.is_empty() && !around.contains(from)).then(|| page.print())
+    }
+
+    fn becomes(&mut self, desktop: Desktop<P>) -> Desktop<P> {
+        self.hand = Hand::Idle;
+        std::mem::replace(&mut self.desktop, desktop)
+    }
+
+    /// What the host draws now: the desktop, or during a drag what it becomes if the line is let go there.
+    #[must_use]
+    pub fn drawing(&self) -> Drawing<P::Leaf> {
+        let held = self.hand.holds();
+        match self.hand.pull() {
+            Some(pull) => {
+                let pulled = act(self.desktop.clone(), pull);
+                draw(&pulled, self.size, &self.rules, held)
+            }
+            None => draw(&self.desktop, self.size, &self.rules, held),
+        }
+    }
+}

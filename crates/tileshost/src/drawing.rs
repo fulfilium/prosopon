@@ -1,71 +1,92 @@
-//! The drawing a host makes the page equal: [`draw`] arranges the desk for a room and says, in
-//! pixels at the 16px root, where each tile, crumb row and divider stands.
+//! The drawing a host makes its page equal: [`draw`] takes the picture of a desktop and says, in pixels at the 16px
+//! root, where each window's names, each page and each line stands.
 
-use prodrome_json::FromJson;
-use serde::{Deserialize, Serialize};
-use tiles::{Act, Axis, Desk, Measures, Page, Px, Rect, Viewport};
+use std::collections::HashMap;
+
+use tiles::{Axis, Between, Desktop, Divider, Measures, Px, Rect, Side, Size};
+
+use serde::Serialize;
 use ts_rs::TS;
 
 use crate::Dressed;
 use crate::told::told;
 
-/// What the host draws, every rectangle in the room's frame: the box the tiles stand in, under
-/// the window's chrome and its bar. `L` is what the application adds to each leaf.
+/// What the host draws, every rectangle in the frame of the box the windows stand in. A page is named by its address,
+/// and `L` is what the application adds to each.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct Drawing<L> {
     pub scroll: Scroller,
-    pub tiles: Vec<Drawn<L>>,
-    /// Every other leaf of the desk, those on a pane first, then those of the paths no pane shows. A
-    /// host keeps a page it runs while its leaf is here.
-    pub behind: Vec<Undrawn<L>>,
+    /// The windows in sight.
+    pub windows: Vec<Window<L>>,
+    pub lines: Vec<Line>,
+    /// Every page that is open and where it stands, those in sight first: what marks an application or a thing as open.
+    pub open: Vec<Name<L>>,
+    /// The pages that are open and not drawn, those of the window left last first.
+    pub out: Vec<Out<L>>,
     /// How many of them a host keeps running at most.
     #[ts(type = "number")]
     pub keep: usize,
-    pub rows: Vec<Crumbs<L>>,
-    pub dividers: Vec<Line>,
-    /// Each application of `Way::apps`, in its order, and what a press of its name does.
-    pub apps: Vec<App<L>>,
 }
 
-/// A drawn tile; `key` names its element and its program across drawings.
+/// One page alone scrolls the document; pages drawn together, or beside a line, each scroll themselves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+pub enum Scroller {
+    Document,
+    Tiles,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct Window<L> {
+    /// The page where it begins, which no other window has and no move of the focus changes.
+    pub key: String,
+    /// Where its names stand.
+    pub over: Area,
+    /// The way from the application to its deepest page.
+    pub names: Vec<Name<L>>,
+    pub pages: Vec<Drawn<L>>,
+    /// The page that a press of × closes; the only window has none.
+    pub close: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct Name<L> {
+    pub page: String,
+    pub leaf: L,
+    pub at: At,
+}
+
+/// Where the page of a name is, as `tiles::At` has it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, prodrome_json::FromJson, TS)]
+pub enum At {
+    /// Over the page where the window begins: not open in it.
+    Over,
+    /// Open, and not drawn.
+    Waits,
+    Drawn,
+    /// Drawn, and the page in focus.
+    Focus,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct Drawn<L> {
-    #[ts(type = "number")]
-    pub key: u64,
+    pub page: String,
+    /// The text it is a part of: two pages of one text are one running page.
+    pub text: String,
     pub leaf: L,
     pub rect: Area,
-    /// Where the page stands in `rect`: all of it, or a paged leaf's centred page.
+    /// Where the page stands in `rect`: all of it, or a paged one's centred page.
     pub fill: Area,
-    pub opens: Opens,
-    /// At the head of a pane, what closes that pane. A desk of one pane has none.
-    pub closes: Option<Closes<L>>,
 }
 
-/// What closes a pane.
+/// An open page that is not drawn.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-pub struct Closes<L> {
-    /// The first page of the application whose pane it is.
-    pub app: L,
-    /// The address of the desk without the pane (`tiles::Act::Leave`).
-    pub to: String,
-}
-
-/// A leaf the desk holds that is not drawn.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-pub struct Undrawn<L> {
-    #[ts(type = "number")]
-    pub key: u64,
+pub struct Out<L> {
+    pub page: String,
+    pub text: String,
     pub leaf: L,
 }
 
-/// Whether a page this tile opens is drawn beside it or over it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
-pub enum Opens {
-    Beside,
-    Over,
-}
-
-/// A rectangle in pixels at the 16px root, from the room's top left corner.
+/// A rectangle in pixels at the 16px root.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 pub struct Area {
     pub x: u32,
@@ -74,96 +95,22 @@ pub struct Area {
     pub h: u32,
 }
 
-/// One tile alone scrolls the document; tiles drawn together each scroll themselves.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
-pub enum Scroller {
-    Document,
-    Tiles,
-}
-
-/// A row's crumbs; `node` names the row by each pane's index from the outermost row down.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-pub struct Crumbs<L> {
-    #[ts(type = "number[]")]
-    pub node: Vec<usize>,
-    pub rect: Area,
-    /// Every pane or page of the row, in its order.
-    pub crumbs: Vec<Crumb<L>>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-pub struct Crumb<L> {
-    /// What names it: the page, or the application of a pane.
-    pub leaf: L,
-    /// The address of the desk with that page, or the pane's page in focus, in focus: a press closes no page.
-    pub to: String,
-    pub at: At,
-}
-
-/// Where a crumb's pane or page stands against the drawn ones.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
-pub enum At {
-    Before,
-    Drawn,
-    After,
-}
-
-/// An application a person can open, by its first page.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-pub struct App<L> {
-    pub leaf: L,
-    /// The address of the desk with the application open (`tiles::Act::Open`).
-    pub to: String,
-    pub stands: Stands,
-}
-
-/// What a press of an application's name does, as `tiles::Stands` has it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
-#[serde(tag = "type")]
-pub enum Stands {
-    /// Its pane has the focus: nothing.
-    Focused,
-    /// Its pane is drawn, and takes the focus.
-    Drawn,
-    /// Its pane is on the desk and not drawn; it comes into view.
-    Behind,
-    /// On no pane: the pane in focus shows it. `beside` is the address of the desk with a pane of its
-    /// own after that one, where both are drawn (`tiles::Act::Beside`).
-    Fits { beside: String },
-    /// On no pane: the pane in focus shows it. There is no room beside that one.
-    Away,
-}
-
-/// A divider between two drawn panes or pages of the row at `node`, named by the tiles either side.
+/// A line between two windows or two pages, or the grey bar of one at its end.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct Line {
-    #[ts(type = "number[]")]
-    pub node: Vec<usize>,
-    #[ts(type = "number")]
-    pub before: u64,
-    #[ts(type = "number")]
-    pub after: u64,
+    /// Its name in this drawing and in the next ones, which a `Touch` gives back. The bar of a window that waits is drawn
+    /// in each window at that edge, each with a name of its own.
+    pub key: String,
     pub rect: Area,
     pub axis: Along,
-    /// Where the line is drawn, along its axis: the middle of `rect`.
+    pub stands: Stands,
+    pub held: Held,
+    /// Where it is, along its axis, and the first and the last place it can be at.
     pub at: u32,
-    /// The first and the last place it may be drawn at; one place where it has nowhere to go.
     pub from: u32,
     pub to: u32,
+    /// Where it is, in words.
     pub told: String,
-}
-
-/// What a person does with a divider, as `tiles::Pull` has it; `at` is where a drag takes the line,
-/// along its axis in the room's frame.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
-#[serde(tag = "type")]
-pub enum Pull {
-    To { at: i32 },
-    Back,
-    On,
-    Start,
-    End,
-    Round,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -172,109 +119,141 @@ pub enum Along {
     Down,
 }
 
-/// What the application says of this drawing beside its desk.
-pub struct Way<'a, P: Page> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+pub enum Stands {
+    /// Both sides are in sight.
+    Between,
+    /// It is a grey bar, and what is before it waits.
+    AtStart,
+    /// It is a grey bar, and what is after it waits.
+    AtEnd,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+pub enum Held {
+    Free,
+    /// A person has it under a finger.
+    Held,
+}
+
+/// What the application chooses for every drawing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rules {
     pub measures: Measures,
-    /// A desk's address, as the application writes it.
-    pub print: &'a dyn Fn(&Desk<P>) -> String,
-    /// The applications a person can open, each by its first page, in the order of their buttons.
-    pub apps: &'a [P],
-    /// Pages the application keeps running beside the most a path holds.
-    pub kept: usize,
+    /// The side of a tap target, which a line's handle is.
+    pub tap: Px,
+    /// How many pages that are not drawn keep running.
+    pub keep: usize,
 }
 
-/// `desk` after a person did `pull` with the divider between the tiles keyed `line`, as `room`
-/// draws it; the same desk where it draws none there or the line stays where it is. A host draws
-/// this at each move of a drag, from the desk the drag began in, and keeps it when the line is let
-/// go.
+/// Which line this is, whichever pages of its windows have the focus: `tiles::Between` names a window by its page in
+/// focus, and this by the page where it begins.
+pub(crate) fn named<P: Dressed>(line: &Between<P>, desktop: &Desktop<P>) -> String {
+    let begin = |page: &P| {
+        let around = desktop.around(page);
+        around.first().unwrap_or(page).print()
+    };
+    match line {
+        Between::Windows { first, second } => format!("windows {} {}", begin(first), begin(second)),
+        Between::Pages { first, second, .. } => {
+            format!("pages {} {}", first.print(), second.print())
+        }
+    }
+}
+
+/// Each line with its `Line::key`.
+pub(crate) fn keyed<P: Dressed>(
+    lines: Vec<Divider<P>>,
+    desktop: &Desktop<P>,
+) -> impl Iterator<Item = (String, Divider<P>)> {
+    let mut seen = HashMap::<String, u32>::new();
+    lines.into_iter().map(move |line| {
+        let name = named(&line.line, desktop);
+        let copy = seen.entry(name.clone()).or_default();
+        *copy += 1;
+        (format!("{name} {copy}"), line)
+    })
+}
+
+/// `desktop` as `size` draws it, with the line named `held` under a finger.
 #[must_use]
-pub fn pull<P: Dressed>(
-    desk: &Desk<P>,
-    room: Viewport,
-    m: &Measures,
-    line: (u64, u64),
-    pull: Pull,
-) -> Desk<P> {
-    let dividers = tiles::arrange(desk, room, m).dividers;
-    let divider = dividers
-        .iter()
-        .find(|d| (d.before.key(), d.after.key()) == line);
-    let act = divider.and_then(|d| {
-        d.pulled(match pull {
-            Pull::To { at } => tiles::Pull::To(Px(at.max(0).unsigned_abs())),
-            Pull::Back => tiles::Pull::Back,
-            Pull::On => tiles::Pull::On,
-            Pull::Start => tiles::Pull::Start,
-            Pull::End => tiles::Pull::End,
-            Pull::Round => tiles::Pull::Round,
-        })
+pub(crate) fn draw<P: Dressed>(
+    desktop: &Desktop<P>,
+    size: Size,
+    rules: &Rules,
+    held: Option<&str>,
+) -> Drawing<P::Leaf> {
+    let picture = tiles::picture(desktop, size, &rules.measures);
+    let name = |page: &P, at| Name {
+        page: page.print(),
+        leaf: page.leaf(),
+        at,
+    };
+    let drawn = picture.windows.iter().flat_map(|w| &w.pages);
+    let open = drawn.map(|p| {
+        let focus = p.page == *desktop.focused();
+        name(&p.page, if focus { At::Focus } else { At::Drawn })
     });
-    act.map_or_else(|| desk.clone(), |act| tiles::act(desk.clone(), act))
-}
-
-/// `desk` as the room draws it.
-#[must_use]
-pub fn draw<P: Dressed>(desk: &Desk<P>, room: Viewport, way: &Way<'_, P>) -> Drawing<P::Leaf> {
-    let arranged = tiles::arrange(desk, room, &way.measures);
-    let drawn: Vec<tiles::Id> = arranged.tiles.iter().map(|t| t.id).collect();
-    let after = |act| (way.print)(&tiles::act(desk.clone(), act));
-    let to = |id| after(Act::Focus(id));
+    let alone = picture.lines.is_empty() && open.clone().count() == 1;
     Drawing {
-        scroll: if drawn.len() == 1 {
+        scroll: if alone {
             Scroller::Document
         } else {
             Scroller::Tiles
         },
-        behind: desk
-            .leaves()
-            .filter(|l| !drawn.contains(&l.id()))
-            .map(|l| Undrawn {
-                key: l.id().key(),
-                leaf: l.page().leaf(),
-            })
+        open: open
+            .chain(picture.out.iter().map(|page| name(page, At::Waits)))
             .collect(),
-        keep: way.kept + 1 + usize::from(desk.policy().more().get()),
-        tiles: arranged
-            .tiles
-            .into_iter()
-            .map(|t| Drawn {
-                key: t.id.key(),
-                leaf: t.page.leaf(),
-                rect: area(t.rect),
-                fill: area(t.fill),
-                opens: match t.opens {
-                    tiles::Opens::Beside => Opens::Beside,
-                    tiles::Opens::Over => Opens::Over,
-                },
-                closes: t.closes.map(|app| Closes {
-                    app: app.leaf(),
-                    to: after(Act::Leave(t.id)),
-                }),
-            })
-            .collect(),
-        rows: arranged.rows.into_iter().map(|r| crumbs(r, &to)).collect(),
-        dividers: arranged
-            .dividers
-            .into_iter()
-            .map(|d| line(d, room))
-            .collect(),
-        apps: way
-            .apps
+        out: picture
+            .out
             .iter()
-            .map(|app| App {
-                leaf: app.leaf(),
-                to: after(Act::Open(app.clone())),
-                stands: match tiles::stands(desk, app, room, &way.measures) {
-                    tiles::Stands::Focused => Stands::Focused,
-                    tiles::Stands::Drawn => Stands::Drawn,
-                    tiles::Stands::Behind => Stands::Behind,
-                    tiles::Stands::Fits => Stands::Fits {
-                        beside: after(Act::Beside(app.clone())),
-                    },
-                    tiles::Stands::Away => Stands::Away,
-                },
+            .map(|page| Out {
+                page: page.print(),
+                text: page.text().print(),
+                leaf: page.leaf(),
             })
             .collect(),
+        keep: rules.keep,
+        windows: picture
+            .windows
+            .into_iter()
+            .filter_map(|w| {
+                let first = &w.pages.first()?.page;
+                let begin = desktop.around(first).into_iter().next()?;
+                Some(Window {
+                    key: begin.print(),
+                    over: area(w.over),
+                    names: w.names.iter().map(|n| name(&n.page, at(n.at))).collect(),
+                    pages: w.pages.iter().map(page).collect(),
+                    close: w.close.map(|page| page.print()),
+                })
+            })
+            .collect(),
+        lines: keyed(picture.lines, desktop)
+            .map(|(key, d)| {
+                let held = held == Some(named(&d.line, desktop).as_str());
+                line(key, &d, size, if held { Held::Held } else { Held::Free })
+            })
+            .collect(),
+    }
+}
+
+fn at(at: tiles::At) -> At {
+    match at {
+        tiles::At::Over => At::Over,
+        tiles::At::Waits => At::Waits,
+        tiles::At::Drawn => At::Drawn,
+        tiles::At::Focus => At::Focus,
+    }
+}
+
+fn page<P: Dressed>(placed: &tiles::Placed<P>) -> Drawn<P::Leaf> {
+    Drawn {
+        page: placed.page.print(),
+        text: placed.page.text().print(),
+        leaf: placed.page.leaf(),
+        rect: area(placed.rect),
+        fill: area(placed.fill),
     }
 }
 
@@ -287,43 +266,25 @@ fn area(r: Rect) -> Area {
     }
 }
 
-/// A crumb row as the host draws it.
-fn crumbs<P: Dressed>(row: tiles::Row<P>, to: &dyn Fn(tiles::Id) -> String) -> Crumbs<P::Leaf> {
-    Crumbs {
-        rect: area(row.rect),
-        crumbs: row
-            .shown
-            .iter()
-            .chain(&row.more)
-            .map(|c| Crumb {
-                leaf: c.page.leaf(),
-                to: to(c.to),
-                at: match c.at {
-                    tiles::At::Before => At::Before,
-                    tiles::At::Drawn => At::Drawn,
-                    tiles::At::After => At::After,
-                },
-            })
-            .collect(),
-        node: row.node,
-    }
-}
-
-/// A divider as the host draws it.
-fn line(d: tiles::Divider, room: Viewport) -> Line {
+fn line<P>(key: String, d: &Divider<P>, size: Size, held: Held) -> Line {
     let (axis, whole) = match d.axis {
-        Axis::Across => (Along::Across, room.w),
-        Axis::Down => (Along::Down, room.h),
+        Axis::Across => (Along::Across, size.w),
+        Axis::Down => (Along::Down, size.h),
     };
     Line {
-        told: told(d.axis, d.at, whole),
-        before: d.before.key(),
-        after: d.after.key(),
+        key,
         rect: area(d.rect),
         axis,
+        stands: match d.drawn {
+            tiles::Drawn::Between => Stands::Between,
+            tiles::Drawn::Waits(Side::First) => Stands::AtStart,
+            tiles::Drawn::Waits(Side::Second) => Stands::AtEnd,
+        },
+        held,
         at: d.at.0,
-        from: d.range.start.0,
-        to: d.range.end.0,
-        node: d.node,
+        // At its end it stands outside the places at which both sides are in sight.
+        from: d.range.start.min(d.at).0,
+        to: d.range.end.max(d.at).0,
+        told: told(d.axis, d.drawn, d.at, whole),
     }
 }

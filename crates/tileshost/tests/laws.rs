@@ -1,65 +1,21 @@
-//! What the host's drawing promises whatever the pages: it draws every leaf of the desk exactly once, either as a
-//! tile or as one behind, a crumb's press closes no page, a pane is closed where it says it can be, and a divider is
-//! pulled in the frame it is drawn in.
+//! What a desktop on a screen promises whatever the person does: a drag is a function of the desktop at the press and of
+//! where the finger is, a press lost or given up leaves nothing, and the drawing holds every open page once.
 
 use proptest::prelude::*;
-use tiles::{Act, Desk, Home, Leaf, Measures, Page, Policy, Px, Shape, Share, Viewport, act};
-use tileshost::{App, Closes, Drawing, Dressed, Pull, Stands, Way, draw, pull};
+use tiles::{Act, Pull, Px, act, picture, print};
+use tileshost::{Answer, Area, At, Drawing, Dressed, Held, Name, Point, Rules, Stage, Touch};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Pane {
-    Items,
-    Item(u32),
-    Inbox,
-    Message(u32),
-    Outline,
-}
+use page::Pg;
+use walks::{Desk, desks};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Kind {
-    List,
-    One,
-}
+#[allow(dead_code)]
+#[path = "../../tiles/tests/laws/page.rs"]
+mod page;
+#[allow(dead_code)]
+#[path = "../../tiles/tests/laws/walks.rs"]
+mod walks;
 
-impl Page for Pane {
-    type Kind = Kind;
-
-    fn kind(&self) -> Kind {
-        match self {
-            Pane::Items | Pane::Inbox | Pane::Outline => Kind::List,
-            Pane::Item(_) | Pane::Message(_) => Kind::One,
-        }
-    }
-
-    fn shape(&self) -> Shape {
-        Shape::Flows {
-            least: Px(match self.kind() {
-                Kind::List => 280,
-                Kind::One => 440,
-            }),
-        }
-    }
-
-    fn share(&self) -> Share {
-        Share::ONE
-    }
-
-    fn opens(&self) -> Shape {
-        Pane::Item(0).shape()
-    }
-}
-
-impl Home for Pane {
-    fn home(&self) -> Pane {
-        match self {
-            Pane::Items | Pane::Item(_) => Pane::Items,
-            Pane::Inbox | Pane::Message(_) => Pane::Inbox,
-            Pane::Outline => Pane::Outline,
-        }
-    }
-}
-
-impl Dressed for Pane {
+impl Dressed for Pg {
     type Leaf = String;
 
     fn leaf(&self) -> String {
@@ -67,156 +23,173 @@ impl Dressed for Pane {
     }
 }
 
-const MEASURES: Measures = Measures {
-    divider: Px(16),
-    row: Px(40),
-    crumb: Px(0),
-    tall: Px(320),
-};
+/// The longest a press may go and be a tap.
+const TAP: i32 = 4;
 
-/// The most pixels one part of a line's place is in these rooms.
-const PART: u32 = 2;
-
-const APPS: [Pane; 3] = [Pane::Items, Pane::Inbox, Pane::Outline];
-
-/// Every page of the desk, and the one in focus: what a press may not change, and what it does.
-fn print(desk: &Desk<Pane>) -> String {
-    format!("{:?} {}", keys(desk.leaves()), desk.focused().page().leaf())
+fn moved(at: Point, (x, y): (i32, i32)) -> Point {
+    Point {
+        x: at.x.saturating_add(x),
+        y: at.y.saturating_add(y),
+    }
 }
 
-fn keys<'a>(leaves: impl Iterator<Item = &'a Leaf<Pane>>) -> Vec<u64> {
-    let mut keys: Vec<u64> = leaves.map(|l| l.id().key()).collect();
-    keys.sort_unstable();
-    keys
+fn middle(Area { x, y, w, h }: Area) -> Point {
+    let half = |from: u32, length: u32| i32::try_from(from + length / 2).unwrap_or(i32::MAX);
+    Point {
+        x: half(x, w),
+        y: half(y, h),
+    }
 }
 
-fn drawing(desk: &Desk<Pane>, room: Viewport) -> Drawing<String> {
-    let way = Way {
-        measures: MEASURES,
-        print: &print,
-        apps: &APPS,
-        kept: 0,
+prop_compose! {
+    /// A desktop on a screen, and which of its lines a finger goes down on, if it has any.
+    fn stages()((desktop, size, measures) in desks(), line in 0usize..40) -> (Stage<Pg>, usize) {
+        let rules = Rules { measures, tap: Px(44), keep: 8 };
+        (Stage::new(desktop, size, rules), line)
+    }
+}
+
+/// The key of the line, and the middle of it.
+fn pressed(drawing: &Drawing<String>, line: usize) -> Option<(String, Point)> {
+    let line = drawing.lines.get(line % drawing.lines.len().max(1))?;
+    Some((line.key.clone(), middle(line.rect)))
+}
+
+fn ways() -> impl Strategy<Value = Vec<(i32, i32)>> {
+    prop::collection::vec((-900i32..900, -900i32..900), 0..5)
+}
+
+fn drag(stage: &mut Stage<Pg>, (on, at): &(String, Point), way: &[(i32, i32)]) {
+    stage.touched(&Touch::Down {
+        on: on.clone(),
+        at: *at,
+    });
+    for by in way {
+        stage.touched(&Touch::Move {
+            at: moved(*at, *by),
+        });
+    }
+}
+
+/// The drawing with no line under a finger.
+fn let_go(mut drawing: Drawing<String>) -> Drawing<String> {
+    for line in &mut drawing.lines {
+        line.held = Held::Free;
+    }
+    drawing
+}
+
+fn drawn(desktop: Desk, of: &(Desk, tiles::Size, tiles::Measures)) -> Drawing<String> {
+    let rules = Rules {
+        measures: of.2,
+        tap: Px(44),
+        keep: 8,
     };
-    draw(desk, room, &way)
-}
-
-fn pages() -> impl Strategy<Value = Pane> {
-    prop_oneof![
-        Just(Pane::Items),
-        (0..3u32).prop_map(Pane::Item),
-        Just(Pane::Inbox),
-        (0..3u32).prop_map(Pane::Message),
-        Just(Pane::Outline),
-    ]
-}
-
-fn desks() -> impl Strategy<Value = Desk<Pane>> {
-    let step = prop_oneof![
-        3 => pages().prop_map(Act::Link),
-        2 => pages().prop_map(Act::Open),
-        2 => pages().prop_map(Act::Beside),
-        1 => Just(Act::Close),
-    ];
-    prop::collection::vec(step, 0..10).prop_map(|steps| {
-        steps
-            .into_iter()
-            .fold(Desk::new(&Pane::Items, Policy::default()), act)
-    })
-}
-
-fn rooms() -> impl Strategy<Value = Viewport> {
-    (300u32..1700, 300u32..1700).prop_map(|(w, h)| Viewport { w: Px(w), h: Px(h) })
+    Stage::new(desktop, of.1, rules).drawing()
 }
 
 proptest! {
-    /// Every leaf of the desk is drawn once, those of the paths no pane shows too: a tile, or one of those behind.
+    /// A press that is lost, or ended with Escape, leaves the desktop and the drawing of the press.
     #[test]
-    fn every_leaf_is_drawn_once(desk in desks(), room in rooms()) {
-        let drawing = drawing(&desk, room);
-        let mut seen: Vec<u64> = drawing
-            .tiles
-            .iter()
-            .map(|t| t.key)
-            .chain(drawing.behind.iter().map(|b| b.key))
-            .collect();
-        seen.sort_unstable();
-        prop_assert_eq!(seen, keys(desk.leaves()));
+    fn a_press_given_up_leaves_nothing((mut stage, line) in stages(), way in ways(), lost in any::<bool>()) {
+        let was = stage.clone();
+        let Some(line) = pressed(&stage.drawing(), line) else { return Ok(()) };
+        drag(&mut stage, &line, &way);
+        let end = if lost { Touch::Lost } else { Touch::Key { on: None, key: "Escape".into() } };
+        prop_assert_eq!(stage.touched(&end), Answer::Draws);
+        prop_assert_eq!(stage, was);
     }
 
-    /// Tiles stand in the room, none over another.
+    /// A press that never goes further than a tap may is the tap, whatever it did.
     #[test]
-    fn tiles_stand_apart_in_the_room(desk in desks(), room in rooms()) {
-        let tiles = drawing(&desk, room).tiles;
-        for (i, a) in tiles.iter().enumerate() {
-            let r = a.rect;
-            prop_assert!(r.x + r.w <= room.w.0 && r.y + r.h <= room.h.0, "{:?} outside {:?}", r, room);
-            for b in &tiles[i + 1..] {
-                let s = b.rect;
-                prop_assert!(
-                    r.x + r.w <= s.x || s.x + s.w <= r.x || r.y + r.h <= s.y || s.y + s.h <= r.y,
-                    "{:?} over {:?}", r, s
-                );
-            }
+    fn a_short_press_is_a_tap(
+        (mut stage, line) in stages(),
+        way in prop::collection::vec((-TAP..=TAP, -TAP..=TAP), 0..5),
+    ) {
+        let Some(line) = pressed(&stage.drawing(), line) else { return Ok(()) };
+        let way: Vec<_> = way.into_iter().filter(|(x, y)| x * x + y * y <= TAP * TAP).collect();
+        let mut tapped = stage.clone();
+        drag(&mut tapped, &line, &[]);
+        drag(&mut stage, &line, &way);
+        prop_assert_eq!(stage.drawing(), tapped.drawing());
+        prop_assert_eq!(stage.touched(&Touch::Up), tapped.touched(&Touch::Up));
+        prop_assert_eq!(stage, tapped);
+    }
+
+    /// What is drawn during a drag is the picture of the desktop at the press after one pull, to where the finger is.
+    /// Let go there, it stays.
+    #[test]
+    fn a_drag_is_a_function_of_the_press(
+        of in desks(),
+        line in 0usize..40,
+        way in ways(),
+        (x, y) in (-900i32..900, -900i32..900),
+    ) {
+        prop_assume!(x * x + y * y > TAP * TAP);
+        let (desktop, size, measures) = of.clone();
+        let mut stage = Stage::new(desktop.clone(), size, Rules { measures, tap: Px(44), keep: 8 });
+        let first = stage.drawing();
+        let Some(pressed) = pressed(&first, line) else { return Ok(()) };
+        drag(&mut stage, &pressed, &way);
+        stage.touched(&Touch::Move { at: moved(pressed.1, (x, y)) });
+
+        let lines = picture(&desktop, size, &measures).lines;
+        let divider = &lines[line % lines.len()];
+        let by = match divider.axis { tiles::Axis::Across => x, tiles::Axis::Down => y };
+        let to = divider.at.0.saturating_add_signed(by);
+        let after = match divider.pulled(Pull::To(Px(to))) {
+            Some(pull) => act(desktop, pull),
+            None => desktop,
+        };
+        prop_assert_eq!(let_go(stage.drawing()), drawn(after.clone(), &of));
+        stage.touched(&Touch::Up);
+        prop_assert_eq!(stage.desktop(), &after);
+        prop_assert_eq!(stage.drawing(), drawn(after, &of));
+    }
+
+    /// Every page that is open is drawn once or out once. No two windows and no two lines have one key, and a line keeps
+    /// its key where only the focus moves.
+    #[test]
+    fn every_open_page_is_drawn_or_out((stage, _) in stages(), to in 0usize..40) {
+        let drawing = stage.drawing();
+        let sorted = |mut all: Vec<String>| { all.sort_unstable(); all };
+        let pages = drawing.windows.iter().flat_map(|w| &w.pages).map(|p| p.page.clone());
+        let seen = sorted(pages.chain(drawing.out.iter().map(|o| o.page.clone())).collect());
+        let desktop = stage.desktop();
+        let open = desktop.windows().flat_map(|w| desktop.around(w)).map(|p| tiles::Address::print(&p));
+        prop_assert_eq!(&seen, &sorted(open.collect()));
+        prop_assert_eq!(&seen, &sorted(drawing.open.iter().map(|n| n.page.clone()).collect()));
+
+        let keys = |drawing: &Drawing<String>| sorted(drawing.lines.iter().map(|l| l.key.clone()).collect());
+        for mut all in [keys(&drawing), sorted(drawing.windows.iter().map(|w| w.key.clone()).collect())] {
+            let count = all.len();
+            all.dedup();
+            prop_assert_eq!(all.len(), count);
+        }
+
+        let in_sight: Vec<_> = drawing.open.iter().filter(|n| n.at != At::Waits).collect();
+        let to = tiles::Address::parse(&in_sight[to % in_sight.len()].page).expect("a page's own print");
+        let from = *desktop.focused();
+        let mut moved = stage.clone();
+        moved.does(&Act::Go { from, to, spot: stage.spot(&from) });
+        let after = moved.drawing();
+        let rects = |d: &Drawing<String>| d.lines.iter().map(|l| l.rect).collect::<Vec<_>>();
+        if rects(&after) == rects(&drawing) {
+            prop_assert_eq!(keys(&after), keys(&drawing));
         }
     }
 
-    /// A crumb's press moves the focus and closes no page.
+    /// What the page writes of an open page, the programs in it read. An address that was printed leads back to what it
+    /// was printed of.
     #[test]
-    fn a_crumb_closes_no_page(desk in desks(), room in rooms()) {
-        let all = keys(desk.leaves());
-        let presses: Vec<String> = desk.leaves().map(|l| format!("{all:?} {}", l.page().leaf())).collect();
-        for crumb in drawing(&desk, room).rows.into_iter().flat_map(|r| r.crumbs) {
-            prop_assert!(presses.contains(&crumb.to), "{} is none of {presses:?}", crumb.to);
+    fn what_is_written_is_read_back((mut stage, _) in stages()) {
+        for name in stage.drawing().open {
+            let read = prodrome_json::from_str::<Name<String>>(&serde_json::to_string(&name).unwrap());
+            prop_assert_eq!(read.as_ref(), Ok(&name));
         }
-    }
-
-    /// What the page writes of a pane's name and of an application, the programs in it read.
-    #[test]
-    fn what_a_program_is_handed_is_read_back(desk in desks(), room in rooms()) {
-        let drawn = drawing(&desk, room);
-        for app in &drawn.apps {
-            let read = prodrome_json::from_str::<App<String>>(&serde_json::to_string(app).unwrap());
-            prop_assert_eq!(read.as_ref(), Ok(app));
-        }
-        for closes in drawn.tiles.iter().filter_map(|p| p.closes.as_ref()) {
-            let read = prodrome_json::from_str::<Closes<String>>(&serde_json::to_string(closes).unwrap());
-            prop_assert_eq!(read.as_ref(), Ok(closes));
-        }
-    }
-
-    /// A tile that closes its pane leaves the desk one pane fewer, and its application's name then opens it again with
-    /// the pages it had.
-    #[test]
-    fn a_pane_closes_where_it_says(desk in desks(), room in rooms()) {
-        let panes = desk.panes().paths().len();
-        for tile in drawing(&desk, room).tiles {
-            let Some(closes) = tile.closes else { continue };
-            let id = desk.by_key(tile.key).expect("a tile is a leaf of the desk");
-            let closed = act(desk.clone(), Act::Leave(id));
-            prop_assert_eq!(closed.panes().paths().len() + 1, panes);
-            prop_assert_eq!(keys(closed.leaves()), keys(desk.leaves()));
-            prop_assert_eq!(&closes.to, &print(&closed));
-            let shown = drawing(&closed, room).apps;
-            let shown = shown.iter().find(|a| a.leaf == closes.app).expect("a pane is one of the applications");
-            prop_assert!(matches!(shown.stands, Stands::Fits { .. } | Stands::Away), "{:?}", shown);
-        }
-    }
-
-    /// Every divider is pulled in the frame it is drawn in: a key takes it to an end of its range, and a drag leaves it
-    /// where it was let go or, near a notch or its start, within half the gap. A path's lines are kept as parts of the
-    /// desk's width, so in a path drawn downwards one part may be 2 pixels of a high window.
-    #[test]
-    fn a_divider_goes_where_it_is_pulled(desk in desks(), room in rooms(), to in 0..1700i32) {
-        for (i, line) in drawing(&desk, room).dividers.into_iter().enumerate() {
-            let after = |by: Pull| {
-                let pulled = pull(&desk, room, &MEASURES, (line.before, line.after), by);
-                drawing(&pulled, room).dividers[i].at
-            };
-            prop_assert!(after(Pull::Start).abs_diff(line.from) <= PART);
-            prop_assert!(after(Pull::End).abs_diff(line.to) <= PART);
-            let let_go = to.unsigned_abs().clamp(line.from, line.to);
-            let dragged = after(Pull::To { at: to });
-            prop_assert!(dragged.abs_diff(let_go) <= MEASURES.divider.0 / 2 + PART);
-        }
+        let address = print(stage.desktop());
+        let drawing = stage.drawing();
+        prop_assert_eq!(&stage.arrives(&address, None), &address);
+        prop_assert_eq!(stage.drawing(), drawing);
     }
 }
