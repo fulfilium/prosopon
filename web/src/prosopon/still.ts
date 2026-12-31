@@ -88,6 +88,7 @@ export namespace still {
     for (const { node } of [...now.shown, ...now.layers]) stay.stands(node, stay.since(node))
     const moved = [...news(before?.shown ?? [], now.shown, beyond(now, before?.at ?? now.at)), ...news(before?.layers ?? [], now.layers, () => false)]
     for (const node of moved) stay.stands(node)
+    stay.looked([...now.shown, ...now.layers].map(s => s.node))
   }
 
   export const ids = (shown: readonly Seen[], idOf: Id): Uint32Array => Uint32Array.from(shown, s => idOf(s.node) ?? 0)
