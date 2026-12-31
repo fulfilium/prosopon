@@ -118,6 +118,7 @@ const HOST_SIDE: &[(&str, &str)] = &[
     ("components", "stack::Next"),
     ("components", "stack::Reading"),
     ("components", "stylesheet"),
+    ("components", "talk::Filling"),
     ("prosopon", "verdict"),
     ("viewtree", "answer"),
     ("viewtree", "application"),

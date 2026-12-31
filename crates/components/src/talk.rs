@@ -4,18 +4,19 @@
 //! has got, said once, at the last message it is true of. So a message that comes changes at most two others: the one after
 //! it, and the one that no longer says how far it has got, because the new one says it.
 //!
-//! None of this reads what is said, so that is the parameter of [`Message`]: words, or whatever a program says how to
-//! draw ([`Content`]).
+//! None of this reads what is said, so that is the parameter of [`Message`]: words, whatever a program says how to
+//! draw ([`Content`]), or a bubble that it has drawn ([`Filling`]).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::hash::Hash;
 use std::num::NonZeroU8;
+use std::rc::Rc;
 
 use partnames::Attr::{Class, Role, Unfinished};
 use partnames::gap::{Mark, STILL_TRYING, TRY_AGAIN};
-use partnames::node::Never;
-use partnames::optic::{Optic, Rows, over};
-use partnames::{Moment, Node, view};
+use partnames::node::{Never, lazy};
+use partnames::optic::Optic;
+use partnames::{Moment, Node, Tag, view};
 
 use crate::button::button;
 use crate::catalogue::Catalogued;
@@ -24,8 +25,8 @@ use crate::field::{Field, Unkeyed};
 use crate::go::Go;
 use crate::instant::instant;
 use crate::label::label;
-use crate::layout::{column, numbered};
-use crate::lists::{Answered, Empty, Pile, pile};
+use crate::layout::{self, column, numbered};
+use crate::lists::{Answered, Empty, Pile};
 use crate::senses::heard_only;
 use crate::shell::{Back, Body, Write, page};
 use crate::title::refused;
@@ -68,7 +69,7 @@ pub struct Message<S = String> {
     pub said: S,
 }
 
-/// What a message can hold: data, and how it is drawn.
+/// What a message can hold: data, and how it is drawn. A [`talk`] takes a drawn [`Bubble`] too.
 /// A message is not drawn again while its data and the frame around it stay the same, so keep a typeset answer as the key
 /// of its [`block`](partnames::node::block). An id in the drawing, such as the one of a [`Disclosure`](crate::Disclosure),
 /// is the only one on its page when it is made from the data.
@@ -83,6 +84,66 @@ impl Content for String {
     fn drawn(&self) -> Bubble<Never> {
         Bubble::Words(self.clone())
     }
+}
+
+/// What a [`talk`] takes: a [`Content`] or a drawn [`Bubble`].
+///
+/// The difference is when a message is drawn again. A content is data, so its message is drawn again only when the data
+/// or the frame around it changed. A bubble that the program has drawn itself, such as a card with the controls that its
+/// state gives it, has nothing to compare, so every message is drawn at each step: keep a long talk a [`Content`].
+pub trait Filling: Clone + 'static {
+    /// What a person can do in it.
+    type Act: Clone + 'static;
+    /// The list of `messages`, each under its name, in the frame that `draw` puts around it.
+    #[doc(hidden)]
+    fn listed<F: Hash + 'static, M: 'static>(
+        messages: Vec<(String, F, Self)>,
+        draw: fn(&F, Bubble<Self::Act>) -> Node<M>,
+    ) -> Node<M>;
+}
+
+/// A message of a list under its name, shared by the list and by its own row.
+type Seat<F, S> = (String, Rc<(F, S)>);
+
+impl<S: Content> Filling for S {
+    type Act = S::Act;
+    fn listed<F: Hash + 'static, M: 'static>(
+        messages: Vec<(String, F, Self)>,
+        draw: fn(&F, Bubble<S::Act>) -> Node<M>,
+    ) -> Node<M> {
+        let rows: Vec<Seat<F, S>> = messages
+            .into_iter()
+            .map(|(name, frame, said)| (name, Rc::new((frame, said))))
+            .collect();
+        lazy(
+            |(rows, draw)| {
+                said(rows.iter().map(|(name, row)| {
+                    let row = (Rc::clone(row), *draw);
+                    let drawn = lazy(|(row, draw)| draw(&row.0, row.1.drawn()), row);
+                    (name.clone(), drawn)
+                }))
+            },
+            (rows, draw),
+        )
+    }
+}
+
+impl<A: Clone + 'static> Filling for Bubble<A> {
+    type Act = A;
+    fn listed<F: Hash + 'static, M: 'static>(
+        messages: Vec<(String, F, Self)>,
+        draw: fn(&F, Bubble<A>) -> Node<M>,
+    ) -> Node<M> {
+        said(
+            messages
+                .into_iter()
+                .map(|(name, frame, bubble)| (name, draw(&frame, bubble))),
+        )
+    }
+}
+
+fn said<M>(rows: impl IntoIterator<Item = (String, Node<M>)>) -> Node<M> {
+    layout::pile(Tag::Ul, "said", "", rows)
 }
 
 /// What stands in the bubble of a message.
@@ -150,40 +211,6 @@ fn reached<'a, S>(message: &'a Message<S>, mark: &Mark<'_>) -> Option<&'a str> {
     }
 }
 
-/// A message with what stands over it, and the words under it that no later message says again.
-#[derive(Clone, PartialEq, Eq, Hash)]
-struct Told<S> {
-    message: Message<S>,
-    over: Over,
-    reached: Option<String>,
-}
-
-/// The foci of `O`, each as what is told of it, under `O`'s own marks.
-struct Spoken<'a, O>(&'a O);
-
-impl<A, S: 'static, O: Optic<A>> Optic<(&A, BTreeMap<O::Key, Told<S>>)> for Spoken<'_, O> {
-    type Key = O::Key;
-    type Focus = Told<S>;
-    fn keys(&self, (a, _): &(&A, BTreeMap<O::Key, Told<S>>)) -> Vec<O::Key> {
-        self.0.keys(a)
-    }
-    fn at<'a>(
-        &self,
-        (_, spoken): &'a (&A, BTreeMap<O::Key, Told<S>>),
-        key: &O::Key,
-    ) -> Option<&'a Self::Focus> {
-        spoken.get(key)
-    }
-    fn mark<'a>(
-        &self,
-        (a, _): &'a (&A, BTreeMap<O::Key, Told<S>>),
-        key: &O::Key,
-        now: u64,
-    ) -> Mark<'a> {
-        self.0.mark(a, key, now)
-    }
-}
-
 /// The foci of `optic` in `a` as messages, in the optic's order: a bubble each, those of one person together, and a time
 /// over the first and wherever an hour or more lies between two neighbours. A name stands over a run when more than one other person writes; a
 /// screen reader always hears it. How far a message has got, "Not saved yet" or its [`Reached`], stands once, under the
@@ -191,8 +218,8 @@ impl<A, S: 'static, O: Optic<A>> Optic<(&A, BTreeMap<O::Key, Told<S>>)> for Spok
 /// own key and [`Tap::Again`], so what is sent again is that message. A page with one talk opens it at its end and keeps
 /// that in sight.
 ///
-/// A message may hold any [`Content`]. An act of it comes to `lift` as [`Tap::Said`], and what stands over and
-/// under a message does not depend on what it holds.
+/// A message may hold any [`Content`], or a [`Bubble`] that the program has drawn ([`Filling`]). An act of it comes to
+/// `lift` as [`Tap::Said`], and what stands over and under a message does not depend on what it holds.
 ///
 /// ```
 /// use components::{Answered, By, Message, Reached, Tap, talk};
@@ -221,20 +248,21 @@ pub fn talk<A, O, W, S, M>(
 where
     O: Optic<A>,
     O::Key: Hash + 'static,
-    S: Content,
+    S: Filling,
     M: Clone + 'static,
 {
-    let keys = optic.keys(a);
-    let messages: Vec<(O::Key, Message<S>)> = keys
+    let messages: Vec<(O::Key, Message<S>, Mark<'_>)> = optic
+        .keys(a)
         .into_iter()
         .filter_map(|key| {
             let message = message(&key, optic.at(a, &key)?, with);
-            Some((key, message))
+            let mark = optic.mark(a, &key, now);
+            Some((key, message, mark))
         })
         .collect();
     let others: BTreeSet<&By> = messages
         .iter()
-        .map(|(_, message)| &message.by)
+        .map(|(_, message, _)| &message.by)
         .filter(|by| matches!(by, By::Other(_)))
         .collect();
     let names = if others.len() > 1 {
@@ -243,89 +271,110 @@ where
         Names::Unseen
     };
     let mut later = BTreeSet::new();
-    let mut under: Vec<Option<String>> = messages
+    let mut under: Vec<Under> = messages
         .iter()
         .rev()
-        .map(|(key, message)| {
-            reached(message, &optic.mark(a, key, now))
-                .filter(|words| later.insert(*words))
-                .map(str::to_owned)
+        .map(|(_, message, mark)| match mark {
+            Mark::Refused { words } => Under::Refused((*words).to_owned()),
+            Mark::Quiet | Mark::StillTrying => Under::Reached(
+                reached(message, mark)
+                    .filter(|words| later.insert(*words))
+                    .map(str::to_owned),
+            ),
         })
         .collect();
     under.reverse();
-    let before = std::iter::once(None).chain(messages.iter().map(|(_, message)| Some(message)));
-    let told = messages
+    let before = std::iter::once(None).chain(messages.iter().map(|(_, message, _)| Some(message)));
+    let over: Vec<Over> = messages
         .iter()
         .zip(before)
+        .map(|((_, message, _), before)| Over::after(before, message, names))
+        .collect();
+    let rows: Vec<_> = messages
+        .into_iter()
+        .zip(over)
         .zip(under)
-        .map(|(((key, message), before), reached)| {
-            let told = Told {
-                message: message.clone(),
-                over: Over::after(before, message, names),
-                reached,
+        .map(|(((key, message, _), over), under)| {
+            let name = name(&key);
+            let frame = Frame {
+                key,
+                by: message.by,
+                at: message.at,
+                over,
+                under,
+                lift,
             };
-            (key.clone(), told)
+            (name, frame, message.said)
         })
         .collect();
-    let rows = over(
-        &Spoken(optic),
-        &(a, told),
-        now,
-        &(),
-        row::<O::Key, S>,
-        name,
-        lift,
-    );
-    match Pile::of(answered, rows, Rows::is_empty).rows(empty.into()) {
+    match Pile::of(answered, rows, Vec::is_empty).rows(empty.into()) {
         // A screen reader says what comes to a log.
-        Ok(rows) => view! { Div "talk" {Role => "log"} [pile("said", "", rows)] },
+        Ok(rows) => view! { Div "talk" {Role => "log"} [S::listed(rows, row)] },
         Err(status) => view! { Div "talk" [status] },
     }
 }
 
-#[allow(clippy::trivially_copy_pass_by_ref)] // `Draw` lends what a row reads
-fn row<K, S: Content>(
-    _: &K,
-    Told {
-        message,
-        over,
-        reached,
-    }: &Told<S>,
-    mark: Mark<'_>,
-    (): &(),
-) -> Node<Tap<S::Act>> {
-    let who = |names| match (&message.by, names) {
+/// What stands under a message.
+#[derive(Hash)]
+enum Under {
+    /// The words of how far it has got, where no later message says them again.
+    Reached(Option<String>),
+    /// Why it was refused, over "Try again".
+    Refused(String),
+}
+
+/// All of a message's row but what it holds: with that, everything its drawing depends on.
+#[derive(Hash)]
+struct Frame<K, L> {
+    key: K,
+    by: By,
+    at: Moment,
+    over: Over,
+    under: Under,
+    lift: L,
+}
+
+/// A frame whose lift takes what is tapped in the message with this key to the program's message.
+type Framed<K, A, M> = Frame<K, fn(&K, Tap<A>) -> M>;
+
+fn row<K: Clone + 'static, A: Clone + 'static, M: 'static>(
+    frame: &Framed<K, A, M>,
+    said: Bubble<A>,
+) -> Node<M> {
+    let who = |names| match (&frame.by, names) {
         (By::Me(_), _) => heard_only("You"),
         (By::Other(name), Names::Unseen) => heard_only(name.as_str()),
         (By::Other(name), Names::Seen) => view! { P "by" [name.as_str()] },
     };
-    let (goes, over) = match *over {
+    let (goes, over) = match frame.over {
         Over::Time(names) => (
             "first",
-            vec![view! { P "when" [instant(message.at)] }, who(names)],
+            vec![view! { P "when" [instant(frame.at)] }, who(names)],
         ),
         Over::Name(names) => ("first", vec![who(names)]),
         Over::Nothing => ("next", Vec::new()),
     };
-    let side = match message.by {
+    let side = match frame.by {
         By::Me(_) => "mine",
         By::Other(_) => "theirs",
     };
-    let under = match mark {
-        Mark::Quiet | Mark::StillTrying => reached
+    let under = match &frame.under {
+        Under::Reached(words) => words
             .iter()
             .map(|words| view! { P "reached" [words.as_str()] })
             .collect(),
-        Mark::Refused { words } => vec![refused(words), button(TRY_AGAIN, Go::Act(Tap::Again))],
+        Under::Refused(words) => vec![refused(words), button(TRY_AGAIN, Go::Act(Tap::Again))],
     };
     // What is said stays the element it is, whatever comes over and under it.
-    view! {
+    let drawn: Node<Tap<A>> = view! {
         Div "" {Class => format!("message {side} {goes}")} [
             view! { Div "over" [over] },
-            bubble(message.said.drawn()),
+            bubble(said),
             view! { Div "under" [under] },
         ]
-    }
+    };
+    let (lift, key) = (frame.lift, frame.key.clone());
+    drawn.map(move |tap| lift(&key, tap))
 }
 
 /// A message that is whole now is the element it was while it grew.
@@ -458,10 +507,28 @@ fn more() -> Vec<(Message<Part>, Fate)> {
     ]
 }
 
+/// A talk of bubbles that the program has drawn itself, as from a state that it holds.
+fn already_drawn() -> Vec<(Message<Bubble<()>>, Fate)> {
+    let (me, kitchen) = (By::Me(Reached::Saved), By::Other("Kitchen".into()));
+    let change = column([
+        ("question", label("Shall I change the recipe?")),
+        (
+            "acts",
+            crate::row(["Change it", "Leave it"].map(|act| (act, button(act, Go::Act(()))))),
+        ),
+    ]);
+    let kept = |by, minute, said| told(by, minute, said, Fate::Kept);
+    vec![
+        kept(&me, 0, Bubble::Words("Can I take oat milk?".into())),
+        kept(&kitchen, 1, Bubble::Drawn(change)),
+        kept(&kitchen, 2, Bubble::Growing(label("Thinking"))),
+    ]
+}
+
 /// A talk in each of its states, and the pages that hold one.
 #[must_use]
 pub(crate) fn catalogue() -> Vec<Catalogued> {
-    fn drawn<S: Content>(answered: Answered, told: &Vec<(Message<S>, Fate)>) -> Node<()> {
+    fn drawn<S: Filling>(answered: Answered, told: &Vec<(Message<S>, Fate)>) -> Node<()> {
         talk(
             &Sent,
             told,
@@ -539,6 +606,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                 "steps, a card, wide lines and one being written",
                 drawn(Answered::In, &more()),
             ),
+            ("drawn bubbles", drawn(Answered::In, &already_drawn())),
             (
                 "a page without a message",
                 written(drawn(Answered::In, &none()), ""),
