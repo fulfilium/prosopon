@@ -440,7 +440,7 @@ pub enum Listener<M> {
 
 /// What makes a message of an event: a value beside a function that holds nothing, so two can be compared. Every
 /// handler a view writes is one, and a message's own constructor is often the function: `Handler::new(who, Msg::Write)`.
-/// One that [`Node::map`] made is equal only to its own copies, since a mapping can hold anything.
+/// One that [`Handler::map`] or [`Node::map`] made is equal only to its own copies, since a mapping can hold anything.
 pub struct Handler<A, B>(Rc<dyn Code<A, B>>);
 
 trait Code<A, B> {

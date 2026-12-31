@@ -3413,8 +3413,9 @@ body:has(#view.tiled) {
   font-size: inherit;
 }
 
-.keys-said:empty {
-  display: none;
+/* It stays in the page while it is empty, because a screen reader says only what changes in a part it knows. */
+.keys-line > .keys-said:empty {
+  margin-inline-end: calc(-1 * var(--s-apart));
 }
 
 .keys-after {

@@ -19,7 +19,7 @@
      slide's foot, so the slide keeps its size. */
   .deck { position: relative; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
   .deck > .presenter + *, .deck > .remote + * { padding: 0 1.5rem; }
-  .deck > .audience + * { position: absolute; inset: auto 1.5rem 1rem; font-size: 1.2rem; }
+  .deck > .audience + * { position: absolute; inset: auto 1.5rem 1rem; font-size: 1.2rem; pointer-events: none; }
 
   .audience { position: relative; height: 100%; }
   .audience .back, .audience .next { position: absolute; top: 0; bottom: 0; width: 50%; }

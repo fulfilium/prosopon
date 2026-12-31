@@ -78,8 +78,13 @@ pub enum Can<M> {
 impl<M: Clone + 'static> Can<M> {
     #[must_use]
     pub fn now(m: M) -> Self {
-        Can::Now(Handler::new((), |(), at| at).map(move |_: Moment| m.clone()))
+        Can::Now(always(m))
     }
+}
+
+/// Makes `m`, whatever the instant.
+fn always<M: Clone + 'static>(m: M) -> Handler<Moment, M> {
+    Handler::new((), |(), at| at).map(move |_: Moment| m.clone())
 }
 
 impl<M> Can<M> {
@@ -216,14 +221,27 @@ impl<M: 'static> Offers<M> {
     /// The same actions, each message told as `f` of it: a part's list in the page around the part.
     #[must_use]
     pub fn map<N: 'static>(self, f: impl Fn(M) -> N + Clone + 'static) -> Offers<N> {
-        let offer = |offer: Offer<M>| Offer {
-            verb: offer.verb,
-            keys: offer.keys,
-            can: match offer.can {
-                Can::Now(does) => Can::Now(does.map(f.clone())),
-                Can::Not(why) => Can::Not(why),
-                Can::Then(offers) => Can::Then(offers.map(f.clone())),
-            },
+        self.told(&[], move |_, m| f(m))
+    }
+
+    /// [`Offers::map`] with the place of each action, in a list that `path` leads to.
+    fn told<N: 'static>(
+        self,
+        path: &[Verb],
+        f: impl Fn(&[Verb], M) -> N + Clone + 'static,
+    ) -> Offers<N> {
+        let offer = |offer: Offer<M>| {
+            let to = [path, &[offer.verb]].concat();
+            let f = f.clone();
+            Offer {
+                verb: offer.verb,
+                keys: offer.keys,
+                can: match offer.can {
+                    Can::Now(does) => Can::Now(does.map(move |m| f(&to, m))),
+                    Can::Not(why) => Can::Not(why),
+                    Can::Then(offers) => Can::Then(offers.told(&to, f)),
+                },
+            }
         };
         Offers(self.0.into_iter().map(offer).collect())
     }
@@ -338,9 +356,11 @@ pub struct Keyboard {
 enum Now {
     /// The actions whose keys were pressed, each a list in the one before it; none at rest.
     After(Vec<Verb>),
-    /// The action that was asked for last, by its place, and could not be done. `nth` tells one refusal from the next.
+    /// The action done last, by its place. While its key is held it goes on with this action, and with no other.
+    Did(Vec<Verb>),
+    /// What was asked for last and why it could not be done, in words. `nth` tells one refusal from the next.
     Refused {
-        path: Vec<Verb>,
+        words: String,
         nth: u32,
     },
     Help,
@@ -356,8 +376,8 @@ pub struct Pressed<M>(Did<M>);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Did<M> {
-    /// Boxed, because it stands in the page's own message.
-    Act(Box<M>),
+    /// The message, boxed because it stands in the page's own, and the place of its action.
+    Act(Box<M>, Vec<Verb>),
     Keyboard(Keyboard),
 }
 
@@ -388,8 +408,8 @@ impl Keyboard {
     /// The message of the action that was pressed, for the page's `update` to go on with, if it was one.
     pub fn heard<M>(&mut self, pressed: Pressed<M>) -> Option<M> {
         match pressed.0 {
-            Did::Act(m) => {
-                self.now = Now::REST;
+            Did::Act(m, path) => {
+                self.now = Now::Did(path);
                 Some(*m)
             }
             Did::Keyboard(keyboard) => {
@@ -404,11 +424,11 @@ impl Keyboard {
     pub fn over<M: Clone + 'static>(&self, offers: Offers<M>, say: fn(Pressed<M>) -> M) -> Keys<M> {
         let help = match self.now {
             Now::Help => Now::REST,
-            Now::After(_) | Now::Refused { .. } => Now::Help,
+            Now::After(_) | Now::Did(_) | Now::Refused { .. } => Now::Help,
         };
         let help = self.with(help);
-        let act = move |m| say(Pressed(Did::Act(Box::new(m))));
-        let offers = offers.map(act).then(crate::offers![
+        let act = move |path: &[Verb], m| say(Pressed(Did::Act(Box::new(m), path.to_vec())));
+        let offers = offers.told(&[], act).then(crate::offers![
             Verb::HELP => Can::now(say(Pressed(Did::Keyboard(help)))),
         ]);
         Keys {
@@ -491,12 +511,12 @@ impl<M: Clone + 'static> Keys<M> {
         }
     }
 
-    /// What the last key left: the keys that can follow it, or why its action cannot be done. A reason goes after a few
-    /// seconds, and as soon as it is no longer true. It takes no room while there is nothing to say.
+    /// What the last press left: the keys that can follow it, or why its action could not be done. A reason goes after a
+    /// few seconds, or at the next press. It takes no room while there is nothing to say.
     #[must_use]
     pub fn said(&self) -> Node<M> {
         let told = match &self.keyboard.now {
-            Now::Help => None,
+            Now::Help | Now::Did(_) => None,
             Now::After(_) => match self.here() {
                 Here { path: [], .. } => None,
                 Here { path, offers } => {
@@ -514,10 +534,10 @@ impl<M: Clone + 'static> Keys<M> {
                     ))
                 }
             },
-            Now::Refused { path, nth } => self.refusal(path).map(|(verb, why)| {
-                let words = format!("{}: {why}", verb.says);
-                (format!("refused {nth}"), view! { P "keys-why" [words] })
-            }),
+            Now::Refused { words, nth } => Some((
+                format!("refused {nth}"),
+                view! { P "keys-why" [words.as_str()] },
+            )),
         };
         el(Tag::Div)
             .set(Class, "keys-said")
@@ -556,7 +576,7 @@ impl<M: Clone + 'static> Keys<M> {
     pub fn sheet(&self) -> Option<Node<M>> {
         let fold = match self.keyboard.now {
             Now::Help => Fold::Open,
-            Now::After(_) | Now::Refused { .. } => Fold::Shut,
+            Now::After(_) | Now::Did(_) | Now::Refused { .. } => Fold::Shut,
         };
         let sheet = Sheet::new(
             Keyboard::LAYER,
@@ -632,54 +652,51 @@ impl<M: Clone + 'static> Keys<M> {
             })
     }
 
-    /// Why the action at `path` cannot be done, while it cannot.
-    fn refusal(&self, path: &[Verb]) -> Option<(Verb, &str)> {
-        let (&verb, before) = path.split_last()?;
-        match &self.under(before)?.at(verb)?.can {
-            Can::Not(why) => Some((verb, why)),
-            Can::Now(_) | Can::Then(_) => None,
-        }
-    }
-
     /// The message of a stroke; none leaves the key to the browser.
     fn struck(&self, Struck { stroke, beat, at }: Struck) -> Option<M> {
-        let Here { path, offers } = self.here();
-        let offer = offers.on(stroke);
         match beat {
-            Beat::Again => offer
-                .filter(|offer| offer.verb.held == Held::GoesOn && matches!(offer.can, Can::Now(_)))
-                .map(|offer| self.does(path, offer).call(at)),
-            Beat::First if self.keyboard.now == Now::Help => {
-                let shuts =
-                    stroke == Stroke::Escape || offer.is_some_and(|offer| offer.verb == Verb::HELP);
-                shuts.then(|| self.turned(Now::REST))
+            Beat::Again => {
+                let Now::Did(path) = &self.keyboard.now else {
+                    return None;
+                };
+                let (&verb, before) = path.split_last()?;
+                let offer = self.under(before)?.on(stroke)?;
+                (offer.verb == verb && verb.held == Held::GoesOn)
+                    .then(|| self.does(before, offer).call(at))
             }
-            Beat::First => match (offer, path) {
-                (Some(offer), _) => Some(self.does(path, offer).call(at)),
-                (None, []) => None,
-                // The browser's chords stay the browser's in the middle of ours.
-                (None, _) if matches!(stroke, Stroke::Ctrl(_)) => None,
-                (None, _) => Some(self.turned(Now::REST)),
-            },
+            Beat::First if self.keyboard.now == Now::Help => {
+                let help = |offer: &Offer<M>| offer.verb == Verb::HELP;
+                (stroke == Stroke::Escape || self.offers.on(stroke).is_some_and(help))
+                    .then(|| self.turned(Now::REST))
+            }
+            Beat::First => {
+                let Here { path, offers } = self.here();
+                match (offers.on(stroke), path, stroke) {
+                    (Some(offer), _, _) => Some(self.does(path, offer).call(at)),
+                    (None, [], _) => None,
+                    // A chord is no second key: it is the page's own, or the browser's.
+                    (None, _, Stroke::Ctrl(_)) => {
+                        let offer = self.offers.on(stroke)?;
+                        Some(self.does(&[], offer).call(at))
+                    }
+                    (None, _, _) => Some(self.turned(Now::REST)),
+                }
+            }
         }
     }
 
     /// What a press of `offer`, in the list that `path` leads to, makes, by its key and by its button alike.
     fn does(&self, path: &[Verb], offer: &Offer<M>) -> Handler<Moment, M> {
-        let to = || [path, &[offer.verb]].concat();
-        let turned = |now| {
-            let m = self.turned(now);
-            Handler::new((), |(), at| at).map(move |_: Moment| m.clone())
-        };
         match &offer.can {
             Can::Now(does) => does.clone(),
-            Can::Then(_) => turned(Now::After(to())),
-            Can::Not(_) => {
+            Can::Then(_) => always(self.turned(Now::After([path, &[offer.verb]].concat()))),
+            Can::Not(why) => {
+                let words = format!("{}: {why}", offer.verb.says);
                 let nth = match self.keyboard.now {
                     Now::Refused { nth, .. } => nth.wrapping_add(1),
-                    Now::After(_) | Now::Help => 0,
+                    Now::After(_) | Now::Did(_) | Now::Help => 0,
                 };
-                turned(Now::Refused { path: to(), nth })
+                always(self.turned(Now::Refused { words, nth }))
             }
         }
     }
@@ -731,7 +748,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
         keys(
             Switch::On,
             Now::Refused {
-                path: vec![Verb::UNDO],
+                words: "Undo: Nothing to undo".to_owned(),
                 nth: 0,
             },
         )

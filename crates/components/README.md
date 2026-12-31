@@ -41,8 +41,9 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   - `Verb::NEXT`, `Verb::SEARCH`, `Verb::UNDO` and the others are the common actions, with the same keys in every
     application. The person turns single letters off in the sheet; the setting is `Keyboard::letters`, for the
     application to keep.
-  - A field keeps what is typed, and not a letter with Control. A control that shows the keyboard's focus keeps its Space
-    and Enter. Under a sheet only what is on it is asked. A held key acts once, unless its verb is `repeating`.
+  - A field keeps every key but a chord with Control. A control that shows the keyboard's focus keeps its Space and Enter.
+    A page under a sheet is not asked. A held key acts once, unless its verb is `repeating`: then it goes on with the
+    action it began, and with no other, until that action cannot be done, and the line says why.
   - An application that has `Layers` names `Keyboard::LAYER` among them, for Escape and the focus.
 - `choice(said, &chosen, options, go)` picks one of a few options; `go` gives each option's act or link. `Chosen::Required`
   always has its value among the options, and its lit option takes no touch when it is an act; `Chosen::Optional` may hold none,
@@ -128,7 +129,8 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   panel exactly while the fold is open. `Edge::Foot(inset)` stands on the keyboard and has a grabber, and it covers
   the whole window. `Edge::Head` hangs under what stays at the head of the page (`data-head`) and ends above what
   stays at its foot (`data-foot`), so a bar and tabs stay free to press while it is open. It is therefore not
-  `aria-modal`, and Tab and the page's keys reach the bar and the foot too. A bar inside a tile is a part of the page,
+  `aria-modal`, and Tab reaches the bar and the foot too, as do the keys of a list that `Keys::hears` put on one of them;
+  a list on the page around them waits. A bar inside a tile is a part of the page,
   and the panel covers it. Escape, the scrim, the focus that goes in and comes back, and the way out are the same at
   both edges. How it moves is the browser's: it enters when it is drawn, follows a pull on its grabber (`pull.ts`: let
   go past `0.4` of its height, or flicked down, it is asked to shut), and leaves as a picture when it is gone

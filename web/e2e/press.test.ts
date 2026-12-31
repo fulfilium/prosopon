@@ -39,7 +39,7 @@ writeFileSync(
 writeFileSync(
   join(site, "keys.html"),
   `<!doctype html><meta charset="utf-8"><style>button, input { display: block; width: 200px; height: 40px }</style>
-<div id="page" data-hears="j,PageDown, ,Enter,Ctrl k"><button id="other">Other</button><input id="field"><input id="slider" type="range">
+<div id="page" data-hears="j,PageDown, ,Enter,Ctrl k,Ctrl +"><button id="other">Other</button><input id="field"><input id="slider" type="range">
 <div id="row" data-hears="j,x"><button id="inner">Inner</button></div></div><div id="bar" data-hears="j,b"><button id="low">Low</button></div>
 <script type="module">
   import { strokes } from "./press.js"
@@ -193,8 +193,9 @@ scene("a field keeps what is typed and not a chord with Control, and every other
   await chord("j", "metaKey: true");
   await chord("j", "altKey: true");
   await chord("k", "ctrlKey: true, shiftKey: true");
+  await chord("+", "ctrlKey: true, shiftKey: true");
   await chord("Enter", "shiftKey: true");
-  assert.deepEqual(await heard(), ["page's j", "page's j", "page's j", "page's j", "page's k", "page's Enter"]);
+  assert.deepEqual(await heard(), ["page's j", "page's j", "page's j", "page's j", "page's k", "page Ctrl +", "page's Enter"]);
   // AltGr, which types a sign, holds Control and Alt on some systems.
   await chord("j", "ctrlKey: true, altKey: true, modifierAltGraph: true");
   assert.deepEqual(await heard(), ["page j"]);
@@ -212,6 +213,19 @@ scene("a held key goes on with the list that heard it, and with no other when th
   await page.evaluate(`document.getElementById("low").focus({ focusVisible: true })`);
   for (const step of ["Repeat", "Up"] as const) await page.key(step, " ");
   assert.deepEqual(await heard(), ["page  ", "page again  "], "the button that took the focus is not pressed");
+  // With Control let go first, the key that is still down is no letter.
+  await page.click("#field");
+  await chord("k", "ctrlKey: true");
+  await chord("k", "repeat: true");
+  await page.key("Up", "k");
+  assert.deepEqual((await heard()).filter(name => name !== "click other"), ["page Ctrl k"]);
+  await page.evaluate(`document.activeElement.blur()`);
+  // The first press opened a sheet, and the page under it is not asked.
+  await page.key("Down", "j");
+  await page.evaluate(`document.body.insertAdjacentHTML("beforeend", '<div data-layer="s" id="sheet">Sheet</div>')`);
+  for (const step of ["Repeat", "Up"] as const) await page.key(step, "j");
+  assert.deepEqual(await heard(), ["page j"]);
+  await page.evaluate(`document.getElementById("sheet").remove()`);
   // Held since before anything heard it.
   await page.key("Repeat", "j");
   assert.deepEqual(await heard(), ["page's j"]);

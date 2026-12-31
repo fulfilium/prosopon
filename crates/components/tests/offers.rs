@@ -5,7 +5,7 @@ use components::{Can, Keyboard, Offers, Pressed, Switch, Verb, offers};
 use proptest::prelude::*;
 use viewtree::Stroke::{Char, Ctrl, Down, Enter, Escape};
 use viewtree::node::el;
-use viewtree::{Node, Stroke, Struck, Tag};
+use viewtree::{Beat, Node, Stroke, Struck, Tag};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Msg<A> {
@@ -29,11 +29,19 @@ fn step<A: Clone + 'static>(
     offers: &Offers<Msg<A>>,
     stroke: Stroke,
 ) -> Heard<A> {
+    hear(keyboard, offers, Struck::once(stroke))
+}
+
+fn hear<A: Clone + 'static>(
+    keyboard: &mut Keyboard,
+    offers: &Offers<Msg<A>>,
+    struck: Struck,
+) -> Heard<A> {
     let keys = keyboard.over(offers.clone(), Msg::Keys);
     let Node::Element(page) = keys.hears(el(Tag::Div)).node() else {
         unreachable!("an element is drawn")
     };
-    match page.on[0].answer(Struck::once(stroke).print()) {
+    match page.on[0].answer(struck.print()) {
         None => Heard::Browser,
         Some(Msg::Did(_)) => panic!("a message that no keyboard heard"),
         Some(Msg::Keys(pressed)) => match keyboard.heard(pressed) {
@@ -53,10 +61,22 @@ fn press<A: Clone + 'static>(
     offers: &Offers<Msg<A>>,
     way: &[Stroke],
 ) -> Heard<A> {
+    press_and_hold(keyboard, offers, way).0
+}
+
+/// What the last key of `way` did, and what it does next while it is held.
+fn press_and_hold<A: Clone + 'static>(
+    keyboard: &Keyboard,
+    offers: &Offers<Msg<A>>,
+    way: &[Stroke],
+) -> (Heard<A>, Heard<A>) {
     let mut keyboard = keyboard.clone();
-    way.iter().fold(Heard::Browser, |_, &stroke| {
+    let did = way.iter().fold(Heard::Browser, |_, &stroke| {
         step(&mut keyboard, offers, stroke)
-    })
+    });
+    let last = Struck::once(way[way.len() - 1]);
+    let beat = Beat::Again;
+    (did, hear(&mut keyboard, offers, Struck { beat, ..last }))
 }
 
 const VERBS: [Verb; 7] = [
@@ -152,9 +172,19 @@ proptest! {
         // And nothing else acts or refuses.
         let twice = STROKES.iter().flat_map(|&a| STROKES.iter().map(move |&b| vec![a, b]));
         for way in STROKES.iter().map(|&a| vec![a]).chain(twice) {
-            let found = listed.iter().any(|(_, ways, _)| ways.contains(&way));
+            let has = |way: &[Stroke]| listed.iter().find(|(_, ways, _)| ways.iter().any(|w| w == way));
+            // A chord in the middle of a wait is the page's own.
+            let own = || has(&way[1..]).filter(|_| matches!(way[1..], [Ctrl(_)]));
             let opened = way.len() == 1 || press(&keyboard, &offers, &way[..1]) == Heard::Turned;
-            let heard = press(&keyboard, &offers, &way);
+            let row = has(&way).or_else(|| own().filter(|_| opened));
+            let found = row.is_some();
+            let (heard, held) = press_and_hold(&keyboard, &offers, &way);
+            if opened {
+                // A held key goes on with the action it did, if that is one that goes on, and with no other.
+                let goes_on = row.is_some_and(|(words, _, _)| words.ends_with("Next"));
+                let on = goes_on && matches!(heard, Heard::Did(_));
+                prop_assert_eq!(&held, if on { &heard } else { &Heard::Browser }, "{:?} held", way);
+            }
             let acts = opened && matches!(heard, Heard::Did(_) | Heard::Refused(_));
             prop_assert_eq!(acts, found, "{:?} {:?}", way, heard);
         }
@@ -274,6 +304,10 @@ mod application {
         // Escape ends a wait for a second key and does nothing else.
         assert_eq!(at(Place::Letters, &[Char('g'), Escape]), Heard::Turned);
         assert_eq!(at(Place::Letters, &[Char('g'), Ctrl('c')]), Heard::Browser);
+        // The page's own chord acts in the middle of a wait, and ends it.
+        let chord = [Char('g'), Ctrl('k'), Char('j')];
+        assert_eq!(at(Place::Letters, &chord[..2]), Heard::Did(Act::Commands));
+        assert_eq!(at(Place::Letters, &chord), Heard::Did(Act::Row(1)));
 
         // The palette's third list is the rows that the words typed choose, each with its message.
         let keys = keyboard.over(offers(Place::Settings, false), Msg::Keys);
@@ -289,6 +323,27 @@ mod application {
             [("Go to Settings".to_owned(), vec![settings])]
         );
         assert_eq!(named("assign"), []);
+    }
+
+    #[test]
+    fn a_held_key_that_comes_to_the_end_says_why_once() {
+        let row = |row: u32| {
+            let next = (row < 3).then(|| Msg::Did(row + 1));
+            offers![Verb::NEXT => next.ok_or("This is the last one".to_owned())]
+        };
+        let mut keyboard = Keyboard::default();
+        let once = Struck::once(Down);
+        let beats = [Beat::First, Beat::Again, Beat::Again, Beat::Again];
+        let mut at = 1;
+        let heard = beats.map(|beat| {
+            let heard = hear(&mut keyboard, &row(at), Struck { beat, ..once });
+            if let Heard::Did(to) = heard {
+                at = to;
+            }
+            heard
+        });
+        let why = Heard::Refused("This is the last one".to_owned());
+        assert_eq!(heard, [Heard::Did(2), Heard::Did(3), why, Heard::Browser]);
     }
 
     #[test]
