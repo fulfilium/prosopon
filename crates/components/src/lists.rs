@@ -82,14 +82,14 @@ fn status<M>(words: Vec<Node<M>>) -> Node<M> {
     view! { P "status" {Attr::Role => "status"} [words] }
 }
 
-/// The pile without rows: the status line, and under it what else there is. The line keeps its place from the wait
+/// A list with no rows, or a wait: the status line, and under it what else there is. The line keeps its place from the wait
 /// to the answer, so a reader hears it change.
 fn without_rows<M>(line: Node<M>, under: Vec<Node<M>>) -> Node<M> {
     view! { Div "pile-without" [line, under] }
 }
 
 /// Content that is coming where this stands, of a page or a region. Nothing shows for 300 ms, and then the wheel of a
-/// press that waits, which is still under reduced motion. A screen reader hears `said` at once, one time.
+/// press that waits, which is still under reduced motion. `said` is for a screen reader alone, in one status line.
 ///
 /// ```
 /// use components::waiting;
