@@ -314,14 +314,17 @@ scene("of two tiles, the one the person touched last is asked", async () => {
   await openKeys();
   await page.evaluate(`document.body.insertAdjacentHTML("beforeend", '<div class="prosopon-tiled">' +
     ["one", "two"].map(id => '<div class="prosopon-tile"><p id="' + id + '" data-hears="z">' + id + '</p></div>').join("") + '</div>')`);
+  await page.evaluate(`document.getElementById("two").dataset.hears = "z,y"`);
   await page.evaluate(`["one", "two"].forEach(id => hears(document.getElementById(id)))`);
-  await stroke("z");
+  // With none touched, a key that the first tile does not take is not offered to the next.
+  for (const key of ["y", "z"]) await stroke(key);
+  assert.deepEqual(await heard(), ["page's y", "one z"]);
   await page.click("#two");
   await stroke("z");
   // What stands in no tile is every tile's.
   await page.click("#other");
   for (const key of ["z", "b"]) await stroke(key);
-  assert.deepEqual(await heard(), ["one z", "two z", "click other", "two z", "bar b"]);
+  assert.deepEqual(await heard(), ["two z", "click other", "two z", "bar b"]);
 });
 
 scene("a heading that the page focused keeps no key", async () => {

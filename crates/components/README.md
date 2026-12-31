@@ -49,7 +49,8 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   - A field keeps every key but a chord with Control. Escape goes to the nearest that has it: a field that takes it
     calls `preventDefault`, as a `Keyed` field does, and the page is asked for an Escape that no field took. A `select`
     keeps its own. A control that shows the keyboard's focus keeps its Space and Enter.
-    A page under a sheet is not asked. A held key acts once, unless its verb is `repeating`: then it goes on with the
+    A page under a sheet is not asked, and of several tiles one is: the one touched last, else the first that hears
+    keys. A held key acts once, unless its verb is `repeating`: then it goes on with the
     action it began, and with no other, until that action cannot be done, and the line says why.
   - An application that has `Layers` names `Keyboard::LAYER` among them, for Escape and the focus.
 - `choice(said, &chosen, options, go)` picks one of a few options; `go` gives each option's act or link. `Chosen::Required`
