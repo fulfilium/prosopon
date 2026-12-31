@@ -1,14 +1,13 @@
-// Four applications on one desk: the desk of `crates/prosopon-tiles` in the host of `prosopon/tiles.ts`, each page a
+// Four applications on one desktop: that of `crates/prosopon-tiles` in the host of `prosopon/tiles.ts`, each page a
 // program of that crate, and so is the bar. The address is kept in the URL's fragment, so a reload of this static page
-// opens the same desk. It reaches the framework alone.
+// opens the same desktop. It reaches the framework alone.
 
 import leaving from "../prosopon/leaving"
 import names from "../prosopon/names"
 import plain from "../prosopon/plain"
 import tiles from "../prosopon/tiles"
 import toast from "../prosopon/toast"
-import type { Drawing } from "../wire/generated/tileshost"
-import init, { BarPage, Desk, ReaderPage, TilesSheets, running_kept } from "./tiles.js"
+import init, { BarPage, Desk, ReaderPage, running_kept } from "./tiles.js"
 import type { Leaf } from "./tiles.js"
 
 await init({ module_or_path: new URL("./tiles_bg.wasm", import.meta.url) })
@@ -18,12 +17,16 @@ const layers = document.getElementById("layers")
 const bar = document.getElementById("bar")
 if (view === null || layers === null || bar === null) throw new Error("the page has no #view, #layers or #bar")
 
-// Every link is a fragment. One in a page is to a page, which the desk opens beside it (`requested`); a crumb, a button of
-// the bar and "Close" go to a desk, as the browser goes to a fragment.
+// Every link is a fragment, and so is the address of a desktop.
 const address = (hash: string): string => decodeURIComponent(hash.slice(1)) || "/"
+const url = (address: string): string => `#${encodeURIComponent(address)}`
 
-// Goes to a desk, for a program: its address is as good as a link's.
-const Go = ({ href }: { readonly href: string }): void => void (location.hash = href)
+// `open(page, e)` for each link followed in `on`.
+const links = (on: HTMLElement, open: (page: string, e: Event) => void): void =>
+  on.addEventListener("click", e => {
+    const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a[href]") : null
+    if (a !== null && !e.defaultPrevented) open(address(a.hash), e)
+  })
 
 const text = (tag: string, words: string): HTMLElement => Object.assign(document.createElement(tag), { textContent: words })
 
@@ -89,11 +92,10 @@ const composer = (draft: string, close: () => void, send: (words: string) => voi
   return layer
 }
 
-// The desk is kept on this device, so a reload has the lines and the applications on no pane, which no address says.
+// The desktop is kept on this device, so a reload has the lines and what each list points at, which no address says.
 const KEPT = "prosopon-tiles"
 const desk = new Desk(localStorage.getItem(KEPT) ?? undefined)
-const keep = (): void => localStorage.setItem(KEPT, desk.kept())
-// The desk was drawn again: the outline is about another page, and the bar has other applications on the screen.
+// The windows were drawn again: the outline is about another page, and the bar has other applications on the screen.
 const heard = new Set<() => void>()
 const hear = (moved: () => void): (() => void) => (heard.add(moved), () => heard.delete(moved))
 
@@ -107,8 +109,7 @@ const page = (leaf: Leaf, { box, place }: tiles.Mount<Leaf>) => (root: HTMLEleme
     root: body,
     make: flags => new ReaderPage(flags),
     flags: () => JSON.stringify({ pane: leaf.address, made: ++made }),
-    surroundings: { input: () => ({ type: "Context", closes: place.closes(), about: desk.about() ?? null }), hear: [place.hear, hear] },
-    handlers: { Go },
+    surroundings: { input: () => ({ type: "Context", about: desk.about() ?? null }), hear: [place.hear, hear] },
     box,
   })
   const standing = leaf.address.startsWith("/note/") ? foot(root) : () => {}
@@ -121,60 +122,36 @@ const page = (leaf: Leaf, { box, place }: tiles.Mount<Leaf>) => (root: HTMLEleme
   }
 }
 
-let host: tiles.Host<Leaf>
-
-// The desk as the host's circuit: a request is answered by the address it comes to, which the host then draws.
-const circuit: tiles.Circuit<Leaf> = {
-  changed: url => {
-    desk.changed(url)
-    keep()
+const host = tiles.install<Leaf, tiles.Circuit<Leaf>>(view, layers, {
+  start: async () => ({
+    arrives: (address, before) => desk.arrives(address, before ?? undefined),
+    room: ({ w, h }) => desk.room(w, h),
+    pressed: press => JSON.parse(desk.pressed(JSON.stringify(press))),
+    touched: touch => JSON.parse(desk.touched(JSON.stringify(touch))),
+    drawing: () => JSON.parse(desk.drawing()),
+  }),
+  moved: () => {
+    localStorage.setItem(KEPT, desk.kept())
+    heard.forEach(moved => moved())
   },
-  room: ({ w, h }) => desk.room(w, h),
-  pull: (before, after, by) => {
-    desk.pull(before, after, JSON.stringify(by))
-    keep()
-  },
-  pulling: (before, after, by) => JSON.parse(desk.pulling(before, after, JSON.stringify(by))) as Drawing<Leaf>,
-  requested: (from, to) => {
-    const next = desk.requested(from ?? undefined, address(to.url))
-    if (next === undefined) return
-    const url = `#${encodeURIComponent(next)}`
-    if (to.type === "Push") history.pushState(null, "", url)
-    else history.replaceState(null, "", url)
-    void host.go(next, false, false)
-  },
-  drawing: () => JSON.parse(desk.drawing()) as Drawing<Leaf>,
-}
-
-host = tiles.install<Leaf, tiles.Circuit<Leaf>>(view, layers, {
-  start: async () => circuit,
-  arrived: () => {},
-  moved: () => heard.forEach(moved => moved()),
   kept: running_kept,
   load: page,
-  crumbs: row =>
-    row.crumbs.map(c => {
-      const a = Object.assign(text("a", c.leaf.name), { href: c.to })
-      if (c.at === "Drawn") a.setAttribute("aria-current", "page")
-      return a
-    }),
-  links: (on, open) =>
-    on.addEventListener("click", e => {
-      const a = e.target instanceof Element ? e.target.closest("a[href]") : null
-      if (a !== null && !e.defaultPrevented) open(a.getAttribute("href") ?? "#", e)
-    }),
-  tap: 44,
-  words: { crumbs: "Pages", divider: "Resize the tiles" },
+  name: leaf => leaf.name,
+  address: () => address(location.hash),
+  url,
+  links,
+  words: { names: "Where this is", close: name => `Close ${name}`, line: "Resize the windows" },
 })
 
 plain.mount({
   page: "bar",
   root: bar,
   make: flags => new BarPage(flags),
-  surroundings: { input: () => ({ type: "Context", apps: host.apps() }), hear: [hear] },
-  layers: new TilesSheets(),
-  handlers: { Go },
+  surroundings: { input: () => ({ type: "Context", open: host.pages() }), hear: [hear] },
+})
+links(bar, (page, e) => {
+  e.preventDefault()
+  host.open(page)
 })
 
-window.addEventListener("popstate", () => void host.go(address(location.hash), false, true))
-await host.go(address(location.hash), false, false)
+await host.arrive(false)

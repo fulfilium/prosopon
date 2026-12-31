@@ -1,6 +1,6 @@
 [package]
 name = "prosopon-tiles"
-description = "Notes, letters and talks on one desk: four applications whose pages link to each other, drawn by the browser host of `web/src/prosopon/tiles.ts`"
+description = "Notes, letters and talks on one desktop: four applications whose pages link to each other, drawn by the browser host of `web/src/prosopon/tiles.ts`"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

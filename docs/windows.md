@@ -1,6 +1,6 @@
 # Windows, applications and Home
 
-A design note for `crates/tiles`, `crates/tileshost`, `web/src/prosopon/tiles.ts` and `crates/prosopon-tiles`. `crates/tiles` is built, but for the derive ([below](#applications-from-different-crates)); the rest is not. When it is, it takes the place of part 2 of [`lines-and-desks.md`](lines-and-desks.md) and of the rows of part 1 named [below](#what-changes-in-part-1), and that text is deleted in the same pull request. The behaviour comes from a trial that people used and approved (`origin/trial/windows`, `docs/windows/trial.html`).
+A design note for `crates/tiles`, `crates/tileshost`, `web/src/prosopon/tiles.ts` and `crates/prosopon-tiles`. `crates/tiles` is built, but for the derive ([below](#applications-from-different-crates)), and so are `crates/tileshost`, its host and what the page draws at a line and over a window. Home, the mention, the line at the bottom and the note's own example are not. When they are, this takes the place of part 2 of [`lines-and-desks.md`](lines-and-desks.md) and of the rows of part 1 named [below](#what-changes-in-part-1), and that text is deleted in the same pull request. The behaviour comes from a trial that people used and approved (`origin/trial/windows`, `docs/windows/trial.html`).
 
 ## What a person has to know
 
@@ -265,9 +265,9 @@ Home may differ under law 12, since it lists more applications. In the example, 
 
 ## A host that is not a browser
 
-`tiles` and `tileshost` name no browser, and stay so. A host draws rectangles and reports touches and keys. What `tiles.ts` does today:
+`tiles` and `tileshost` name no browser, and stay so. A host draws rectangles and reports touches and keys. What `tiles.ts` did before, and where each part of it is now:
 
-| In `tiles.ts` | Decision, moves to Rust | Placing, stays with the host |
+| In `tiles.ts` | Decision, in Rust | Placing, with the host |
 |---|---|---|
 | A press on a line | Tap or drag (4 px), whether it was on the handle, what a tap does | Taking the pointer, one finger at a time |
 | A drag | Where the line is, where it settles, whether it goes to an end, what Escape and a lost press do | The picture that comes back, put on the screen |
@@ -275,25 +275,28 @@ Home may differ under law 12, since it lists more applications. In the example, 
 | What blinks | The picture names the page | The animation |
 | A press on a link, a name, ×, Home | Which act, and on which side it is read | Finding what was pressed |
 | History | `Push`, `Replace` or `Back` | The browser's entries |
-| Running pages | Which keep running (in Rust today, `kept`) | Mounting, hiding, loading before drawing |
-| Scrolling | Whether the page or the window scrolls (in Rust today, `Scroller`) | Where a page stood, and keeping still what was pressed |
+| Running pages | Which keep running (`kept`) | Mounting, hiding, loading before drawing |
+| Scrolling | Whether the page or the window scrolls (`Scroller`) | Where a page stood, and keeping still what was pressed |
 | The room | | Measuring it, once a frame |
 
 So `tileshost` takes a touch as data and answers with a picture and perhaps an act:
 
 ```rust
-pub enum Touch { Down { at: Point, on: On }, Move { at: Point }, Up, Lost, Key(Key) }
-pub fn touched<P: Dressed>(hand: Hand, touch: Touch, desktop: &Desktop<P>, room: Size) -> (Hand, Answer<P>)
+pub enum Touch { Down { on: String, at: Point }, Move { at: Point }, Up, Lost, Key { on: Option<String>, key: String } }
+impl<P: Dressed> Stage<P> {
+    pub fn touched(&mut self, touch: &Touch) -> Answer;
+    pub fn pressed(&mut self, press: &Press) -> Option<Step>;
+}
 ```
 
-`Hand` is the press that is going on, as the type `Press` in `tiles.ts` is today. It is not in the desktop and is not kept. `Point` is a place on the screen here. No host without a browser is part of this work.
+A `Stage` is a desktop on a screen of some size, with the desktop of the history entry before and the hand at a line. `on` is the key of a line: the pages where the windows on its two sides begin, so it stays the same when the focus moves. Escape is a key, and is heard wherever the keyboard is. The hand is the press that is going on. It is not in the desktop and is not kept, and a change of the desktop or the size lets it go. A press that went further than 4 px stays a drag when it comes back, so a drag can be undone by dragging back. `Point` is a place on the screen here. No host without a browser is part of this work.
 
 ## The parts
 
 | Part | What the application gives | What is there already |
 |---|---|---|
 | **Home**, where there are two or more | The applications: page, name, count, a few things. The set of open pages comes from the picture | Takes the place of `components::destinations`, whose filled button says which application you are in |
-| **Names over a window** | Each page's name | `tileshost::Crumbs` |
+| **Names over a window** | Each page's name | `Drawing::windows`, and `.names` in the look |
 | **Mention** | The words, the page, and what is behind it | New. A link says where it leads and not what is there |
 | **The line at the bottom** | An `Offers` for the page in focus | `components::Offers` gives the button, the key and the help. The desktop adds `‹`, ↑, ↓, Take out and Fill with `Offers::then` |
 

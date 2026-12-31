@@ -145,7 +145,7 @@ Write a `Program`, and write a `viewtree::page::Page` only for a page that write
   open todos the library reads from them. It has no page and no module of its own, so an application that lists or prices a
   store takes it and not the viewer
 - `crates/sourcefield`, `crates/prosopon-source`, `web/src/source`: a field of Typst source with highlighting, completions, hover text and a preview of the last page that compiled; the circuit is `sourcefield`, the page is the demo
-- `crates/tileshost`, `crates/prosopon-tiles`, `web/src/prosopon/tiles.ts`, `web/src/tiles`: the browser host of `tiles` (what the page draws for an arrangement, and the DOM that equals it), and four small applications on one desk, whose pages link to each other
+- `crates/tileshost`, `crates/prosopon-tiles`, `web/src/prosopon/tiles.ts`, `web/src/tiles`: the browser host of `tiles` (the drawing of a desktop, what a press or a touch does, and the DOM that equals it), and four small applications on one desktop, whose pages link to each other
 - `crates/prosopon-viewer`, `web/src/viewer`, `web/viewer/list.typ`: the open todos of one or several stores in the order of
   their price under their groups, read from the address's stores with the Prodrome library and typeset from the rows ([plan](docs/viewer-plan.md))
 - `crates/clocked`, `crates/scene`: circuits written in Rust, on clocks, and what a frame draws ([docs/design-circuits.md](docs/design-circuits.md), and [docs/circuit-language.md](docs/circuit-language.md) for the language of `circuits`); a page with sound, a game or a moving drawing starts at [how a page and a sound meet](docs/design-circuits.md#14-how-a-page-and-a-sound-meet), and an audio looper built on them is in [fulfilium/flooper](https://github.com/fulfilium/flooper)

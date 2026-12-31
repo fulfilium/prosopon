@@ -67,8 +67,9 @@ pub const APPS: [Pane; 4] = [Pane::Notes, Pane::Letters, Pane::Talks, Pane::Outl
 /// What the page's own code reads of a leaf.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct Leaf {
-    pub address: String,
-    /// What a crumb, a button and "Close" call it.
+    #[ts(type = "string")]
+    pub address: Pane,
+    /// What it is called over its window.
     pub name: String,
 }
 
@@ -84,13 +85,13 @@ impl Pane {
         }
     }
 
-    /// The link to it from another page. Followed in a page it opens beside that page (`Desk::requested`); in a new tab
-    /// it is the address of a desk that shows it alone.
+    /// The link to it. Followed in a page it is a press there (`tiles::Act::Go`), and in the bar or a new tab it opens the
+    /// page (`tiles::Act::Open`).
     pub(crate) fn link(self) -> String {
         format!("#{}", self.print())
     }
 
-    fn name(self) -> String {
+    pub(crate) fn name(self) -> String {
         match self {
             Pane::Notes => "Notes".into(),
             Pane::Note(nth) => format!("Note {}", nth.number()),
@@ -138,14 +139,6 @@ impl Page for Pane {
             | Pane::Talks
             | Pane::Talk(_)
             | Pane::Outline => Share::ONE,
-        }
-    }
-
-    fn opens(&self) -> Shape {
-        match self {
-            Pane::Notes | Pane::Talk(_) => Pane::Note(Nth::First).shape(),
-            Pane::Note(_) | Pane::Letters | Pane::Outline => Pane::Letter(Nth::First).shape(),
-            Pane::Letter(_) | Pane::Talks => Pane::Talk(Nth::First).shape(),
         }
     }
 }
@@ -210,7 +203,7 @@ impl Dressed for Pane {
 
     fn leaf(&self) -> Leaf {
         Leaf {
-            address: self.print(),
+            address: *self,
             name: self.name(),
         }
     }

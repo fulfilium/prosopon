@@ -3,27 +3,24 @@
 use std::num::NonZeroU8;
 
 use components::{
-    Back, Bar, Field, Go, Telling, Title, Typed, Unkeyed, button, column, field, item, page, rows,
+    Back, Field, Go, Telling, Title, Typed, Unkeyed, button, column, field, item, page, rows,
     sentence,
 };
 use prodrome_json::FromJson;
 use tiles::Address;
-use tileshost::Closes;
 use viewtree::asks::Handle;
 use viewtree::gap::Mark;
 use viewtree::host::Hosted;
 use viewtree::node::Never;
 use viewtree::{Node, Program};
 
-use crate::pane::{Leaf, Nth, Pane};
+use crate::pane::{Nth, Pane};
 use crate::told::{Asked, Effect, Told, around, asked};
 
-/// What the desk says of the tile the page stands in.
+/// What the desktop says to each page.
 #[derive(Debug, Clone, PartialEq, Eq, FromJson)]
 pub struct Around {
-    /// What closes the pane, at the head of a pane that is not the only one.
-    pub closes: Option<Closes<Leaf>>,
-    /// The page the outline is about: the last in focus that was not in the outline's pane.
+    /// The page the outline is about.
     pub about: Option<Pane>,
 }
 
@@ -31,7 +28,7 @@ pub struct Around {
 #[derive(Debug, Clone, FromJson)]
 pub struct Flags {
     pub pane: Pane,
-    /// Its number among the pages this document made: a note can stand on the desk twice, and an element's id only once.
+    /// Its number among the pages this document made: a note can be made again while the one before leaves, and an element's id is used only once.
     pub made: u32,
 }
 
@@ -48,8 +45,6 @@ pub struct Model {
 pub enum Msg {
     Around(Around),
     Typed(String),
-    /// "Close" was pressed: go to the desk without the pane.
-    Closed(String),
 }
 
 pub struct Reader;
@@ -63,10 +58,7 @@ impl Program for Reader {
     type Sub = Never;
 
     fn init(Flags { pane, made }: Flags) -> (Model, Vec<Effect>) {
-        let around = Around {
-            closes: None,
-            about: None,
-        };
+        let around = Around { about: None };
         let scratch = String::new();
         (
             Model {
@@ -83,20 +75,12 @@ impl Program for Reader {
         match msg {
             Msg::Around(around) => model.around = around,
             Msg::Typed(words) => model.scratch = words,
-            Msg::Closed(href) => return vec![Effect::Go { href }],
         }
         Vec::new()
     }
 
     fn view(model: &Model) -> Node<Msg> {
-        let bar = match &model.around.closes {
-            None => Bar::from(Back::Nowhere),
-            Some(Closes { app, to }) => Back::Nowhere.beside(
-                format!("Close {}", app.name),
-                Go::Act(Msg::Closed(to.clone())),
-            ),
-        };
-        page(model.pane.title(), bar, body(model))
+        page(model.pane.title(), Back::Nowhere, body(model))
     }
 }
 
