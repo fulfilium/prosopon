@@ -1,10 +1,12 @@
 //! A press of a key that an action can ask for, heard wherever the person is on the page.
 
-use crate::node::Moment;
+use crate::node::{Moment, Node};
+use crate::part_view as view;
 
-/// One press of a key, with Control or with no other key held. What Shift types is a character of its own.
+/// One press of a key, with Control (on an Apple keyboard, also Command) or with no other key held. What Shift types is
+/// a character of its own.
 ///
-/// A space is `Char(' ')`. A press with Alt, with the Command or Windows key, or of a named key with Shift is the
+/// A space is `Char(' ')`. A press with Alt, with the Windows key, or of a named key with Shift is the
 /// browser's, so there is no value for one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Stroke {
@@ -110,10 +112,25 @@ impl Stroke {
         }
     }
 
-    /// The key as a person reads it on a keyboard.
+    /// The key as a person reads it on a keyboard that is not Apple's; [`Stroke::keycap`] draws it for both.
     #[must_use]
     pub fn words(self) -> String {
         self.names().1
+    }
+
+    /// The key's name as the keyboard in front has it, as the line and the sheet of keys write it. A chord is in the
+    /// markup twice, `Ctrl K` and `⌘K`, and the style shows one, since only the browser knows whether the keyboard is
+    /// Apple's.
+    #[must_use]
+    pub fn keycap<M: 'static>(self) -> Node<M> {
+        if let Stroke::Ctrl(c) = self {
+            view! { Span [
+                view! { Span "with-ctrl" [self.words()] },
+                view! { Span "with-command" ["\u{2318}", c.to_uppercase().to_string()] },
+            ] }
+        } else {
+            view! { Span [self.words()] }
+        }
     }
 
     /// The key as `aria-keyshortcuts` names it.
