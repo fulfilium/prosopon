@@ -63,11 +63,11 @@ impl<A, T: FromJson> Waits<A, T> {
 /// A source of the program's own: `from` names it to the page's script, which says a `T` each time
 /// it has news. `case` is the case of the program's streams that the news comes back as.
 #[must_use]
-pub fn says<H, A, L, K, S, W, C, T>(
+pub fn says<H, A, L, S, W, C, T>(
     case: impl FnOnce(Waits<C, T>) -> S,
     context: C,
     from: W,
-) -> Listens<H, A, L, K, S, Waits<W, T>> {
+) -> Listens<H, A, L, S, Waits<W, T>> {
     (
         Slot::Streamed(case(Waits::new(context))),
         Sub::Stream {

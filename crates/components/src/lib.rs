@@ -24,6 +24,7 @@ pub mod layout;
 pub mod lists;
 pub mod look;
 pub mod motion;
+pub mod offers;
 pub mod scale;
 pub mod senses;
 pub mod sentence;
@@ -62,6 +63,7 @@ pub use layout::{
     Layout, Rows, column, halves, numbered, row, rows, section, stack, tiles, wide_tiles,
 };
 pub use lists::{Answered, Empty, Pile, grouped, list};
+pub use offers::{Can, Keyboard, Keys, Offers, Pressed, Row, Verb};
 pub use partnames::gap::{line, pinned};
 pub use scale::{Places, Sign, Steps, steps};
 pub use scene::Share;

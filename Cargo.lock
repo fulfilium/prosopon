@@ -2262,10 +2262,12 @@ dependencies = [
 name = "prosopon-slides"
 version = "0.0.0"
 dependencies = [
+ "components",
  "prodrome-json",
  "proptest",
  "prosopon",
  "serde",
+ "serde_json",
  "ts-rs",
  "viewtree",
  "wasm-bindgen",

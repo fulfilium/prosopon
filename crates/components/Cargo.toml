@@ -66,6 +66,10 @@ name = "optics"
 path = "tests/optics.rs"
 
 [[test]]
+name = "offers"
+path = "tests/offers.rs"
+
+[[test]]
 name = "sheet"
 path = "tests/sheet.rs"
 

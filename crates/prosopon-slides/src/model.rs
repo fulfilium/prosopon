@@ -3,6 +3,7 @@ use crate::address::{Address, Located, Name, Number, Sharing};
 use crate::ask::{Ask, Own};
 use crate::deck::{Deck, Place};
 use crate::msg::Msg;
+use components::Keyboard;
 use prosopon::{ToastKind, Waits};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -13,18 +14,6 @@ pub enum View {
     Presenter,
     /// A second device's controls: a big Next and Back, the notes and where the deck stands.
     Remote,
-}
-
-impl View {
-    /// The view `p` goes to. The remote is what a device is for, not a view to leave by a key.
-    #[must_use]
-    pub fn other(self) -> Self {
-        match self {
-            View::Audience => View::Presenter,
-            View::Presenter => View::Audience,
-            View::Remote => View::Remote,
-        }
-    }
 }
 
 /// Where the deck stands: its pages are being typeset and the address names the slide to open
@@ -51,6 +40,7 @@ pub struct Model {
     at: At,
     view: View,
     sharing: Sharing,
+    keyboard: Keyboard,
 }
 
 impl Model {
@@ -63,6 +53,7 @@ impl Model {
             at: At::Opening(number),
             view: address.view(),
             sharing,
+            keyboard: Keyboard::default(),
         };
         let asked = Effect::Other(Own::Pages {
             ask: Waits::with(Ask::Pages, ()),
@@ -85,6 +76,10 @@ impl Model {
         &self.sharing
     }
 
+    pub(crate) fn keyboard(&self) -> &Keyboard {
+        &self.keyboard
+    }
+
     /// Where the place is decided, so where it moves:
     ///
     /// - A deck with no store moves its place itself. Next, back and a number in the address
@@ -101,6 +96,10 @@ impl Model {
                 self.view = view;
                 Vec::new()
             }
+            Msg::Keys(pressed) => match self.keyboard.heard(pressed) {
+                Some(msg) => self.update(msg),
+                None => Vec::new(),
+            },
             Msg::Failed(words) => vec![Effect::Toast {
                 words,
                 kind: ToastKind::Error,

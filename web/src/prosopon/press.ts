@@ -1,8 +1,9 @@
 // A button's act with its time: the instant at which it acts. `press` acts at the click, as any button, and says the
-// click's instant; `down` acts as the finger comes down, and says that instant.
+// click's instant; `down` acts as the finger comes down, and says that instant. And the keys pressed anywhere on the page.
 
 import control from "./control"
 import layers from "./layers"
+import scroll from "./scroll"
 
 export type PressOn = "press" | "down"
 
@@ -12,10 +13,10 @@ const activates = (ev: KeyboardEvent): boolean => ev.key === "Enter" || ev.key =
 // a clock that a sleeping device may stop.
 const moment = (stamp: number): number => Math.round(Date.now() - (performance.now() - stamp))
 
-// What is left of the press that acted as it began, its click or its key coming up, or of a key that pressed by its name,
-// its repeats too. It does nothing, whatever stands there by then, so it is heard here and not on the button, which the act
-// may have redrawn or removed.
-const spent: { click: boolean; key: string | null } = { click: false, key: null }
+// What is left of the press that acted as it began: its click, or its key coming up, and the key's repeats, which `to`
+// hears where it is an element that hears strokes and is still asked. The rest does nothing, whatever stands there by then, so it is heard
+// here and not on the button, which the act may have redrawn or removed.
+const spent: { click: boolean; key: { readonly name: string; readonly chord: boolean; readonly to: Element | null } | null } = { click: false, key: null }
 let listening = false
 
 function spend(): void {
@@ -29,57 +30,103 @@ function spend(): void {
     if (spent.click && ev.isTrusted && ev.detail > 0) (drop(ev), (spent.click = false))
   }, true)
   addEventListener("keydown", ev => {
-    if (ev.key !== spent.key) return
-    if (ev.repeat) drop(ev)
-    else spent.key = null
+    if (ev.key !== spent.key?.name) return
+    if (!ev.repeat) {
+      spent.key = null
+      return
+    }
+    drop(ev)
+    // With Control let go it is another key.
+    if (chord(ev) !== spent.key.chord) return
+    const to = asked().find(e => e === spent.key?.to)
+    if (to !== undefined) hearers.get(to)?.(struck(ev))
   }, true)
   addEventListener("keyup", ev => {
-    if (ev.key === spent.key) (drop(ev), (spent.key = null))
+    if (ev.key === spent.key?.name) (drop(ev), (spent.key = null))
   }, true)
 }
 
-// Whether a key is the focused element's own: what is typed into a field, or Space and Enter on a control that shows the
-// keyboard's focus. A heading that a page focused is no control, and keeps neither.
+// What each element that hears strokes does with one; it says whether it took it.
+const hearers = new Map<Element, (words: string) => boolean>()
+
+// A key that types a sign with AltGr holds Control and Alt on some systems, and is a sign all the same.
+const typing = (ev: KeyboardEvent): boolean => ev.getModifierState("AltGraph")
+const chord = (ev: KeyboardEvent): boolean => ev.ctrlKey && !typing(ev)
+
+// A stroke as `Struck::read` reads it.
+const struck = (ev: KeyboardEvent): string => [moment(ev.timeStamp), ev.repeat ? "1" : "", chord(ev) ? "1" : "", ev.key].join("\0")
+
+// The browser's own: a key with Alt or the system's key, a letter with Control and Shift, and Shift with a key that types
+// no sign. A sign with Control can need Shift to be typed.
+const browsers = (ev: KeyboardEvent): boolean =>
+  ev.isComposing || ev.metaKey || (ev.altKey && !typing(ev)) || (ev.shiftKey && ((chord(ev) && /^\p{L}$/u.test(ev.key)) || ev.key.length > 1 || ev.key === " "))
+
+// Whether a key is the focused element's own: what is typed into a field, a key that moves a slider or a divider, or Space
+// and Enter on a control that shows the keyboard's focus. A heading that a page focused is no control, and keeps neither.
 const theirs = (ev: KeyboardEvent, at: Element, reached: Element | null): boolean =>
-  at.matches(":read-write, select, input[type=range]") ||
-  (at === reached && activates(ev) && at.matches(control.CONTROL))
+  !chord(ev) &&
+  (at.matches(":read-write, select") ||
+    (ev.key.length > 1 && at.matches("input[type=range], input[type=radio], [role=separator]")) ||
+    (at === reached && activates(ev) && at.matches(control.CONTROL)))
 
-const off = (e: Element): boolean => e.matches(':disabled, [aria-disabled="true"]') || e.closest("[inert]") !== null
+// What the person last touched or focused: a tap focuses nothing in some browsers.
+let last: Element | null = null
 
-let shortcutting = false
+// Whether an element is on the screen. One with `display: contents` has no box, and shows where its parent does.
+const shows = (e: Element): boolean =>
+  getComputedStyle(e).display === "contents" ? e.parentElement !== null && shows(e.parentElement) : e.checkVisibility({ visibilityProperty: true })
 
-/** Lets a key press the element that names it in `aria-keyshortcuts`, wherever the person is on the page. */
-export function shortcuts(): void {
-  if (shortcutting) return
-  shortcutting = true
-  // First, so that what is left of a key it took is dropped before it is read here.
+// Who hears a stroke, in the order they are asked: what the focus is in, from the inside out, and then the others in the
+// document's order. Nothing under the layer on top hears it, and nothing in a tile that the person is not in.
+const asked = (): readonly Element[] => {
+  const tile = last?.isConnected ? scroll.tileOf(last) : null
+  // The last layer that shows is the one on top: a tile that is behind keeps its sheet, hidden.
+  const over = [...document.querySelectorAll<HTMLElement>("[data-layer]")].filter(e => e.checkVisibility()).at(-1)
+  const parts = over === undefined ? [document.documentElement] : layers.free(over)
+  const open = [...hearers.keys()]
+    .filter(e => parts.some(part => part.contains(e)) && shows(e) && e.closest("[inert]") === null)
+    .filter(e => tile === null || [null, tile].includes(scroll.tileOf(e)))
+    .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+  const holds = (e: Element): boolean => e.contains(document.activeElement)
+  return [...open.filter(holds).reverse(), ...open.filter(e => !holds(e))]
+}
+
+let hearing = false
+
+function hear(): void {
+  if (hearing) return
+  hearing = true
+  // First, so that what is left of a key that was heard is dropped before it is read here.
   spend()
   // A finger's focus and a keyboard's differ only as the focus comes: a key that follows makes either one visible.
   let reached: Element | null = null
-  addEventListener("focusin", ev => (reached = ev.target instanceof Element && ev.target.matches(":focus-visible") ? ev.target : null), true)
-  // In the capture phase, so that a button the finger left focused does not press itself with another button's key.
+  const touched = (ev: Event): void => {
+    if (ev.target instanceof Element && scroll.tileOf(ev.target) !== null) last = ev.target
+  }
+  addEventListener("pointerdown", touched, true)
+  addEventListener("focusin", ev => {
+    touched(ev)
+    reached = ev.target instanceof Element && ev.target.matches(":focus-visible") ? ev.target : null
+  }, true)
+  // In the capture phase, so that a button the finger left focused does not press itself with a key that means more here.
   addEventListener("keydown", ev => {
-    if (ev.repeat && ev.key === spent.key) return
-    if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return
+    // A key held since before this page heard it means nothing.
+    if (ev.repeat || browsers(ev)) return
     if (document.activeElement !== null && theirs(ev, document.activeElement, reached)) return
-    const name = ev.key === " " ? "Space" : ev.key
-    const named = [...document.querySelectorAll(`[aria-keyshortcuts~="${CSS.escape(name)}"]`)].filter(e =>
-      e.checkVisibility({ visibilityProperty: true }))
-    if (named.length === 0) return
+    const words = struck(ev)
+    const took = asked().find(e => hearers.get(e)?.(words))
+    if (took === undefined) return
     ev.preventDefault()
     ev.stopPropagation()
-    spent.key = ev.key
-    // A key held since before a button named it presses nothing.
-    if (ev.repeat) return
-    // The last layer that shows is the one on top: a tile that is behind keeps its sheet, hidden.
-    const over = [...document.querySelectorAll<HTMLElement>("[data-layer]")].filter(e => e.checkVisibility()).at(-1)
-    const button = named.find(e => (over === undefined || layers.free(over).some(part => part.contains(e))) && !off(e))
-    if (button === undefined) return
-    // A click no pointer made, with the key's instant: what every press listener reads as a press that says its own.
-    const click = new MouseEvent("click", { bubbles: true, cancelable: true })
-    Object.defineProperty(click, "timeStamp", { value: ev.timeStamp })
-    button.dispatchEvent(click)
+    spent.key = { name: ev.key, chord: chord(ev), to: took }
   }, true)
+}
+
+/** Says each stroke that `e` is asked for to `say`, which answers whether it took it, until the returned function is called. */
+export function strokes(e: Element, say: (words: string) => boolean): () => void {
+  hear()
+  hearers.set(e, say)
+  return () => void hearers.delete(e)
 }
 
 /** Says each press of `e` to `say` with its moment, until the returned function is called. */
@@ -103,7 +150,7 @@ export function pressed(e: Element, on: PressOn, say: (moment: number) => void):
       if (!activates(ev)) return
       ev.preventDefault()
       if (ev.repeat) return
-      spent.key = ev.key
+      spent.key = { name: ev.key, chord: chord(ev), to: null }
       say(moment(ev.timeStamp))
     })
     // A click that no pointer and no key made is a screen reader's.

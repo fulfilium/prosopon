@@ -302,7 +302,7 @@ impl Program for Answers {
     type Effect = Effect;
     type Flags = Opening;
     type Slot = Slot;
-    type Sub = prosopon::Sub<Never, Never>;
+    type Sub = prosopon::Sub<Never>;
 
     fn init(Opening { now }: Opening) -> (Model, Vec<Effect>) {
         let mine = |words: &str, way| Line::Mine {

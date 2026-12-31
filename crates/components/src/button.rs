@@ -2,7 +2,7 @@ use crate::catalogue::Catalogued;
 use partnames::Attr::{AriaDisabled, Data};
 use partnames::node::{El, Never, text};
 use partnames::part::el_for;
-use partnames::{Node, Shortcut, Tag, view};
+use partnames::{Node, Tag, view};
 
 use crate::go::Go;
 use crate::label::{Label, Shows};
@@ -35,24 +35,7 @@ impl Tone {
         self.tap(&shows.into(), go, |e| e)
     }
 
-    /// A `button` that `keys` press too.
-    ///
-    /// ```
-    /// use components::{Go, Tone};
-    /// use viewtree::Shortcut::{Enter, Space};
-    /// let play = Tone::Quiet.keyed(&[Space, Enter], "Play", Go::Act("play"));
-    /// ```
-    #[must_use]
-    pub fn keyed<A: Clone + 'static>(
-        self,
-        keys: &[Shortcut],
-        shows: impl Into<Shows>,
-        go: Go<A>,
-    ) -> Node<A> {
-        self.tap(&shows.into(), go, |e| e.shortcuts(keys))
-    }
-
-    fn tap<A: Clone + 'static>(
+    pub(crate) fn tap<A: Clone + 'static>(
         self,
         shows: &Shows,
         go: Go<A>,

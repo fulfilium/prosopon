@@ -9,9 +9,10 @@ use viewtree::asks::Handle;
 use viewtree::gap::Unkept;
 use viewtree::host::Host;
 use viewtree::kit::Reading;
-use viewtree::{Answer, Beside, SubPatch, Text, Whose};
+use viewtree::node::On;
+use viewtree::{Answer, Beside, Program, Struck, SubPatch, Text, Whose};
 
-use crate::world::{Asking, Body, From, Key, Listening, Listens, Local, Model, Own, Way, World};
+use crate::world::{Asking, Body, From, Listening, Listens, Local, Model, Own, Way, World};
 
 /// One line of what happened at a place, as JSON where the browser host has it as JSON. Two runs are one run when their
 /// lines are the same, and the browser agrees with the simulator when its lines are.
@@ -115,21 +116,13 @@ fn aside(answer: Answer) -> Result<Text, Answer<Beside>> {
     }
 }
 
-pub(crate) type Source<W> = Listens<Local<W>, Key<W>, From<W>, Way<W>>;
+pub(crate) type Source<W> = Listens<Local<W>, From<W>, Way<W>>;
 pub(crate) type Asked<W> = Effect<Handle, Body<W>, Own<W>>;
 
 /// What a step of a program asks of the interpreter: the changes to the listeners, to be made first, and the effects.
 pub(crate) struct Step<W: World> {
     pub(crate) listens: Vec<SubPatch<Handle, Source<W>>>,
     pub(crate) effects: Vec<Asked<W>>,
-}
-
-/// A value whose JSON is a text, as that text: a thing's name, or a key.
-pub(crate) fn spelled(value: &impl Serialize) -> String {
-    match serde_json::to_value(value) {
-        Ok(serde_json::Value::String(text)) => text,
-        other => panic!("{other:?} is no text"),
-    }
 }
 
 /// An open page.
@@ -176,14 +169,23 @@ impl<W: World> Page<W> {
         self.step(patches, log)
     }
 
-    pub(crate) fn act(
-        &mut self,
-        msg: <W::Page as viewtree::Program>::Msg,
-        log: &mut Vec<Line>,
-    ) -> Step<W> {
+    pub(crate) fn act(&mut self, msg: <W::Page as Program>::Msg, log: &mut Vec<Line>) -> Step<W> {
         log.push(Line::Acted);
         let patches = self.0.sent(msg);
         self.step(Some(patches), log)
+    }
+
+    /// What the drawn page makes of a key: the first listener of the page that has an act for it, as the browser asks them
+    /// while nothing has focus.
+    pub(crate) fn pressed(&self, struck: Struck) -> Option<<W::Page as Program>::Msg> {
+        let mut told = None;
+        W::Page::view(self.0.seen()).elements(&mut |_, e| {
+            if told.is_none() {
+                let mut hears = e.on.iter().filter(|l| l.on() == On::Stroke);
+                told = hears.find_map(|l| l.answer(struck.print()));
+            }
+        });
+        told
     }
 
     pub(crate) fn tell(&mut self, told: Told, log: &mut Vec<Line>) -> Step<W> {

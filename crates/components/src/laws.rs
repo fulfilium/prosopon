@@ -30,7 +30,7 @@ fn is<M>(e: &Element<M>, word: &str) -> bool {
         .any(|(a, v)| *a == Attr::Class && has(v, word))
 }
 
-/// What takes a touch on a node: a handler of the view, or a link.
+/// What takes a touch on a node: a handler of the view, or a link. A key is heard wherever it is pressed and is no touch.
 #[derive(Debug, PartialEq)]
 enum Touch {
     Handler,
@@ -63,7 +63,7 @@ impl ElementInfo {
                 .find(|(b, _)| *b == a)
                 .map(|(_, v)| v.clone())
         };
-        let touch = if !e.on.is_empty() {
+        let touch = if e.on.iter().any(|l| l.on() != On::Stroke) {
             Some(Touch::Handler)
         } else if e.tag == partnames::Tag::A && attr(Attr::Href).is_some() {
             Some(Touch::Link)

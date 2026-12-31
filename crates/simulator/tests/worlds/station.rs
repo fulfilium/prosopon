@@ -10,9 +10,11 @@ use serde_json::from_slice;
 use simulator::{Deed, Frame, Mail, Model, Pushed, Reads, World};
 use viewtree::host::Hosted;
 use viewtree::kit::Reading;
-use viewtree::{Answer, Beside, Handle, Node, Program, Text, Whose};
+use viewtree::node::el;
+use viewtree::{Answer, Beside, Handle, Node, Program, Stroke, Tag, Text, Whose};
 
 const MINUTE: i64 = 60_000;
+const SPACE: Stroke = Stroke::Char(' ');
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Held {
@@ -34,15 +36,9 @@ viewtree::kinded!(Asked: Minute, Blink, Pinned);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Hears {
     Calls,
-    Keys,
 }
 
-viewtree::kinded!(Hears: Calls, Keys);
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-pub enum Key {
-    Space,
-}
+viewtree::kinded!(Hears: Calls);
 
 /// How many things this device holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -82,7 +78,7 @@ impl Program for Board {
     type Effect = Effect<Asked, Never, Never>;
     type Flags = i64;
     type Slot = Slot<Held, Asked, Hears>;
-    type Sub = prosopon::Sub<Count, Key, String>;
+    type Sub = prosopon::Sub<Count, String>;
 
     fn init(now: i64) -> (Seen, Vec<Self::Effect>) {
         let seen = Seen {
@@ -121,7 +117,10 @@ impl Program for Board {
     }
 
     fn view(seen: &Seen) -> Node<Msg> {
-        components::label(format!("{seen:?}"))
+        el(Tag::Div)
+            .strokes(|struck| (struck.stroke == SPACE).then_some(Msg::Space))
+            .child(components::label(format!("{seen:?}")))
+            .node()
     }
 
     fn subscriptions(seen: &Seen) -> viewtree::Subs<Self::Slot, Self::Sub> {
@@ -134,7 +133,6 @@ impl Program for Board {
             sub::hold(Held::Notices, "/notices".to_owned()),
             sub::watch(Held::Pinned, Count),
             sub::stream(Hears::Calls, "/calls".to_owned()),
-            sub::keys(Hears::Keys, BTreeSet::from([Key::Space])),
             sub::at(Asked::Minute(next), next * MINUTE),
         ]
         .into_iter()
@@ -164,7 +162,6 @@ fn heard(input: Input<Never, Held, Asked, Hears>) -> Option<Msg> {
         },
         Input::Heard { ask, frame, id, .. } => match ask {
             Hears::Calls => Some(Msg::Call(id.parse().ok()?, frame)),
-            Hears::Keys => Some(Msg::Space),
         },
         Input::Held { .. }
         | Input::Kept { .. }
@@ -243,9 +240,9 @@ impl World for Station {
         now.to_string()
     }
 
-    fn acts(&self, _: Who, act: &Do) -> Vec<Deed<Msg, Key>> {
+    fn acts(&self, _: Who, act: &Do) -> Vec<Deed<Msg>> {
         vec![match act {
-            Do::Space => Deed::Presses(Key::Space),
+            Do::Space => Deed::Presses(SPACE),
             Do::Pin(words) => Deed::Tells(Msg::Pin(words)),
         }]
     }

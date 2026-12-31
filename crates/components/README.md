@@ -30,11 +30,24 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   has no box of its own, so the button is the drawing: its target, its press, its ring and its corners are the drawing's.
   To make one large round button, draw a round picture and set `--r-control: var(--r-round)` around it. A screen reader
   says the name, and why a refused one is refused, and nothing inside the drawing, so a heading or a live region stands outside the button.
-- `Tone::keyed(keys, label, go)` is a button that `keys` press too, from anywhere on the page: a page turner or a foot
-  pedal presses it, and its act is told the key's instant. The keys are `viewtree::Shortcut`'s. A field keeps what is
-  typed, and a button or link that shows the keyboard's focus keeps its Space and Enter. Of two buttons with one key the
-  first that can be pressed has it, under a sheet only one on the sheet, and a held key presses once. A shown button that
-  names a key has it also while nothing can be pressed: neither the page's `keys` nor scrolling gets it.
+- What can be done on a page is said once, as `Offers`: each `Verb` (its words and its keys, a constant) with its `Can`,
+  which is its message, why it cannot be done now, or the list that a second key chooses from. `offers![VERB => can]`
+  writes one, and does not compile when a key stands in it twice. The page keeps a `Keyboard`, and
+  `keyboard.with_sheet(offers, Msg::Keys, |keys| page)` is the page with its keys heard and the sheet that `?` opens. A
+  page that wants no sheet writes `keyboard.over(offers, Msg::Keys)`, which is `Keys` too, and puts `keys.hears` on its
+  outermost element: it has no `?`, no F1 and no switch for single letters. Of `Keys` everything is read: `button` draws
+  one action, `button_as` draws it with a picture or has it act as the finger lands, `presses` gives it to an area,
+  `line` is the line at the foot, and `rows` is every action for a palette or a menu. A key and a button go one way, so
+  both do the action or both say why not.
+  - `near.then(far)` joins two lists: a key that both have is the near one's, and the far action stays in the sheet
+    without it. `offers.map(Msg::Part)` lifts a part's list as `Node::map` lifts its view.
+  - `Verb::NEXT`, `Verb::SEARCH`, `Verb::UNDO` and the others are the common actions, with the same keys in every
+    application. The person turns single letters off in the sheet; the setting is `Keyboard::letters`, for the
+    application to keep.
+  - A field keeps every key but a chord with Control. A control that shows the keyboard's focus keeps its Space and Enter.
+    A page under a sheet is not asked. A held key acts once, unless its verb is `repeating`: then it goes on with the
+    action it began, and with no other, until that action cannot be done, and the line says why.
+  - An application that has `Layers` names `Keyboard::LAYER` among them, for Escape and the focus.
 - `choice(said, &chosen, options, go)` picks one of a few options; `go` gives each option's act or link. `Chosen::Required`
   always has its value among the options, and its lit option takes no touch when it is an act; `Chosen::Optional` may hold none,
   and the lit one sends whatever `go` gives it, which the caller makes the act that clears. `choice_of_lines` is the same
@@ -119,7 +132,8 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   panel exactly while the fold is open. `Edge::Foot(inset)` stands on the keyboard and has a grabber, and it covers
   the whole window. `Edge::Head` hangs under what stays at the head of the page (`data-head`) and ends above what
   stays at its foot (`data-foot`), so a bar and tabs stay free to press while it is open. It is therefore not
-  `aria-modal`, and Tab and the shortcuts reach the bar and the foot too. A bar inside a tile is a part of the page,
+  `aria-modal`, and Tab reaches the bar and the foot too, as do the keys of a list that `Keys::hears` put on one of them;
+  a list on the page around them waits. A bar inside a tile is a part of the page,
   and the panel covers it. Escape, the scrim, the focus that goes in and comes back, and the way out are the same at
   both edges. How it moves is the browser's: it enters when it is drawn, follows a pull on its grabber (`pull.ts`: let
   go past `0.4` of its height, or flicked down, it is asked to shut), and leaves as a picture when it is gone

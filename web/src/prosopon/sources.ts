@@ -33,20 +33,6 @@ export namespace sources {
     (told: effects.Says<W>, whose: Whose): void =>
       send({ type: "Heard", ask, frame: JSON.stringify(told), id: "", at: null, whose })
 
-  // A `Keys` source: each press of a key named in `names`, as `KeyboardEvent.key` spells it, is heard with that name as its
-  // frame and is kept from the browser's own use of it (a space scrolls). A press with ctrl, meta or alt is a shortcut of
-  // the browser's and is left to it.
-  export const keys = (names: readonly string[], ask: Handle, send: (input: Heard) => void): (() => void) => {
-    const wanted = new Set(names)
-    const press = (e: KeyboardEvent): void => {
-      if (e.ctrlKey || e.metaKey || e.altKey || !wanted.has(e.key)) return
-      e.preventDefault()
-      send({ type: "Heard", ask, frame: e.key, id: "", at: null, whose: "Person" })
-    }
-    document.addEventListener("keydown", press)
-    return () => document.removeEventListener("keydown", press)
-  }
-
   // `…/` and `…/#` name one place.
   const place = (url: string): string => url.replace(/#$/, "")
 

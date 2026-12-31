@@ -5,7 +5,6 @@ use viewtree::{Handle, Node, Program, Subs};
 use crate::address::{Address, Located, Number, Sharing};
 use crate::ask::{Ask, Own, Pages};
 use crate::hearing::Hearing;
-use crate::keys::Key;
 use crate::model::Model;
 use crate::msg::Msg;
 use crate::{Effect, Slot, Wire};
@@ -20,7 +19,7 @@ impl Program for Slides {
     type Effect = Effect;
     type Flags = Address;
     type Slot = Slot;
-    type Sub = prosopon::Sub<Never, Key>;
+    type Sub = prosopon::Sub<Never>;
 
     fn init(address: Address) -> (Model, Vec<Effect>) {
         Model::start(&address)
@@ -35,27 +34,20 @@ impl Program for Slides {
     }
 
     fn subscriptions(model: &Model) -> Subs<Slot, Self::Sub> {
-        let keys = prosopon::keys(Hearing::Pressing(model.shown()), Key::all());
         match model.sharing() {
-            Sharing::Alone => [keys].into_iter().collect(),
-            Sharing::With(name) => [keys, prosopon::stream(Hearing::Place, name.stream())]
+            Sharing::Alone => Subs::new(),
+            Sharing::With(name) => [prosopon::stream(Hearing::Place, name.stream())]
                 .into_iter()
                 .collect(),
         }
     }
 }
 
-/// The address says which slide, a key says what it does in the view it was pressed in, the
-/// store says which place, and the answer about the pages is read into the deck here, once.
+/// The address says which slide, the store says which place, and the answer about the pages is read into the deck here, once.
 fn heard(input: Input) -> Option<Msg> {
     match input {
         Input::Moved { hash } => Located::read(&hash).map(|at| Msg::To(at.number)),
         Input::Context(never) => match never {},
-        Input::Heard {
-            ask: Hearing::Pressing(shown),
-            frame,
-            ..
-        } => Key::read(&frame).map(|key| key.means(shown)),
         Input::Heard {
             ask: Hearing::Place,
             frame,
@@ -88,12 +80,7 @@ fn heard(input: Input) -> Option<Msg> {
             "lost the connection to the deck's place".to_owned(),
         )),
         Input::Held { ask, .. } => match ask {},
-        Input::Kept { .. }
-        | Input::Changed { .. }
-        | Input::Opened { .. }
-        | Input::Lost {
-            ask: Hearing::Pressing(_),
-        } => None,
+        Input::Kept { .. } | Input::Changed { .. } | Input::Opened { .. } => None,
     }
 }
 

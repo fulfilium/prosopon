@@ -130,6 +130,7 @@ impl Sheet {
     ///
     /// It shuts an open sheet and sends focus back to its opener, and has nothing to say of a shut one.
     #[must_use]
+    #[doc(hidden)]
     pub fn step(&self, ev: Ev) -> Vec<Out> {
         match (self.disclosure.fold(), ev) {
             (Fold::Shut, Ev::Flip) => vec![Out::Became(Fold::Open)],

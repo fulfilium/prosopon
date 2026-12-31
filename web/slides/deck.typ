@@ -87,7 +87,7 @@ This deck asks once for its pages, then only writes the slide into the address.
 = The host
 
 - Paints the view and runs the effects
-- Listens to the sources the model names: here, the keys
+- Listens to the sources the model names: here, the deck's place
 - Typesets this deck: Typst, compiled in the page
 
 #notes("A small TypeScript program. Each slide is a page of one Typst file, compiled once when the deck opens.")
@@ -98,7 +98,8 @@ This deck asks once for its pages, then only writes the slide into the address.
 
 - Right, space, page down: next
 - Left, page up: back
-- p: the presenter's view
+- p: the notes and the next slide
+- ?: all that you can do here
 - Tap the right half: next. The left half: back
 
-#notes("That is the end of the deck. Back goes on working.")
+#notes("That is the end of the deck. The previous slide is still a key away.")

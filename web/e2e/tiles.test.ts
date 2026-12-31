@@ -142,15 +142,9 @@ app.scene("a divider's keys take its line to the ends of where it may stand, and
   assert.equal(await now("now"), await now("max"));
 });
 
-// The press of a person on the link or button that reads `words`, once the page takes it.
-const press = async (words: string): Promise<void> => {
-  await app.page.evaluate(`(() => {
-    document.querySelectorAll("[data-pressed]").forEach((e) => e.removeAttribute("data-pressed"));
-    [...document.querySelectorAll("a[href], button")].find((e) => e.textContent === ${JSON.stringify(words)}).setAttribute("data-pressed", "");
-    return true;
-  })()`);
-  await app.page.click("[data-pressed]");
-};
+// The press of a person on the link or button that reads `words`, once the page takes it. It is looked for by its words at
+// each try: a page draws its links again when the desk tells it of its new place, a task after the titles are right.
+const press = (words: string): Promise<void> => app.page.clickText("a[href], button", words);
 const back = (): Promise<unknown> => app.page.evaluate(`history.back(); true`);
 // The titles on the screen, from left to right, become `titles`.
 const shows = (...titles: readonly string[]): Promise<void> =>

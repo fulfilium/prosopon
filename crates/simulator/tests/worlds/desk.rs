@@ -150,11 +150,10 @@ impl From<Source<Gives>> for Hears {
 
 impl Listening for Hears {
     type Local = Never;
-    type Key = Never;
     type From = &'static str;
     type Way = ();
 
-    fn source(self) -> Listens<Never, Never, &'static str, ()> {
+    fn source(self) -> Listens<Never, &'static str, ()> {
         let store = |source: Source<Vec<Given>>| Listens::Store { source, way: () };
         let Telling { holder, syncing } = match self.0 {
             Source::Undo(undo) => return store(Source::Undo(undo)),
@@ -205,7 +204,7 @@ impl World for Server {
         json!({ "machine": who.machine(), "key": key.as_str(), "run": run, "now": now, "device": held }).to_string()
     }
 
-    fn acts(&self, _: Who, act: &Do) -> Vec<Deed<Msg<Answering>, Never>> {
+    fn acts(&self, _: Who, act: &Do) -> Vec<Deed<Msg<Answering>>> {
         vec![match *act {
             Do::Answers(id, says) => Deed::Tells(Msg::Act(Act::Answers(id.to_owned(), says))),
             Do::TakesBack => Deed::Undoes,

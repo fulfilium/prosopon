@@ -1,5 +1,5 @@
 // `press.ts` over a page of its own: the instant of a press, and that a press which acted as it began does nothing more,
-// whatever stands under the finger by then. And the keys that press a button from anywhere on the page.
+// whatever stands under the finger by then. And who hears a key pressed anywhere on the page.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -35,20 +35,28 @@ writeFileSync(
 </script>`,
 );
 
+// `#page` and what is in it hear strokes: each says its name with the key it took, and takes the keys in its `data-hears`.
 writeFileSync(
   join(site, "keys.html"),
   `<!doctype html><meta charset="utf-8"><style>button, input { display: block; width: 200px; height: 40px }</style>
-<button id="other">Other</button><input id="field"><button id="play" aria-keyshortcuts="Space Enter">Play</button>
-<button id="back" aria-keyshortcuts="PageDown">Back</button><button id="second" aria-keyshortcuts="Space">Second</button>
+<div id="page" data-hears="j,PageDown, ,Enter,Ctrl k,Ctrl +"><button id="other">Other</button><input id="field"><input id="slider" type="range">
+<div id="row" data-hears="j,x"><button id="inner">Inner</button></div></div><div id="bar" data-hears="j,b"><button id="low">Low</button></div>
 <script type="module">
-  import { pressed, shortcuts } from "./press.js"
+  import { strokes } from "./press.js"
   window.said = []
   addEventListener("keydown", ev => (window.went = Math.round(Date.now() - (performance.now() - ev.timeStamp))), true)
-  // What a page's own key subscription hears.
-  document.addEventListener("keydown", ev => ev.key === " " && said.push(["page", 0]))
-  shortcuts()
-  for (const id of ["other", "play", "back", "second"])
-    pressed(document.getElementById(id), id === "back" ? "down" : "press", moment => said.push([id, moment]))
+  // What the page would hear of a key that no list took.
+  document.addEventListener("keydown", ev => said.push("page's " + ev.key))
+  window.hears = e => strokes(e, words => {
+    const [at, again, ctrl, key] = words.split("\\0")
+    const named = (ctrl === "" ? "" : "Ctrl ") + key
+    if (!e.dataset.hears.split(",").includes(named)) return false
+    window.at = Number(at)
+    said.push(e.id + (again === "" ? " " : " again ") + named)
+    return true
+  })
+  for (const e of document.querySelectorAll("[data-hears]")) hears(e)
+  for (const e of document.querySelectorAll("button")) e.addEventListener("click", () => said.push("click " + e.id))
 </script>`,
 );
 
@@ -131,93 +139,143 @@ const stroke = async (key: string): Promise<void> => {
   await page.key("Down", key);
   await page.key("Up", key);
 };
-const fresh = (): Promise<unknown> => page.evaluate(`void (said.length = 0)`);
-const set = (id: string, name: string, value: string): Promise<unknown> =>
-  page.evaluate(`document.getElementById("${id}").setAttribute("${name}", "${value}")`);
+const heard = (): Promise<string[]> => page.evaluate(`said.splice(0)`);
+const chord = (key: string, mods: string): Promise<unknown> =>
+  page.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", ${mods}, bubbles: true, cancelable: true }))`);
 
-scene("a key presses the button that names it, with the key's instant, also after a finger pressed another", async () => {
+scene("a key is heard anywhere, with its instant, also after a finger pressed a button", async () => {
   await openKeys();
-  for (const key of [" ", "Enter", "PageDown"]) {
+  for (const key of [" ", "Enter", "PageDown", "j"]) {
     await stroke(key);
-    const late = await page.evaluate<number>(`Math.abs(said.at(-1)[1] - went)`);
+    const late = await page.evaluate<number>(`Math.abs(at - went)`);
     assert.ok(late <= 2, `the key ${JSON.stringify(key)} told an instant ${late} ms from its own`);
+    // In a page that nobody touched, no list is nearer than the first one in the document.
+    assert.deepEqual(await heard(), [`page ${key}`]);
   }
-  assert.deepEqual(await acts(), ["play", "play", "back"]);
-  for (const id of ["other", "back"]) {
-    await page.click(`#${id}`);
-    await fresh();
-    await stroke(" ");
-    await stroke("Enter");
-    assert.deepEqual(await acts(), ["play", "play"], `after a press of ${id}`);
-  }
+  await page.click("#other");
+  await heard();
+  for (const key of [" ", "Enter"]) await stroke(key);
+  assert.deepEqual(await heard(), ["page  ", "page Enter"]);
 });
 
-scene("a button reached with the keyboard keeps its Space and Enter, and not another button's key", async () => {
+scene("the list nearest to the focus is asked first, and a key that no list has is the browser's", async () => {
+  await openKeys();
+  await page.evaluate(`document.getElementById("inner").focus()`);
+  for (const key of ["j", "x", "PageDown", "b", "q"]) await stroke(key);
+  assert.deepEqual(await heard(), ["row j", "row x", "page PageDown", "bar b", "page's q"]);
+  await page.evaluate(`document.getElementById("low").focus()`);
+  await stroke("j");
+  assert.deepEqual(await heard(), ["bar j"]);
+});
+
+scene("a control reached with the keyboard keeps its Space and Enter, and a slider the keys that move it", async () => {
   await openKeys();
   await stroke("Tab");
-  await stroke(" ");
-  await stroke("Enter");
+  for (const key of [" ", "Enter", "j"]) await stroke(key);
+  assert.deepEqual((await heard()).filter((name) => !name.startsWith("page's")), ["click other", "click other", "page j"]);
+  await page.evaluate(`document.getElementById("slider").focus()`);
   await stroke("PageDown");
-  assert.deepEqual((await acts()).filter((name) => name !== "page"), ["other", "other", "back"]);
+  await stroke("j");
+  assert.deepEqual(await heard(), ["page's PageDown", "page j"]);
 });
 
-scene("a field keeps the key, and a chord is the browser's", async () => {
+scene("a field keeps what is typed and not a chord with Control, and every other chord is the browser's", async () => {
   await openKeys();
   await page.click("#field");
-  await stroke(" ");
-  assert.equal(await page.evaluate(`document.getElementById("field").value`), " ");
-  assert.deepEqual(await acts(), ["page"]);
-  await page.evaluate(`document.activeElement.blur(), void (said.length = 0)`);
-  await page.evaluate(`document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }))`);
-  assert.deepEqual(await acts(), []);
+  for (const key of ["j", " "]) await stroke(key);
+  assert.equal(await page.evaluate(`document.getElementById("field").value`), "j ");
+  assert.deepEqual(await heard(), ["page's j", "page's  "]);
+  await chord("k", "ctrlKey: true");
+  assert.deepEqual(await heard(), ["page Ctrl k"]);
+  await chord("j", "isComposing: true");
+  await page.evaluate(`document.activeElement.blur()`);
+  await chord("j", "ctrlKey: true");
+  await chord("j", "metaKey: true");
+  await chord("j", "altKey: true");
+  await chord("k", "ctrlKey: true, shiftKey: true");
+  await chord("+", "ctrlKey: true, shiftKey: true");
+  await chord("Enter", "shiftKey: true");
+  assert.deepEqual(await heard(), ["page's j", "page's j", "page's j", "page's j", "page's k", "page Ctrl +", "page's Enter"]);
+  // AltGr, which types a sign, holds Control and Alt on some systems.
+  await chord("j", "ctrlKey: true, altKey: true, modifierAltGraph: true");
+  assert.deepEqual(await heard(), ["page j"]);
 });
 
-scene("a held key presses once, also when its press takes the button away and focuses another", async () => {
+scene("a held key goes on with the list that heard it, and with no other when that one is gone", async () => {
   await openKeys();
-  for (const step of ["Down", "Repeat", "Repeat", "Up"] as const) await page.key(step, " ");
-  assert.deepEqual(await acts(), ["play"]);
-  await fresh();
-  // As a button that opens a sheet does: what names the key goes, and another button takes the focus.
-  await page.evaluate(`document.getElementById("play").addEventListener("click", () => {
-    document.getElementById("play").remove();
-    document.getElementById("other").focus({ focusVisible: true });
-  })`);
-  for (const step of ["Down", "Repeat", "Repeat", "Up"] as const) await page.key(step, "Enter");
-  assert.deepEqual(await acts(), ["play"]);
+  await page.evaluate(`document.getElementById("low").focus()`);
+  for (const step of ["Down", "Repeat", "Up"] as const) await page.key(step, "j");
+  assert.deepEqual(await heard(), ["bar j", "bar again j"]);
+  // As a list that opens a sheet does: another button takes the focus while Space is down.
+  await page.click("#other");
+  await heard();
+  await page.key("Down", " ");
+  await page.evaluate(`document.getElementById("low").focus({ focusVisible: true })`);
+  for (const step of ["Repeat", "Up"] as const) await page.key(step, " ");
+  assert.deepEqual(await heard(), ["page  ", "page again  "], "the button that took the focus is not pressed");
+  // With Control let go first, the key that is still down is no letter.
+  await page.click("#field");
+  await chord("k", "ctrlKey: true");
+  await chord("k", "repeat: true");
+  await page.key("Up", "k");
+  assert.deepEqual((await heard()).filter(name => name !== "click other"), ["page Ctrl k"]);
+  await page.evaluate(`document.activeElement.blur()`);
+  // The first press opened a sheet, and the page under it is not asked.
+  await page.key("Down", "j");
+  await page.evaluate(`document.body.insertAdjacentHTML("beforeend", '<div data-layer="s" id="sheet">Sheet</div>')`);
+  for (const step of ["Repeat", "Up"] as const) await page.key(step, "j");
+  assert.deepEqual(await heard(), ["page j"]);
+  await page.evaluate(`document.getElementById("sheet").remove()`);
+  // Held since before anything heard it.
+  await page.key("Repeat", "j");
+  assert.deepEqual(await heard(), ["page's j"]);
 });
 
-scene("of two buttons the first that is on has the key, and a button that is off has none", async () => {
+scene("under a sheet no list is asked, and one on the sheet is", async () => {
   await openKeys();
-  await set("play", "disabled", "");
-  await stroke(" ");
-  await set("second", "aria-disabled", "true");
-  await stroke(" ");
-  // Both are shown, so the key is still theirs and the page does not hear it.
-  assert.deepEqual(await acts(), ["second"]);
-  await fresh();
-  await set("play", "style", "display: none");
-  await set("second", "style", "visibility: hidden");
-  await stroke(" ");
-  assert.deepEqual(await acts(), ["page"]);
-});
-
-scene("under a sheet nothing is pressed, and a button on the sheet that names the key has it", async () => {
-  await openKeys();
-  await page.evaluate(`document.body.insertAdjacentHTML("beforeend", '<div data-layer="s"><button id="close">Close</button></div>')`);
-  await page.evaluate(`document.getElementById("close").addEventListener("click", () => said.push(["close", 0]))`);
-  await page.click("#close");
-  await fresh();
-  await stroke(" ");
-  await stroke("PageDown");
-  assert.deepEqual(await acts(), []);
-  await set("close", "aria-keyshortcuts", "Space");
-  await stroke(" ");
-  assert.deepEqual(await acts(), ["close"]);
+  await page.evaluate(`document.body.insertAdjacentHTML("beforeend", '<div data-layer="s" id="sheet" data-hears="x"><button id="close">Close</button></div>')`);
+  for (const key of ["j", "x"]) await stroke(key);
+  assert.deepEqual(await heard(), ["page's j", "page's x"]);
+  await page.evaluate(`hears(document.getElementById("sheet"))`);
+  for (const key of ["j", "x"]) await stroke(key);
+  assert.deepEqual(await heard(), ["page's j", "sheet x"]);
   // A sheet of a tile that is behind is in the document and not shown.
-  await fresh();
   await page.evaluate(`document.body.insertAdjacentHTML("beforeend", '<div data-layer="behind" hidden></div>')`);
-  await stroke(" ");
-  assert.deepEqual(await acts(), ["close"]);
+  await stroke("x");
+  assert.deepEqual(await heard(), ["sheet x"]);
+  // A sheet at the head leaves the bar at the window's foot free.
+  await page.evaluate(`(document.getElementById("bar").dataset.foot = "", document.getElementById("sheet").dataset.edge = "head")`);
+  for (const key of ["b", "j"]) await stroke(key);
+  assert.deepEqual(await heard(), ["bar b", "bar j"]);
+});
+
+scene("a list that does not show or is inert is not asked", async () => {
+  await openKeys();
+  await page.evaluate(`document.getElementById("page").style.visibility = "hidden"`);
+  await stroke("j");
+  await page.evaluate(`document.getElementById("bar").inert = true`);
+  await stroke("j");
+  assert.deepEqual(await heard(), ["bar j", "page's j"]);
+  // No box of its own, and its children show; then nothing of it shows.
+  await page.evaluate(`document.getElementById("page").style = "display: contents"`);
+  await stroke("j");
+  await page.evaluate(`document.body.style.display = "none"`);
+  await stroke("j");
+  assert.deepEqual(await heard(), ["page j", "page's j"]);
+});
+
+scene("of two tiles, the one the person touched last is asked", async () => {
+  await openKeys();
+  await page.evaluate(`document.body.insertAdjacentHTML("beforeend", '<div class="prosopon-tiled">' +
+    ["one", "two"].map(id => '<div class="prosopon-tile"><p id="' + id + '" data-hears="z">' + id + '</p></div>').join("") + '</div>')`);
+  await page.evaluate(`["one", "two"].forEach(id => hears(document.getElementById(id)))`);
+  await stroke("z");
+  await page.click("#two");
+  await stroke("z");
+  // What stands in no tile is every tile's.
+  await page.click("#other");
+  for (const key of ["z", "b"]) await stroke(key);
+  assert.deepEqual(await heard(), ["one z", "two z", "click other", "two z", "bar b"]);
 });
 
 scene("a heading that the page focused keeps no key", async () => {
@@ -226,5 +284,5 @@ scene("a heading that the page focused keeps no key", async () => {
   await page.evaluate(`document.body.insertAdjacentHTML("afterbegin", '<h1 tabindex="-1">Takes</h1>')`);
   await page.evaluate(`document.querySelector("h1").focus({ focusVisible: true })`);
   await stroke(" ");
-  assert.deepEqual(await acts(), ["play"]);
+  assert.deepEqual((await heard()).filter((name) => !name.startsWith("page's")), ["page  "]);
 });

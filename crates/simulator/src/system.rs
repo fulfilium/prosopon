@@ -1,21 +1,23 @@
 mod line;
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 
 use prosopon::{Asks, Device, Effect, Input, Keeping, Root, Sub, Thing, Unsigned};
 use viewtree::asks::Handle;
 use viewtree::gap::Unkept;
 use viewtree::host::Host;
+use viewtree::node::Moment;
 use viewtree::state::Holder;
 use viewtree::{Answer, News, Path, SubPatch, Text, Whose};
+use viewtree::{Beat, Struck};
 
 pub(crate) use self::line::Hears;
 use self::line::Posted;
 use crate::moves::{Deed, Move, Parcel};
-use crate::page::{Asked, Line, OfHolder, Page, Source, Step, Told, printed, spelled};
+use crate::page::{Asked, Line, OfHolder, Page, Source, Step, Told, printed};
 use crate::store::{Known, Replace, Sight, Store};
 use crate::world::{
-    Body, Frame, From, Key, Listens, Local, Model, MoveOf, Own, Pushed, Request, Served, World,
+    Body, Frame, From, Listens, Local, Model, MoveOf, Own, Pushed, Request, Served, World,
 };
 
 /// When every run begins, in epoch ms.
@@ -99,7 +101,6 @@ enum Listener<W: World> {
         since: String,
     },
     Device(Known),
-    Keys(BTreeSet<Key<W>>),
     /// What the page says to this holder of its store.
     Line(Holder),
     /// What the page says to a server of record. `nth` is its number among all of them: an answer to an earlier one says
@@ -520,6 +521,7 @@ impl<W: World> System<W> {
     }
 
     fn act(&mut self, who: W::Who, act: &W::Act) {
+        let at = Moment(self.world.clock(who, self.now));
         for deed in self.world.acts(who, act) {
             let Some((open, log)) = self.place(who).open() else {
                 return;
@@ -539,27 +541,15 @@ impl<W: World> System<W> {
                         self.tell(who, Told::Holder(OfHolder::Undo { ask }));
                     }
                 }
-                Deed::Presses(key) => {
-                    let frame = spelled(&key);
-                    let hear: Vec<_> = self
-                        .place(who)
-                        .listeners()
-                        .filter(|(_, listener)| {
-                            matches!(listener, Listener::Keys(keys) if keys.contains(&key))
-                        })
-                        .map(|(ask, _)| ask)
-                        .collect();
-                    for ask in hear {
-                        self.tell(
-                            who,
-                            Told::Input(Input::Heard {
-                                ask,
-                                frame: frame.clone(),
-                                id: String::new(),
-                                at: None,
-                                whose: Whose::Person,
-                            }),
-                        );
+                Deed::Presses(stroke) => {
+                    let struck = Struck {
+                        stroke,
+                        beat: Beat::First,
+                        at,
+                    };
+                    if let Some(msg) = open.page.pressed(struck) {
+                        let step = open.page.act(msg, log);
+                        self.perform(who, step);
                     }
                 }
             }
@@ -752,7 +742,6 @@ impl<W: World> System<W> {
                         Listener::Hold { .. }
                         | Listener::Watch { .. }
                         | Listener::Device(_)
-                        | Listener::Keys(_)
                         | Listener::Line(_)
                         | Listener::Record { .. }
                         | Listener::Undo
@@ -891,7 +880,6 @@ impl<W: World> System<W> {
             Some(
                 Listener::Watch { .. }
                 | Listener::Device(_)
-                | Listener::Keys(_)
                 | Listener::Line(_)
                 | Listener::Record { .. }
                 | Listener::Undo
@@ -948,7 +936,6 @@ impl<W: World> System<W> {
                         | Listener::Watch { .. }
                         | Listener::Stream { .. }
                         | Listener::Device(_)
-                        | Listener::Keys(_)
                         | Listener::Line(_)
                         | Listener::Record { .. }
                         | Listener::Undo => None,
@@ -1091,7 +1078,6 @@ impl<W: World> System<W> {
                 )) => Listener::Device(known.clone()),
                 Some(_) | None => return,
             },
-            Sub::Keys { keys } => Listener::Keys(keys),
             Sub::At { instant } => {
                 let ring = Ring::Once;
                 return self.alarm(instant, Alarm { who, ask, ring });
@@ -1326,7 +1312,6 @@ impl<W: World> System<W> {
                     }
                     Listener::Hold { .. }
                     | Listener::Stream { .. }
-                    | Listener::Keys(_)
                     | Listener::Line(_)
                     | Listener::Record { .. }
                     | Listener::Undo

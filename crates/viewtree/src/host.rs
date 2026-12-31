@@ -462,14 +462,14 @@ impl<P: Hosted> Host<P> {
 
 /// The control an event presses, the one that is busy while its step waits: a click, the
 /// element that took it; an intent, a key, a submit, the element the host found; never a field's
-/// own event, which a person goes on typing into. A key handler's own element is not the control
+/// own event, which a person goes on typing into, and never a stroke, which presses nothing that is drawn. A key handler's own element is not the control
 /// pressed: it holds other controls.
 fn pressed(on: On, taken_by: u32, at: Option<u32>) -> Option<u32> {
     match on {
         On::Click | On::Press | On::Down => Some(taken_by),
         On::Keydown => at.filter(|&control| control != taken_by),
         On::Intent | On::Submit => at,
-        On::Input | On::Toggle | On::Files => None,
+        On::Input | On::Toggle | On::Files | On::Stroke => None,
     }
 }
 

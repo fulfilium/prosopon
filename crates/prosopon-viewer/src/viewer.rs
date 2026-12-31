@@ -18,7 +18,7 @@ impl Program for Viewer {
     type Effect = Effect;
     type Flags = Opening;
     type Slot = Slot;
-    type Sub = prosopon::Sub<Never, Never>;
+    type Sub = prosopon::Sub<Never>;
 
     fn init(opening: Opening) -> (Model, Vec<Effect>) {
         Model::start(&opening)
