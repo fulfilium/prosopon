@@ -3407,6 +3407,15 @@ body:has(#view.tiled) {
   gap: var(--s-near);
 }
 
+.with-command,
+:root[data-apple] .with-ctrl {
+  display: none;
+}
+
+:root[data-apple] .with-command {
+  display: inline;
+}
+
 .keys-named > .key {
   color: var(--ink);
   font: var(--t-strong);

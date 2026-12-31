@@ -51,7 +51,9 @@ const hearers = new Map<Element, (words: string) => boolean>()
 
 // A key that types a sign with AltGr holds Control and Alt on some systems, and is a sign all the same.
 const typing = (ev: KeyboardEvent): boolean => ev.getModifierState("AltGraph")
-const chord = (ev: KeyboardEvent): boolean => ev.ctrlKey && !typing(ev)
+// On an Apple keyboard the Command key makes the chords of Control.
+const apple = (): boolean => /^(Mac|iP)/.test(navigator.platform)
+const chord = (ev: KeyboardEvent): boolean => (ev.ctrlKey || (ev.metaKey && apple())) && !typing(ev)
 
 // A stroke as `Struck::read` reads it.
 const struck = (ev: KeyboardEvent): string => [moment(ev.timeStamp), ev.repeat ? "1" : "", chord(ev) ? "1" : "", ev.key].join("\0")
@@ -59,7 +61,7 @@ const struck = (ev: KeyboardEvent): string => [moment(ev.timeStamp), ev.repeat ?
 // The browser's own: a key with Alt or the system's key, a letter with Control and Shift, and Shift with a key that types
 // no sign. A sign with Control can need Shift to be typed.
 const browsers = (ev: KeyboardEvent): boolean =>
-  ev.isComposing || ev.metaKey || (ev.altKey && !typing(ev)) || (ev.shiftKey && ((chord(ev) && /^\p{L}$/u.test(ev.key)) || ev.key.length > 1 || ev.key === " "))
+  ev.isComposing || (ev.metaKey && !apple()) || (ev.altKey && !typing(ev)) || (ev.shiftKey && ((chord(ev) && /^\p{L}$/u.test(ev.key)) || ev.key.length > 1 || ev.key === " "))
 
 // Whether a key is the focused element's own: what is typed into a field, a key that moves a slider or a divider, or Space
 // and Enter on a control that shows the keyboard's focus. A heading that a page focused is no control, and keeps neither.
@@ -96,6 +98,8 @@ let hearing = false
 function hear(): void {
   if (hearing) return
   hearing = true
+  // The style names the chords as this keyboard does.
+  document.documentElement.toggleAttribute("data-apple", apple())
   // First, so that what is left of a key that was heard is dropped before it is read here.
   spend()
   // A finger's focus and a keyboard's differ only as the focus comes: a key that follows makes either one visible.

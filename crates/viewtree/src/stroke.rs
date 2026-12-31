@@ -1,6 +1,7 @@
 //! A press of a key that an action can ask for, heard wherever the person is on the page.
 
-use crate::node::Moment;
+use crate::node::{Moment, Node};
+use crate::part_view as view;
 
 /// One press of a key, with Control or with no other key held. What Shift types is a character of its own.
 ///
@@ -114,6 +115,21 @@ impl Stroke {
     #[must_use]
     pub fn words(self) -> String {
         self.names().1
+    }
+
+    /// The key's name as the keyboard in front has it, as the line and the sheet of keys write it. A chord is in the
+    /// markup twice, `Ctrl K` and `⌘K`, and the style shows one, since only the browser knows whether the keyboard is
+    /// Apple's.
+    #[must_use]
+    pub fn keycap<M: 'static>(self) -> Node<M> {
+        if let Stroke::Ctrl(c) = self {
+            view! { Span [
+                view! { Span "with-ctrl" [self.words()] },
+                view! { Span "with-command" ["\u{2318}", c.to_uppercase().to_string()] },
+            ] }
+        } else {
+            view! { Span [self.words()] }
+        }
     }
 
     /// The key as `aria-keyshortcuts` names it.

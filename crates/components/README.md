@@ -44,6 +44,8 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   - `Verb::NEXT`, `Verb::SEARCH`, `Verb::UNDO` and the others are the common actions, with the same keys in every
     application. The person turns single letters off in the sheet; the setting is `Keyboard::letters`, for the
     application to keep.
+  - `stroke.keycap()` is a key's name as the line and the sheet write it, for a palette or a menu. On an Apple keyboard
+    Command makes the chords of Control, and they are written with ⌘; a chord that no action takes stays the browser's.
   - A field keeps every key but a chord with Control. A control that shows the keyboard's focus keeps its Space and Enter.
     A page under a sheet is not asked. A held key acts once, unless its verb is `repeating`: then it goes on with the
     action it began, and with no other, until that action cannot be done, and the line says why.

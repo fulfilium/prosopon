@@ -201,6 +201,15 @@ scene("a field keeps what is typed and not a chord with Control, and every other
   assert.deepEqual(await heard(), ["page j"]);
 });
 
+scene("on an Apple keyboard Command makes the chords of Control, and one that no list takes is the browser's", async () => {
+  await openKeys();
+  await page.evaluate(`Object.defineProperty(navigator, "platform", { get: () => "iPhone" })`);
+  await page.click("#field");
+  await chord("k", "metaKey: true");
+  await chord("c", "metaKey: true");
+  assert.deepEqual(await heard(), ["page Ctrl k", "page's c"]);
+});
+
 scene("a held key goes on with the list that heard it, and with no other when that one is gone", async () => {
   await openKeys();
   await page.evaluate(`document.getElementById("low").focus()`);
