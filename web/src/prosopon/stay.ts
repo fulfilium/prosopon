@@ -28,8 +28,11 @@ export namespace stay {
     known.set(e, stood ? from : Number.NEGATIVE_INFINITY)
   }
 
-  // Who has read a page says what of it was in view.
-  export const looked = (seen: readonly Element[]): void => void (stood ||= seen.some(e => e.matches(control.CONTROL)))
+  // Who has read a page says what of it was in view. It counts from the next task on, so that all the pages of one document
+  // that are first read in one frame, as two programs side by side, are its first drawing.
+  export const looked = (seen: readonly Element[]): void => {
+    if (!stood && seen.some(e => e.matches(control.CONTROL))) setTimeout(() => (stood = true))
+  }
 
   // Who reads the page once a frame reads it before a press is judged, too: the press may come between a patch and its frame.
   const readers = new Set<() => void>()

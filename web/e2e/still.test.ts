@@ -35,6 +35,14 @@ body { margin: 0 } button { display: block; margin: 100px auto; width: 200px; he
     read()
   }
   let last = null
+  // With ?two a second program draws beside the first and is read in the same task, as two panes of a desk are.
+  const beside = () => {
+    const other = document.createElement("main")
+    other.innerHTML = "<button>Beside</button>"
+    document.body.prepend(other)
+    other.firstElementChild.addEventListener("click", () => clicks++)
+    still.noted(null, still.look(document.scrollingElement, other, null, () => 2))
+  }
   window.read = () => {
     const now = still.look(document.scrollingElement, root, null, n => ids.get(n))
     still.noted(last, now)
@@ -43,6 +51,7 @@ body { margin: 0 } button { display: block; margin: 100px auto; width: 200px; he
   stay.reads(read)
   root.firstElementChild.addEventListener("click", () => clicks++)
   read()
+  if (location.search === "?two") beside()
 </script>`,
 );
 
@@ -65,6 +74,12 @@ const open = async (query = ""): Promise<void> => {
 
 scene("a press right after the first drawing counts", async () => {
   await open();
+  await press();
+  await page.waitFor(`clicks === 1`);
+});
+
+scene("a press counts on a second program that is first read with the first", async () => {
+  await open("?two");
   await press();
   await page.waitFor(`clicks === 1`);
 });
