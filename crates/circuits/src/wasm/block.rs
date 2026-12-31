@@ -358,7 +358,9 @@ impl<S: Compiles> Tick<'_, S> {
             let stretches = Stretches::new(looped.places, maps.iter());
             let versions = looped.versions.told();
             let versions = versions.iter().flat_map(|whole| whole.owners.told());
-            let leaves = versions.into_iter().any(|version| !version.left.is_empty());
+            let mut versions = versions.into_iter();
+            let leaves =
+                versions.any(|version| !version.left.is_empty() || !version.joined.is_empty());
             if leaves {
                 // A loop without runs is one stretch.
                 let count = stretches.map_or(1, |stretches| stretches.ends.len());
@@ -517,6 +519,7 @@ impl<S: Compiles> Tick<'_, S> {
                 stretch,
                 [state, output],
                 places,
+                |_, _| {},
             );
         }
         for id in &joined.whole {
@@ -587,18 +590,18 @@ impl<S: Compiles> Tick<'_, S> {
         } else {
             tick.stretch(function, goes, &version.steps, at, lanes);
         }
-        tick.leave_known(function, goes, looped, version, at.at, starts, at.end);
         // A sum without a round has its value at the end of its run.
-        let known = joined.runs.iter().filter_map(|(id, runs)| {
-            let bytes = version.joined.get(id)?;
-            Some((*id, bytes, at.of.runs(runs)))
-        });
-        for (id, bytes, runs) in known {
-            tick.at_the_end(function, &runs, at, |function, run| {
-                function.constant(self.rows[&id].lane, Width::One, bytes);
-                tick.leave_joined(function, goes, id, run);
-            });
-        }
+        let sums = |function: &mut Function, goes: &Goes| {
+            for (id, runs) in &joined.runs {
+                if let Some(bytes) = version.joined.get(id) {
+                    tick.at_the_end(function, &at.of.runs(runs), at, |function, run| {
+                        function.constant(self.rows[id].lane, Width::One, bytes);
+                        tick.leave_joined(function, goes, *id, run);
+                    });
+                }
+            }
+        };
+        tick.leave_known(function, goes, looped, version, at.at, starts, at.end, sums);
         let ends = order::joins(&version.steps);
         let ends = ends.into_keys().filter_map(|id| {
             let runs = joined.runs.get(&id)?;
@@ -620,6 +623,7 @@ impl<S: Compiles> Tick<'_, S> {
         stretch: Local,
         starts: [Local; 2],
         end: impl Into<bytes::Count> + Copy,
+        sums: impl Fn(&mut Function, &Goes),
     ) {
         let to = |stays: bool| {
             let goes = goes.iter().map(|(id, to)| {
@@ -638,10 +642,14 @@ impl<S: Compiles> Tick<'_, S> {
                 function.store(Lane::Truth, Width::One, base, offset, |function| {
                     function.i32(version.number);
                 });
-                self.leave_constants(function, &to(true), &version.left, state, end);
+                let stays = to(true);
+                self.leave_constants(function, &stays, &version.left, state, end);
+                sums(function, &stays);
             });
         }
-        self.leave_constants(function, &to(false), &version.left, output, end);
+        let elsewhere = to(false);
+        self.leave_constants(function, &elsewhere, &version.left, output, end);
+        sums(function, &elsewhere);
     }
 
     /// Puts the constants of these layers where the loop leaves them, from `place` to `end`.
