@@ -129,7 +129,7 @@ impl<M: Clone + 'static> Rows<M> {
     /// has come.
     ///
     /// ```
-    /// use components::{Answered, label, rows};
+    /// use components::{Answered, rows};
     /// let parts: [(&str, _); 0] = [];
     /// let none = rows::<_, ()>(parts).answered(Answered::In, "No people yet.");
     /// ```
