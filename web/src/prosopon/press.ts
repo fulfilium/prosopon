@@ -56,7 +56,8 @@ const apple = (): boolean => /^(Mac|iP)/.test(navigator.platform)
 const chord = (ev: KeyboardEvent): boolean => (ev.ctrlKey || (ev.metaKey && apple())) && !typing(ev)
 
 // A stroke as `Struck::read` reads it.
-const struck = (ev: KeyboardEvent): string => [moment(ev.timeStamp), ev.repeat ? "1" : "", chord(ev) ? "1" : "", ev.key].join("\0")
+const stroke = (at: number, again: boolean, ctrl: boolean, name: string): string => [at, again ? "1" : "", ctrl ? "1" : "", name].join("\0")
+const struck = (ev: KeyboardEvent): string => stroke(moment(ev.timeStamp), ev.repeat, chord(ev), ev.key)
 
 // The browser's own: a key with Alt or the system's key, a letter with Control and Shift, and Shift with a key that types
 // no sign. A sign with Control can need Shift to be typed. And a composition's keys: Safari says the one that ends it
@@ -150,7 +151,7 @@ export function strokes(e: Element, say: (words: string) => boolean): () => void
  *  sheet that it shuts strikes after that: the page takes the press as it is dispatched, so a listener on `document` for
  *  the same event finds the sheet gone. */
 export function strike(name: string, ctrl: boolean): boolean {
-  const words = [Date.now(), "", ctrl ? "1" : "", name].join("\0")
+  const words = stroke(Date.now(), false, ctrl, name)
   return asked().some(e => hearers.get(e)?.(words) === true)
 }
 
