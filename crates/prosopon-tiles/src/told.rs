@@ -20,7 +20,7 @@ pub fn asked(effect: Effect) -> Asked {
 pub fn around<C>(input: Told<C>) -> Option<C> {
     match input {
         Input::Context(around) => Some(around),
-        // A tile's program keeps no place in the address: the desk does.
+        // A tile's program keeps no place in the address: the desktop does.
         Input::Moved { .. } => None,
         Input::Answered { ask, .. }
         | Input::Kept { ask, .. }

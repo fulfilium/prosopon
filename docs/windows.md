@@ -108,7 +108,7 @@ One function, `picture(desktop, rectangle, measures)`.
 
 1. **Splits.** A split runs along the longer side of the rectangle it would have with every line in the middle. A `Free` line stands in the middle if both sides then have a comfortable length along the axis (`Measures::easy`, new). A side is a rectangle and may hold several windows: asking each of them would let a window far inside decide whether two halves stand. A `Put` line stands at its place if both sides have the smallest length a person can pull to (`Measures::tight`, new). Any other line is drawn at its end. Both sizes are the host's and not the pages', so going to another page in one window never hides its neighbour.
 2. **An end** shows the side that has the later window in the order of focus. So the focus is always drawn, and which side waits is not written anywhere. The grey bar is drawn where both sides could stand at the smallest size with the line in the middle; where they could not, Home, × and `‹` reach what waits. The bar is at the edge behind which the side waits, inside each window that touches that edge, under its names. An edge has one bar: the one of a page before the one of a window, and of windows the innermost.
-3. **Pages in a window.** The longest run of neighbouring pages that holds the focus and in which each line may stand by the same rule, with each page's own `Shape` as the comfortable size. Of two runs, the one that reaches further below the focus. A grey bar takes its width from the page beside it and moves no line. That is the rule of `walk.rs` today. The trial remembered the last run (`cam`); this does not.
+3. **Pages in a window.** The longest run of neighbouring pages that holds the focus and in which each line may stand by the same rule, with each page's own `Shape` as the comfortable size. Of two runs, the one that reaches further below the focus. A grey bar takes its width from the page beside it and moves no line. That was the rule of `walk.rs`. The trial remembered the last run (`cam`); this does not.
 4. **The names** are the whole chain. The one in focus has its full width as long as it fits the window, the others are cut first, and what still does not fit scrolls inside the row. This is the row `crumbsfit` of Prosopon's store.
 
 **Why every line in the middle.** The dragged line changes the two rectangles beside it. In 1228 by 771 px the right half is 610 px wide, so two windows in it stand one above the other. Drag the line left to about 450 px and that half is wider than high: both windows jump beside each other under the hand. With the lines in the middle the axis depends on the tree and the desktop's rectangle alone, so a drag cannot turn anything, and a phone still turns everything.
@@ -271,7 +271,7 @@ Home may differ under law 12, since it lists more applications. In the example, 
 |---|---|---|
 | A press on a line | Tap or drag (4 px), whether it was on the handle, what a tap does | Taking the pointer, one finger at a time |
 | A drag | Where the line is, where it settles, whether it goes to an end, what Escape and a lost press do | The picture that comes back, put on the screen |
-| The keys of a line | Which key does what (`KEYS`) | Hearing the key |
+| The keys of a line | Which key does what (`keyed_pull`) | Hearing the key |
 | What blinks | The picture names the page | The animation |
 | A press on a link, a name, ×, Home | Which act, and on which side it is read | Finding what was pressed |
 | History | `Push`, `Replace` or `Back` | The browser's entries |
@@ -348,7 +348,7 @@ Everything happens on the device. Nothing is sent, so nothing is on its way, is 
 | The page itself is still loading, or the box is out of reach | The page says so inside its window | | |
 | Undone | Back | Escape, or a drag back | Back |
 
-A page whose code cannot be loaded at all has no window yet to say so in: the host is told (`failed`), and the message stands alone in place of the windows. The desktop keeps them, so Back, or a press beside them, draws them again.
+A page whose code cannot be loaded at all has no window yet to say so in: the host is told (`failed`), and the message stands alone in place of the windows. The desktop keeps them, so Back, or a press beside them that changes what stands, draws them again.
 
 ## Before adding a concept
 
@@ -378,4 +378,4 @@ Conal Elliott would start from the picture as a function and find that Home is o
 
 1. This note.
 2. `tiles` with its laws (built), the derive, `tileshost`, `tiles.ts` and the example, in one pull request. The example is the trial with its content, one application of it in a crate of its own, and a second page with that application alone. The journey of the brief is a test in the browser at 412 and 1440 px, and the measurement of the row `dragsmooth` is taken before and after.
-3. Home, the mention and the line at the bottom in `components`, with gallery cases. The catalogue has 429 bytes left of its 120,000, so step 2, which deletes public items, comes first.
+3. Home, the mention and the line at the bottom in `components`, with gallery cases. The catalogue is near its limit of 120,000 bytes, so step 2, which deletes public items, comes first.
