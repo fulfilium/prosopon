@@ -160,6 +160,9 @@ export namespace tiles {
 
   const rem = (): number => parseFloat(getComputedStyle(document.documentElement).fontSize)
 
+  // Whether a link was pressed to be followed elsewhere, in a new tab or window: that press is the browser's.
+  export const elsewhere = (e: Event): boolean => e instanceof MouseEvent && (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)
+
   export const install = <L, M extends Circuit<L>>(view: HTMLElement, layers: HTMLElement, spec: Spec<L, M>): Host<L> => {
     const { moved, links, words } = spec
     let live: Tile<L>[] = []
@@ -391,8 +394,6 @@ export namespace tiles {
       }
     }
 
-    // A link pressed to be followed elsewhere, in a new tab or window, is the browser's.
-    const elsewhere = (e: Event): boolean => e instanceof MouseEvent && (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)
 
     const press = (p: Press): void => void step(m => m.pressed(p))
 

@@ -150,6 +150,7 @@ plain.mount({
   surroundings: { input: () => ({ type: "Context", open: host.pages() }), hear: [hear] },
 })
 links(bar, (page, e) => {
+  if (tiles.elsewhere(e)) return
   e.preventDefault()
   host.open(page)
 })
