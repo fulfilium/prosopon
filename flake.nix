@@ -216,7 +216,14 @@
         # The same crate with the HTML export and the editor, which the viewer does not carry: an application that typesets
         # with Prosopon alone serves this module.
         typesetterFull = { crate = "typeset"; features = [ "html" "ide" ]; };
-        typesetFullWasm = ofTypeset (wasmOf (typesetterFull // { name = "typeset-full"; }));
+        # The module is run before it is an output: one that does not typeset is none, so nothing publishes it.
+        typesetFullWasm = (ofTypeset (wasmOf (typesetterFull // { name = "typeset-full"; }))).overrideAttrs {
+          doInstallCheck = true;
+          nativeInstallCheckInputs = [ pkgs.nodejs_24 ];
+          installCheckPhase = ''
+            node ${./scripts/typesets.mjs} "$out/web"
+          '';
+        };
         # `typeset` depends on no other crate of the workspace, so its modules are built from its own source, with crane's empty
         # crates in the place of the others: a change of those does not make 27 MB of modules again.
         ofTypeset = module: module.overrideAttrs {
