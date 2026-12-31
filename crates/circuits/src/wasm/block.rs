@@ -105,9 +105,11 @@ impl Times {
                 let (part, done) = match order.owned.get(&part) {
                     // A part without a row is read from its owners, each up to the end of its run.
                     Some((owners, read)) => {
+                        let count = table.node(*owners).places;
                         let mut writers = table.parts(*owners).into_iter();
-                        let behind = writers
-                            .all(|writer| joins.get(&writer).is_none_or(|by| behind(by, read)));
+                        let behind = writers.all(|writer| {
+                            joins.get(&writer).is_none_or(|by| behind(by, read, count))
+                        });
                         (*owners, join && behind)
                     }
                     None => (part, runs.is_none() || join),
@@ -134,9 +136,9 @@ impl Times {
 }
 
 /// Whether a join that leaves the value of each run of `by` at the end of that run writes behind a loop that reads the
-/// value of each run of `read` up to that run's end.
-fn behind(by: &Lengths, read: &Lengths) -> bool {
-    (0..read.ends.len()).all(|run| {
+/// value of each run of `read` up to that run's end. There are `count` runs, those of every copy of the maps.
+fn behind(by: &Lengths, read: &Lengths, count: usize) -> bool {
+    (0..count).all(|run| {
         let places = read.run(run);
         places.is_empty() || places.end <= by.run(run).end
     })
