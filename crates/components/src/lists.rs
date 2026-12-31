@@ -335,6 +335,24 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             ),
             ("rows", plain(Answered::In, &people)),
             (
+                "a region under a field, waiting",
+                column([
+                    (
+                        "find",
+                        crate::field(
+                            &crate::Field::new(
+                                "find",
+                                "Find",
+                                crate::Keyed::Line { most: None },
+                                "Ada",
+                            ),
+                            |_| (),
+                        ),
+                    ),
+                    ("found", waiting("Loading\u{2026}")),
+                ]),
+            ),
+            (
                 "drawn rows, loading",
                 drawn(Answered::Waiting, &none, "No people yet.".into()),
             ),

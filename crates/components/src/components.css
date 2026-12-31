@@ -1759,20 +1759,20 @@ body:has(#view.tiled) {
   margin: 0;
 }
 
-/* A link's words run with the sentence. Its padding is what a thumb takes, and its own line height makes each line that
-   holds it as high, so two links never crowd and the lines without one stand as close as the type has them. */
+/* A link's words run with the sentence. Its padding is what a thumb takes. */
 .link {
-  line-height: var(--tap);
   padding-block: calc((var(--tap) - 1.15em) / 2); /* em: the height of its letters */
   color: var(--act);
   text-underline-offset: 0.2em; /* em: under its words */
 }
 
 /* A link and the marks that touch it, as one box: it does not break while it fits on a line, and a longer one wraps
-   inside itself. */
+   inside itself, its lines as close as the type has them. The box is as high as a thumb takes, so that a line that holds
+   a link is too, and two links never crowd; the lines without one stand as close as the type has them. */
 .joint {
   display: inline-block;
   max-width: 100%;
+  padding-block: calc((var(--tap) - 1lh) / 2);
 }
 
 /* A link in the facts of a row that opens is over the row's own tap. */

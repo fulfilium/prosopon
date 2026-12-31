@@ -76,7 +76,8 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   links and instants (`Moment(at).into()`), and is also each fact of a `Title`; a list of sentences joins into one.
   A paragraph is a sentence with no link. It has no margin of its own, so `column` parts paragraphs. A link is as high as
   `--tap`, as is each line that holds one, and the other lines stand as close as their type has them. A link stays on one
-  line where it fits, and keeps the comma after it.
+  line where it fits, and keeps the comma after it. One longer than a line wraps as text does, with no gap between its
+  lines.
 - `Title` is a thing's name over a run of facts, which `page` and `item` both take, so a recipe has one head in its list
   and on its page. `.facts(run)` takes the facts one by one and the look draws the mark between them. `.when(time)` says
   when it is or was, an instant or words such as "since May" (`Time`): it stands before the facts, and on a wide list at the

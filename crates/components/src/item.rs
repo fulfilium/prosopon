@@ -192,6 +192,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             ("with facts", drawn(facts(), Mark::Quiet)),
             ("opens", drawn(open(), Mark::Quiet)),
             ("the current one, among others", current()),
+            ("current, refused and measured", current_marked()),
             (
                 "with a press",
                 drawn(facts().press("Done", ()), Mark::Quiet),
@@ -218,6 +219,20 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             ),
             ("with a time", timed()),
             (
+                "opens, with a link longer than its line among its facts",
+                drawn(
+                    item(Title::new("Spare key").facts([Sentence::from([
+                        "Written down in ".into(),
+                        link(
+                            "everything about the second stone by the door, where the ivy starts",
+                            "#stone",
+                        ),
+                    ])]))
+                    .opens(Go::Act(())),
+                    Mark::Quiet,
+                ),
+            ),
+            (
                 "opens, with links among its facts",
                 drawn(
                     item(
@@ -239,26 +254,48 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
     )
 }
 
-/// A list whose second row is open, with a press on each, then one refused and one with a time and a bar.
+/// A list whose second row is open.
 fn current() -> Node<()> {
     let dish = |name, facts| item::<()>(Title::new(name).facts([facts])).press("Cancel", ());
-    let refused = Mark::Refused {
-        words: "The store kept the older copy.",
-    };
     rows([
-        ("before", dish("Pear porridge", "15 min").opens(Go::Act(())).draw(Mark::Quiet)),
-        ("open", dish("Rhubarb fool", "40 min").current(Go::Act(())).draw(Mark::Quiet)),
-        ("after", dish("Leek soup", "30 min").opens(Go::Act(())).draw(Mark::Quiet)),
-        ("refused", dish("Plain toast", "5 min").current(Go::Act(())).draw(refused)),
         (
-            "measured",
-            item("Cold sesame noodles")
-                .measured("43%", Share::clamped(0.43))
+            "before",
+            dish("Pear porridge", "15 min")
+                .opens(Go::Act(()))
+                .draw(Mark::Quiet),
+        ),
+        (
+            "open",
+            dish("Rhubarb fool", "40 min")
                 .current(Go::Act(()))
+                .draw(Mark::Quiet),
+        ),
+        (
+            "after",
+            dish("Leek soup", "30 min")
+                .opens(Go::Act(()))
                 .draw(Mark::Quiet),
         ),
     ])
     .into()
+}
+
+/// The open row when its write was refused, and when it is measured.
+fn current_marked() -> Node<()> {
+    let refused = Mark::Refused {
+        words: "The store kept the older copy.",
+    };
+    let toast = item::<()>(Title::new("Plain toast").facts(["5 min"])).current(Go::Act(()));
+    let noodles = item::<()>("Cold sesame noodles")
+        .measured("43%", Share::clamped(0.43))
+        .current(Go::Act(()));
+    crate::column([
+        ("refused", rows([("row", toast.draw(refused))]).into()),
+        (
+            "measured",
+            rows([("row", noodles.draw(Mark::Quiet))]).into(),
+        ),
+    ])
 }
 
 fn timed() -> Node<()> {
