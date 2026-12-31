@@ -83,3 +83,7 @@ workspace = true
 name = "reads"
 path = "tests/reads.rs"
 required-features = ["host"]
+
+[[test]]
+name = "copies"
+path = "tests/copies.rs"
