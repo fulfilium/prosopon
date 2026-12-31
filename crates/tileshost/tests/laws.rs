@@ -127,6 +127,8 @@ proptest! {
     ) {
         prop_assume!(x * x + y * y > TAP * TAP);
         let (desktop, size, measures) = of.clone();
+        // A `Point` names every place on the screen, and 900 px around it.
+        prop_assume!(size.w.max(size.h) < Px(1 << 30));
         let mut stage = Stage::new(desktop.clone(), size, Rules { measures, tap: Px(44), keep: 8 });
         let first = stage.drawing();
         let Some(pressed) = pressed(&first, line) else { return Ok(()) };

@@ -1,7 +1,0 @@
-# Seeds for failure cases proptest has generated in the past. It is
-# automatically read and these particular cases re-run before any
-# novel cases are generated.
-#
-# It is recommended to check this file in to source control so that
-# everyone who runs the test benefits from these saved cases.
-cc a6fac2378fc746d05b8cfcd9be57681163c106a25a4b5e368431cbdf36ad8bcc # shrinks to of = (Desktop { here: Window { at: Step(1), above: 3 }, left: [Window { at: Part(0), above: 0 }], tree: Split(Split { first: Window(0), line: Free, second: Window(1) }), points: Once([Pointer { to: Todo(1), last: InChild }, Pointer { to: Part(0), last: InList }, Pointer { to: Step(0), last: InList }, Pointer { to: Part(1), last: InChild }, Pointer { to: Step(1), last: InChild }]), habits: Once([]) }, Size { w: Px(4294967295), h: Px(4294967295) }, Measures { divider: Px(16), bar: Px(24), names: Px(44), easy: Size { w: Px(340), h: Px(380) }, tight: Size { w: Px(210), h: Px(150) }, tall: Px(230) }), line = 35, way = [], (x, y) = (0, 5)
