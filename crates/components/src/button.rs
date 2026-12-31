@@ -35,7 +35,7 @@ impl Tone {
         self.tap(&shows.into(), go, |e| e)
     }
 
-    fn tap<A: Clone + 'static>(
+    pub(crate) fn tap<A: Clone + 'static>(
         self,
         shows: &Shows,
         go: Go<A>,

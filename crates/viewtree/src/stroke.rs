@@ -85,6 +85,31 @@ impl Stroke {
         }
     }
 
+    /// A number for each stroke, so a constant can compare two.
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn code(self) -> u32 {
+        // Past the last character, which is 0x10ffff.
+        const PAST: u32 = 0x11_0000;
+        match self {
+            Stroke::Char(c) => c as u32,
+            Stroke::Ctrl(c) => PAST + c as u32,
+            Stroke::Enter => 2 * PAST,
+            Stroke::Escape => 2 * PAST + 1,
+            Stroke::Backspace => 2 * PAST + 2,
+            Stroke::Delete => 2 * PAST + 3,
+            Stroke::PageUp => 2 * PAST + 4,
+            Stroke::PageDown => 2 * PAST + 5,
+            Stroke::Home => 2 * PAST + 6,
+            Stroke::End => 2 * PAST + 7,
+            Stroke::Left => 2 * PAST + 8,
+            Stroke::Right => 2 * PAST + 9,
+            Stroke::Up => 2 * PAST + 10,
+            Stroke::Down => 2 * PAST + 11,
+            Stroke::F1 => 2 * PAST + 12,
+        }
+    }
+
     /// The key as a person reads it on a keyboard.
     #[must_use]
     pub fn words(self) -> String {

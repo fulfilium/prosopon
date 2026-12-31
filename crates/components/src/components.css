@@ -154,6 +154,7 @@
   box-sizing: border-box;
   width: 2.75em;
   height: 1.65em;
+  margin-inline-start: auto; /* a switch as wide as its column has its track at the end, under the thumb */
   border: 1.5px solid var(--edge);
   border-radius: var(--r-round);
 }
@@ -3362,4 +3363,133 @@ body:has(#view.tiled) {
     border: 1px solid;
     background: none;
   }
+}
+
+/* The keys of a page (`offers.rs`): one line at its foot, and what the last key left. */
+.keys-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s-apart);
+  min-width: 0;
+  font: var(--t-note);
+  color: var(--note);
+}
+
+/* A narrow screen has no keyboard, so the line takes no room there until a press leaves something to say. */
+@media (width < 56rem) {
+  .keys-line > :not(.keys-said) {
+    display: none;
+  }
+}
+
+/* As many as fit on the line: the others wrap to lines that are cut off. */
+.keys-few {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  gap: 0 var(--s-apart);
+  height: 1.6em;
+  line-height: 1.6;
+  overflow: hidden;
+}
+
+.keys-one {
+  white-space: nowrap;
+}
+
+.keys-one[aria-disabled="true"] {
+  opacity: 0.6;
+}
+
+.keys-named {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s-near);
+}
+
+.keys-named > .key {
+  color: var(--ink);
+  font: var(--t-strong);
+  font-size: inherit;
+}
+
+.keys-said:empty {
+  display: none;
+}
+
+.keys-after {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-near) var(--s-with);
+}
+
+.keys-first,
+.keys-why {
+  color: var(--ink);
+}
+
+/* A reason goes by itself, and a screen reader has said it by then. */
+.keys-why {
+  animation: keys-said-enough 200ms var(--m-toast) forwards;
+}
+
+@keyframes keys-said-enough {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+.keys-line > .button {
+  margin-inline-start: auto;
+}
+
+/* A refused one keeps to the line, its reason after its words. */
+.keys-after > .button {
+  flex-direction: row;
+}
+
+/* An action in the sheet: its words, and why it cannot be done under them, with its keys at the end of the line. */
+.keys-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-apart);
+  width: 100%;
+  min-height: var(--tap);
+  padding: var(--s-near) var(--group-inset);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: var(--t-control);
+  text-align: start;
+  cursor: pointer;
+}
+
+.keys-row[aria-disabled="true"] {
+  color: var(--note);
+  cursor: default;
+}
+
+.keys-words > .why {
+  display: block;
+  font: var(--t-note);
+}
+
+.keys-ways {
+  display: flex;
+  flex: none;
+  gap: var(--s-near);
+}
+
+.keys-ways > .key {
+  min-width: 1.75rem;
+  padding: 0 var(--s-with);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  color: var(--ink);
+  font: var(--t-strong);
+  text-align: center;
+  white-space: nowrap;
 }

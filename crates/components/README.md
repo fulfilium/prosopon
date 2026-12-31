@@ -30,6 +30,20 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   has no box of its own, so the button is the drawing: its target, its press, its ring and its corners are the drawing's.
   To make one large round button, draw a round picture and set `--r-control: var(--r-round)` around it. A screen reader
   says the name, and why a refused one is refused, and nothing inside the drawing, so a heading or a live region stands outside the button.
+- What can be done on a page is said once, as `Offers`: each `Verb` (its words and its keys, a constant) with its `Can`,
+  which is its message, why it cannot be done now, or the list that a second key chooses from. `offers![VERB => can]`
+  writes one, and does not compile when a key stands in it twice. The page keeps a `Keyboard`, and `keyboard.over(offers,
+  Msg::Keys)` is `Keys`, of which everything is read: `hears` puts the keys on the page's outermost element, `button`
+  and `presses` draw one action, `line` is the line at the foot, `sheet` is what `?` opens, and `rows` is every action
+  for a palette or a menu. A key and a button go one way, so both do the action or both say why not.
+  - `near.then(far)` joins two lists: a key that both have is the near one's, and the far action stays in the sheet
+    without it. `offers.map(Msg::Part)` lifts a part's list as `Node::map` lifts its view.
+  - `Verb::NEXT`, `Verb::SEARCH`, `Verb::UNDO` and the others are the common actions, with the same keys in every
+    application. The person turns single letters off in the sheet; the setting is `Keyboard::letters`, for the
+    application to keep.
+  - A field keeps what is typed, and not a letter with Control. A control that shows the keyboard's focus keeps its Space
+    and Enter. Under a sheet only what is on it is asked. A held key acts once, unless its verb is `repeating`.
+  - An application that has `Layers` names `Keyboard::LAYER` among them, for Escape and the focus.
 - `choice(said, &chosen, options, go)` picks one of a few options; `go` gives each option's act or link. `Chosen::Required`
   always has its value among the options, and its lit option takes no touch when it is an act; `Chosen::Optional` may hold none,
   and the lit one sends whatever `go` gives it, which the caller makes the act that clears. `choice_of_lines` is the same

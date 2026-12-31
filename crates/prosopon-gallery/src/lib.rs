@@ -10,8 +10,8 @@ use components::catalogue::{self, Catalogued};
 use components::layers::LayerId;
 use components::stack::{Named, Stack};
 use components::{
-    Back, Bar, Body, Field, Fold, Go, Matter, News, Shell, Topline, Typed, Unkeyed, Write, button,
-    column, label, row,
+    Back, Bar, Body, Field, Fold, Go, Keyboard, Matter, News, Shell, Topline, Typed, Unkeyed,
+    Write, button, column, label, row,
 };
 use serde::{Deserialize, Serialize};
 use viewtree::node::{El, Never, Tag, el, text};
@@ -77,30 +77,32 @@ impl Program for Gallery {
 
 impl viewtree::host::Silent for Gallery {}
 
-/// The layers of the page: the panel of its bar, and one for the catalogue's sheets at the head of the window and one for
-/// those at the foot, which can stand over the other two.
+/// The layers of the page: the panel of its bar, one for the catalogue's sheets at the head of the window, one for
+/// those at the foot, which can stand over the other two, and one for the sheet of keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Pane {
     News,
     Panel,
     Sheet,
+    Keys,
 }
 
 impl Named for Pane {
-    const ALL: &'static [Pane] = &[Pane::News, Pane::Panel, Pane::Sheet];
+    const ALL: &'static [Pane] = &[Pane::News, Pane::Panel, Pane::Sheet, Pane::Keys];
 
     fn id(self) -> LayerId {
         LayerId(match self {
             Pane::News => "news",
             Pane::Panel => "panel",
             Pane::Sheet => "sheet",
+            Pane::Keys => return Keyboard::LAYER,
         })
     }
 }
 
 /// The stack the page's layers keep.
-pub type Panes = Stack<Pane, 3>;
+pub type Panes = Stack<Pane, 4>;
 
 /// Every entry of the catalogue that is a sheet, with the layer it is drawn in.
 fn sheets() -> impl Iterator<Item = (Pane, Catalogued)> {
