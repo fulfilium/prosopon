@@ -34,7 +34,6 @@ const open = async (size: readonly [number, number] = PHONE, text = 16): Promise
   await page.viewport(size[0], size[1]);
   await page.navigate(BASE);
   await page.waitFor(`document.querySelectorAll("#root button").length > 2`);
-  await stands();
 };
 /** A press on the bar at once. `clickNode` waits until a node holds still, and presses again where the page dropped a press. */
 const pressBar = async (): Promise<void> => {
@@ -126,7 +125,6 @@ phone.scene("a control that stays takes a second press at once, wherever in it t
     await open();
     // From the mark of nothing to say to a sentence, so the words under the finger are made as they come.
     for (const _ of ["the other sentence", "nothing to say"]) await turn("Change what is said");
-    await stands();
     const at = await page.evaluate<readonly [number, number]>(`(() => { const { x, y, width, height } = ${BAR}.getBoundingClientRect(); return [x + width * ${along}, y + height / 2]; })()`);
     const under = (): Promise<string> => page.evaluate(`(() => { const e = document.elementFromPoint(${at.join()}); window.was = window.is; window.is = e; return e === ${BAR} ? "the control" : e.closest("button") === ${BAR} ? "in it" : "another"; })()`);
     await under();

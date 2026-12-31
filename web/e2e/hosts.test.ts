@@ -57,7 +57,6 @@ phone.scene("a row marked done settles, offers Undo, and the notice goes after i
 
 phone.scene("the page does not move under the finger: a press at the place a row left is no press", async () => {
   await phone.page.navigate(BASE);
-  await stands();
   const at = await centre(`document.querySelector('li:nth-child(1) [data-intent="remove"]')`);
   await phone.page.drag([at], "Mouse");
   await phone.page.drag([at], "Mouse");
@@ -72,7 +71,6 @@ phone.scene("the page does not move under the finger: a press at the place a row
 phone.scene("what came under the finger takes no press at first, and always one of the keyboard", async () => {
   const sheet = `document.querySelector('[data-layer="sheet"]')`;
   await phone.page.navigate(BASE);
-  await stands();
   const at = await centre(`[...document.querySelectorAll("button")].find((b) => b.textContent === "Add a row")`);
   await phone.page.drag([at], "Mouse");
   await phone.page.drag([at], "Mouse");

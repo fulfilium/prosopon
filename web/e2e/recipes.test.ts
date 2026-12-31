@@ -625,7 +625,6 @@ phone.scene("a press as the sentence or the page comes does nothing, and the sam
   const BOX = `document.querySelector(".prosopon-topped > .prosopon-shell [role=checkbox]")`;
   const ticked = (): Promise<string> => page.evaluate(`${BOX}.getAttribute("aria-checked")`);
   await open("?answer=refused");
-  await stands();
   const row = await centre(`[...document.querySelectorAll(".prosopon-item-open")].find((b) => b.textContent.includes("Pear porridge"))`);
   await page.evaluate(`window.box = new Promise((done) => {
     const frame = () => (${BOX} === null ? requestAnimationFrame(frame) : requestAnimationFrame(() => done(true)));

@@ -9,7 +9,6 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { SHOTS, suite } from "../harness/harness";
 import { serve } from "./apps";
-import { stands } from "./stands";
 
 const WIDE: readonly [number, number] = [1280, 800];
 const app = await suite("tiles", WIDE);
@@ -145,7 +144,6 @@ app.scene("a divider's keys take its line to the ends of where it may stand, and
 
 // The press of a person on the link or button that reads `words`, once the page takes it.
 const press = async (words: string): Promise<void> => {
-  await stands();
   await app.page.evaluate(`(() => {
     document.querySelectorAll("[data-pressed]").forEach((e) => e.removeAttribute("data-pressed"));
     [...document.querySelectorAll("a[href], button")].find((e) => e.textContent === ${JSON.stringify(words)}).setAttribute("data-pressed", "");
@@ -218,7 +216,6 @@ app.scene("an application opened beside the note has a pane of its own, which cl
   await open("/note/1");
   await press("Beside…");
   await app.page.waitFor(`document.querySelector(".prosopon-sheet") !== null`);
-  await stands();
   await shot("1440-5-beside");
   // The bar has a link that reads the same, under the sheet.
   await app.page.click(`[role="menuitem"]:first-child`);
@@ -315,7 +312,6 @@ app.scene("a link to no page leaves the desk and the history as they are", async
   await open("/note/1");
   await shows("Notes", NOTE);
   const [before, length] = [await at(), await app.page.evaluate<number>("history.length")];
-  await stands();
   // In the list, which is not the page in focus.
   await app.page.evaluate(`(() => {
     const a = ${tiles}[0].querySelector('a[href^="#/note/"]');
