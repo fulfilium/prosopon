@@ -10,9 +10,9 @@ A design note for `crates/tiles`, `crates/tileshost`, `web/src/prosopon/tiles.ts
 4. Home opens things, and a dot marks what is open.
 5. The buttons at the bottom act on the coloured name.
 
-## For the reviewer: five decisions
+## Five decisions
 
-The brief asked to stop where the code needs more than it says. These are the places. Each has its reason further down.
+Each is something the code needs beyond the five sentences. The review of this note accepted all five. The reasons are further down.
 
 1. **A window also has a page where it begins.** The deepest page and the focus do not say whether the list is open in this window or in another one. No new sentence for the person: names before the beginning are grey.
 2. **The axis of a split comes from the rectangle it would have with every line in the middle**, not from the one it has now. Else a drag can turn windows that nobody touched. The trial does this.
@@ -74,7 +74,7 @@ pub struct Desktop<P: Page> {
     here: Keyed<Window<P>>,
     left: Vec<Keyed<Window<P>>>,
     tree: Tree<Key>,
-    points: Vec<Point<P>>,
+    points: Vec<Pointer<P>>,
     habits: Vec<Habit<P::Kind>>,
 }
 
@@ -85,7 +85,7 @@ pub struct Split<W> { first: Tree<W>, line: Line, second: Tree<W> }
 pub enum Line { Free, Put(Place), End }
 
 /// The child last open in a list, and whether you were in the list or in the child.
-pub struct Point<P> { list: P, to: P, last: Last }
+pub struct Pointer<P> { list: P, to: P, last: Last }
 pub enum Last { InList, InChild }
 ```
 
@@ -211,19 +211,75 @@ window  := order "." above "." below [ "." deepest ]     the page is left out wh
 
 **Many windows on a phone.** Closing by `‹` is enough for a mention you return from. It is not enough for one you leave through Home: each stays. The smallest rule is a bound: *seven windows wait at most, and opening one more lets go the one left longest ago*. A person sees that its dot in Home is gone. It was out of sight, and Back brings it. If its list is in sight and still points at it, the list opens it again, as after ×. The picture counts the waiting windows and names the one to go (`Room::LetsGo`), so the act stays free of the rectangle, and a window in sight never goes.
 
+**Words that were typed and not sent** outlive the window. They are kept on the device by page, not by window, as one of the application's own facts (`prosopon`'s `Facts`). So they are there after the bound, after ×, after a reload, and when the host stops a hidden page to save memory (`Drawing::keep`). That last case loses them today, so leaving out only windows with unsent words would not be enough. A test holds it: type in a page, open windows until it is let go, open it again, and the words are there. The composer of the example is written in TypeScript and keeps nothing; it becomes part of the page's program.
+
 **Two windows at once on a phone** (picture 3). It is the line of the grey bar, `Put` where it is let go. No code knows of phones. If a list of the same window waits as well, the bar pulls the list first, as in the trial.
 
 **A thing that is deleted, or a page that ends.** The application says `Gone(page)`. A window that began at it or below it closes; in any other the focus goes to its list; the only window shows the list. The application then points the list at the next thing (`Turn`). If it was deleted on another device while it has the focus here, the page says "Deleted on another device." in its place and the application sends `Gone` when the focus has left. So nothing disappears under a finger.
 
 **Pages read as one long text.** The library gives `Turn` without an entry in the history, and one element for all days: a page may name the text it is a part of (`Page::text`, itself by default), and two pages of one text in one window are one running page that is told where to stand. Which part is at the top is known by the page alone, which says it with `Turn`. A day that was taken out is its own page.
 
-**A kept desktop of the old form** is refused by `load`. The device then shows, the first time, one window at the application's first list, or the page of the address it was opened with. Where lines stood is forgotten once.
+**A kept desktop of the old form** is refused by `load`. The device then shows, the first time, one window at the first application's first page, or the page of the address it was opened with. Where lines stood is forgotten once.
+
+## Applications from different crates
+
+If `A` and `B` are page types, so is their sum: `home`, `kind`, `shape`, the names and the address go by cases. `tiles` needs nothing new.
+
+**Recommended: a derive on an enum**, which the author of the desktop writes.
+
+```rust
+#[derive(Clone, PartialEq, Eq, Applications)]
+enum Screen { Todos(todos::Page), Mail(mail::Page) }
+```
+
+- It writes `Page`, `Home`, `Address` and `Dressed` for `Screen`, the sum of the kinds, and `From` for each case.
+- A generic `Either<A, B>` is less to build. But three applications are then `Either<A, Either<B, C>>`, their addresses depend on how somebody nested them, and a reader sees `Right(Left(_))` where the enum says `Mail`.
+- **No clash.** An application's crate declares its name once (`Application::NAME`). The derive puts it before the page's print, `/mail/letter/m1`, and two cases with one name do not compile.
+- **A link is read by its own side.** The host says from which page a link was pressed. The application of that page reads its own links, so `A`'s link to its first page is `A`'s first page. The desktop never reads it, and nothing guesses.
+- **A mention of another application** is a value and not a link text: a page of `A` with `A`'s name. So `B` needs `A`'s crate to write it, and `A`, which does not know `B`, cannot name it. On a desktop without `A` it is drawn as words, without a link.
+
+| | Law |
+|---|---|
+| 12 | With `i` the case for `A`: `act(i(d), i(a)) = i(act(d, a))`, and the picture of `i(d)` is the picture of `d` with `i` on each page |
+| 13 | `home` never leaves its side: `i(p).home() = i(p.home())` |
+| 14 | `parse(print(p)) = p` in the sum, for every page of every side |
+
+Home may differ under law 12, since it lists more applications. In the example, one application is a crate of its own that depends on none of the others.
+
+**One application alone** has nothing to choose between. So there is no Home, neither column nor bar, and `‹` is absent at its root. The root may be any page; only a page that has things needs to be a list. The names stay over the window, with one name at the root. The example draws this at both sizes, with a rich first page.
+
+**A page's name may carry how it is read**: which store, or at which instant. `/todo/3?at=noon` and `/todo/3` are two pages and can stand side by side. `home` keeps the reading, so they are in two trees, with two lists. Their kinds are the same, so they share their lines. The dot of an application in Home stands for every root of its kind, whatever the reading; for that, two applications may not have roots of one kind, which the derive gives. In the head `?`, `=` and `&` stand as they are, because a browser leaves them alone in a fragment. After the head they are `_3F`, `_3D` and `_26`. Law 10 is tested with them, and with a host that hands on only letters, digits and `. _ ~ -` after the head.
+
+## A host that is not a browser
+
+`tiles` and `tileshost` name no browser, and stay so. A host draws rectangles and reports touches and keys. What `tiles.ts` does today:
+
+| In `tiles.ts` | Decision, moves to Rust | Placing, stays with the host |
+|---|---|---|
+| A press on a line | Tap or drag (4 px), whether it was on the handle, what a tap does | Taking the pointer, one finger at a time |
+| A drag | Where the line is, where it settles, whether it goes to an end, what Escape and a lost press do | The picture that comes back, put on the screen |
+| The keys of a line | Which key does what (`KEYS`) | Hearing the key |
+| What blinks | The picture names the page | The animation |
+| A press on a link, a name, ×, Home | Which act, and on which side it is read | Finding what was pressed |
+| History | `Push`, `Replace` or `Back` | The browser's entries |
+| Running pages | Which keep running (in Rust today, `kept`) | Mounting, hiding, loading before drawing |
+| Scrolling | Whether the page or the window scrolls (in Rust today, `Scroller`) | Where a page stood, and keeping still what was pressed |
+| The room | | Measuring it, once a frame |
+
+So `tileshost` takes a touch as data and answers with a picture and perhaps an act:
+
+```rust
+pub enum Touch { Down { at: Point, on: On }, Move { at: Point }, Up, Lost, Key(Key) }
+pub fn touched<P: Dressed>(hand: Hand, touch: Touch, desktop: &Desktop<P>, room: Viewport) -> (Hand, Answer<P>)
+```
+
+`Hand` is the press that is going on, as the type `Press` in `tiles.ts` is today. It is not in the desktop and is not kept. `Point` is a place on the screen here. No host without a browser is part of this work.
 
 ## The parts
 
 | Part | What the application gives | What is there already |
 |---|---|---|
-| **Home** | The applications: page, name, count, a few things. The set of open pages comes from the picture | Takes the place of `components::destinations`, whose filled button says which application you are in |
+| **Home**, where there are two or more | The applications: page, name, count, a few things. The set of open pages comes from the picture | Takes the place of `components::destinations`, whose filled button says which application you are in |
 | **Names over a window** | Each page's name | `tileshost::Crumbs` |
 | **Mention** | The words, the page, and what is behind it | New. A link says where it leads and not what is there |
 | **The line at the bottom** | An `Offers` for the page in focus | `components::Offers` gives the button, the key and the help. The desktop adds `‹`, ↑, ↓, Take out and Fill with `Offers::then` |
@@ -253,7 +309,7 @@ Home is a column where the desktop is wider than high, else a bar whose first bu
 | `home.rs`, `Page::share`, `Shape`, `told.rs`, `read.rs` | Stay. `read.rs` reads the new wire |
 | `Page::opens`, `Opens` | Go: where a page opens is the `Spot` |
 | `tileshost`: `App`, `Stands`, `Closes`, `Undrawn` | `Drawing { windows, lines, open, out }` |
-| `tiles.ts` | The drag and the placing of elements stay. Crumbs follow the new drawing |
+| `tiles.ts` | The placing of elements stays. Its decisions move to `tileshost` ([above](#a-host-that-is-not-a-browser)) |
 
 ### What changes in part 1
 
@@ -303,5 +359,5 @@ Conal Elliott would start from the picture as a function and find that Home is o
 ## The order of the work
 
 1. This note.
-2. `tiles` with its laws, `tileshost`, `tiles.ts` and the example, in one pull request. The example is the trial with its content. The journey of the brief is a test in the browser at 412 and 1440 px, and the measurement of the row `dragsmooth` is taken before and after.
+2. `tiles` with its laws, the derive, `tileshost`, `tiles.ts` and the example, in one pull request. The example is the trial with its content, one application of it in a crate of its own, and a second page with that application alone. The journey of the brief is a test in the browser at 412 and 1440 px, and the measurement of the row `dragsmooth` is taken before and after.
 3. Home, the mention and the line at the bottom in `components`, with gallery cases. The catalogue has 429 bytes left of its 120,000, so step 2, which deletes public items, comes first.
