@@ -3,13 +3,13 @@
 
 use proptest::prelude::*;
 use tiles::{
-    Act, At, Between, Desktop, Divider, Drawn, Home, Place, Pull, Rect, Room, Side, Up, act, load,
-    picture, save, spot, up,
+    Act, Asked, At, Between, Desktop, Divider, Drawn, Home, Place, Pull, Rect, Room, Side, Up, act,
+    load, parse, picture, print, save, spot, up,
 };
 
 use super::page::{Pg, pages, way};
 use super::walks::{
-    begins, desks, forest, kept, meant, pressed, presses, pull, side, sight, sizes,
+    begins, desks, forest, kept, meant, pressed, presses, pull, side, sight, sizes, unlined,
 };
 
 /// Whether `inner` is all in `outer`.
@@ -300,6 +300,41 @@ proptest! {
             {
                 prop_assert_eq!(now.rect, was.rect);
             }
+        }
+    }
+
+    /// Law 10.
+    #[test]
+    fn a_printed_desktop_reads_back_as_itself((d, _, _) in desks(), (other, _, _) in desks()) {
+        let address = print(&d);
+        prop_assert_eq!(parse(&address, &d), Some(Asked::Desktop(d.clone())));
+        let read = match parse(&address, &other) {
+            Some(Asked::Desktop(read)) => read,
+            asked => return Err(TestCaseError::fail(format!("{address} reads as {asked:?}"))),
+        };
+        prop_assert_eq!(read.check(), Ok(()));
+        prop_assert_eq!(unlined(&forest(&read)), unlined(&forest(&d)));
+        prop_assert_eq!(read.windows().collect::<Vec<_>>(), d.windows().collect::<Vec<_>>());
+        let (_, tree) = address.split_once('~').expect("a desktop prints its tree");
+        prop_assert!(tree.chars().all(|c| c.is_ascii_alphanumeric() || "._~".contains(c)), "{tree}");
+    }
+
+    /// A tree that does not read leaves its head, and what reads prints as it was written.
+    #[test]
+    fn a_damaged_address_asks_for_its_head((d, _, _) in desks(), at in 0usize..400, with in "[a-z0-9._~%]{0,3}", cut in 0usize..4) {
+        let address = print(&d);
+        let head = address.find('~').expect("a tree");
+        let at = head + at % (address.len() - head);
+        let end = (at + cut).min(address.len());
+        let damaged = format!("{}{with}{}", &address[..at], &address[end..]);
+        prop_assume!(damaged[head..].starts_with('~') || damaged.len() == head);
+        match parse(&damaged, &d) {
+            Some(Asked::Page(page)) => prop_assert_eq!(page, *d.focused()),
+            Some(Asked::Desktop(read)) => {
+                prop_assert_eq!(read.check(), Ok(()));
+                prop_assert_eq!(print(&read), damaged);
+            }
+            None => prop_assert!(false, "the head reads"),
         }
     }
 

@@ -118,4 +118,17 @@ impl<W: Copy + Eq> Tree<W> {
             },
         }
     }
+
+    /// Every split, each before those inside it.
+    pub(crate) fn splits(&self) -> Vec<&Split<W>> {
+        match self {
+            Tree::Window(_) => Vec::new(),
+            Tree::Split(s) => {
+                let mut all = vec![&**s];
+                all.extend(s.first.splits());
+                all.extend(s.second.splits());
+                all
+            }
+        }
+    }
 }

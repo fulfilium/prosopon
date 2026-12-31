@@ -2,13 +2,13 @@
 //! nobody repairs one.
 
 use tiles::{
-    Act, At, Between, Desktop, Drawn, Entry, Line, Pull, Px, Room, Side, Size, Up, act, entry,
-    picture, spot, up,
+    Act, Asked, At, Between, Desktop, Drawn, Entry, Line, Pull, Px, Room, Side, Size, Up, act,
+    entry, parse, picture, print, spot, up,
 };
 
 use super::page::Pg::{self, Ask, Letter, Mail, Part, Todo, Todos};
 use super::page::{M, PHONE, WIDE, size};
-use super::walks::{Desk, forest};
+use super::walks::{Desk, forest, kept};
 
 fn go(d: &Desk, from: Pg, to: Pg, size: Size) -> Desk {
     let spot = spot(d, &from, size, &M);
@@ -387,6 +387,46 @@ fn a_step_is_what_comes_or_goes_in_sight() {
         enters(named(WIDE), Some(&start), &letter, WIDE),
         Entry::Replace
     );
+}
+
+/// The address of picture 6, and a bare page.
+#[test]
+fn an_address_is_a_page_or_a_desktop() {
+    let d = with_letter(WIDE);
+    let todo_0 = "_2Ftodo_2F0_3Fat_3Dnoon_26by_3Da_5Fb_2Ec_2Dd";
+    let address = format!("/letter/m1~l~0.1.0.{todo_0}~1.0.0");
+    assert_eq!(print(&d), address);
+    assert_eq!(parse("/letter/m1", &d), Some(Asked::Page(Letter(1))));
+    assert_eq!(parse("/nowhere~0.0.0", &d), None);
+    // An old tree, a window outside its chain, one page twice, and a missing window.
+    for tree in [
+        "~row-1-2",
+        "~0.4.0",
+        "~l~0.0.0~1.0.0",
+        "~l~1.0.0",
+        "~0.0.0~1.0.0",
+        "~00.0.0",
+        "~",
+    ] {
+        let address = format!("/letter/m1{tree}");
+        assert_eq!(parse(&address, &d), Some(Asked::Page(Letter(1))), "{tree}");
+    }
+}
+
+/// Where lines stand comes from the desktop that is there.
+#[test]
+fn an_address_keeps_the_places_of_the_present_lines() {
+    let d = with_letter(WIDE);
+    let k = line_windows(&d, WIDE);
+    let put = pulled(&d, WIDE, k, Pull::Start);
+    assert_eq!(parse(&print(&d), &put), Some(Asked::Desktop(put.clone())));
+    assert_eq!(parse(&print(&put), &d), Some(Asked::Desktop(d.clone())));
+    // Back over a window that was closed: its line is free again.
+    let line = |asked: Option<Asked<Pg>>| match asked {
+        Some(Asked::Desktop(d)) => kept(&d)["tree"]["Split"]["line"].clone(),
+        asked => panic!("{asked:?}"),
+    };
+    assert_eq!(line(parse(&print(&put), &close(&put, Letter(1)))), "Free");
 }
 
 /// Where a new window stands: beside where both halves have room, else over the window left longest

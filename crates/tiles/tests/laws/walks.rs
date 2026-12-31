@@ -184,6 +184,17 @@ fn with_pages(tree: &Value, windows: &[Vec<Pg>]) -> Value {
     }
 }
 
+/// `forest` with every line that is not at its end free.
+pub fn unlined(forest: &Value) -> Value {
+    match forest {
+        Value::Array(split) if split.len() == 3 && (split[0].is_array() && split[2].is_array()) => {
+            let line = if split[1] == "End" { "End" } else { "Free" };
+            json!([unlined(&split[0]), line, unlined(&split[2])])
+        }
+        window => window.clone(),
+    }
+}
+
 /// The desktop as plain data.
 pub fn kept(d: &Desk) -> Value {
     serde_json::to_value(save(d)).expect("plain data")

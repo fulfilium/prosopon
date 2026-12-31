@@ -197,7 +197,7 @@ impl<P: Home> Desktop<P> {
             .map_or(Vec::new(), |at| self.pages(at.rank))
     }
 
-    /// Whether what the types leave open holds. `new`, `act` and `load` answer no other
+    /// Whether what the types leave open holds. `new`, `act`, `parse` and `load` answer no other
     /// desktop.
     pub fn check(&self) -> Result<(), Unfit> {
         let count = self.order().count();
