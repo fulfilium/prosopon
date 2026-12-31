@@ -443,12 +443,6 @@ impl<P: Program> Runtime<P> {
 }
 
 impl<P: Program<Model: Clone>> Runtime<P> {
-    /// The model takes `msg`; its effects, and the model the lists of the page are a view of.
-    fn heard(&mut self, msg: P::Msg) -> (Vec<P::Effect>, P::Model) {
-        let seen = self.seen().clone();
-        (P::update(&mut self.model, msg), seen)
-    }
-
     /// What a hidden page owes once its model takes a message heard as `hearing`. The rows of a reading are news. Those
     /// of any other message are not, so what is news by then is told first: that builds a view for a message that
     /// follows a reading, and none for the readings.
@@ -545,38 +539,46 @@ impl<P: Program<Model: Clone>> Runtime<P> {
                 let patches = self.answered(older, &was, msg);
                 (effects, patches, answers(&self.model))
             }
-            (Picture::Now, _)
-            | (Picture::Behind { .. }, Hearing::Reading | Hearing::Own | Hearing::Load) => {
-                let waited = match hearing {
-                    Hearing::Own => added(&self.shown, &P::view(&self.model)),
-                    Hearing::Asked | Hearing::Reading | Hearing::Load => BTreeSet::new(),
-                };
-                let was = match hearing {
-                    Hearing::Reading if !before.unanswered.is_empty() => Some(P::view(&self.model)),
-                    Hearing::Asked | Hearing::Reading | Hearing::Own | Hearing::Load => None,
-                };
-                let (effects, seen) = self.heard(msg.clone());
+            (Picture::Behind { .. }, Hearing::Own) => {
+                // The paint drops those that the message does not draw.
+                self.unseen
+                    .extend(added(&self.shown, &P::view(&self.model)));
+                let effects = P::update(&mut self.model, msg.clone());
+                let patches = self.both(msg);
+                (effects, patches, answers(&self.model))
+            }
+            (Picture::Now, Hearing::Asked | Hearing::Own | Hearing::Load)
+            | (Picture::Behind { .. }, Hearing::Load) => {
+                let effects = P::update(&mut self.model, msg.clone());
+                let patches = self.both(msg);
+                (effects, patches, answers(&self.model))
+            }
+            // No row is in view, so no reading can move one: `weigh` would take the model now, whatever
+            // the older one is, and none is kept for it.
+            (Picture::Now | Picture::Behind { .. }, Hearing::Reading)
+                if self.window.rows.is_empty() =>
+            {
+                let before = self.shown.clone();
+                let effects = P::update(&mut self.model, msg);
+                let patches = self.now_since(&before);
+                (effects, patches, answers(&self.model))
+            }
+            (Picture::Now | Picture::Behind { .. }, Hearing::Reading) => {
+                let was = (!before.unanswered.is_empty()).then(|| P::view(&self.model));
+                let seen = self.seen().clone();
+                let effects = P::update(&mut self.model, msg.clone());
                 let answers = answers(&self.model);
-                let patches = match hearing {
-                    Hearing::Own => {
-                        // The paint drops those that the message does not draw.
-                        self.unseen.extend(waited);
-                        self.both(msg)
-                    }
-                    Hearing::Asked | Hearing::Load => self.both(msg),
-                    // The person's step is taken back. It may bring rows of somebody else's with it.
-                    Hearing::Reading if !sealed(&self.model).refused.is_subset(&before.refused) => {
-                        let before = self.shown.clone();
-                        let patches = self.both(msg);
-                        self.tell(&before);
-                        patches
-                    }
-                    Hearing::Reading => {
-                        let rewritten = was
-                            .filter(|_| answers)
-                            .map(|was| rewritten(&was, &P::view(&self.model)));
-                        self.weigh(seen, &rewritten.unwrap_or_default())
-                    }
+                // The person's step is taken back. It may bring rows of somebody else's with it.
+                let patches = if sealed(&self.model).refused.is_subset(&before.refused) {
+                    let rewritten = was
+                        .filter(|_| answers)
+                        .map(|was| rewritten(&was, &P::view(&self.model)));
+                    self.weigh(seen, &rewritten.unwrap_or_default())
+                } else {
+                    let before = self.shown.clone();
+                    let patches = self.both(msg);
+                    self.tell(&before);
+                    patches
                 };
                 (effects, patches, answers)
             }
