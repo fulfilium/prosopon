@@ -920,6 +920,19 @@ proptest! {
         pile_says_why(&draw(Answered::Waiting, &items), &draw(Answered::In, &none), &draw(Answered::In, &items));
     }
 
+    /// A press is named by what it shows, first, and by its row's title.
+    #[test]
+    fn a_press_is_named_by_its_label_and_its_title(title in "[A-Za-z ]{0,12}", label_words in "[A-Za-z]{1,8}") {
+        let row = item(title.as_str()).press(&label_words, ()).draw(Mark::Quiet);
+        let mut names = Vec::new();
+        row.elements(&mut |_, e| {
+            names.extend(e.attrs.iter().filter(|(a, _)| *a == AriaLabel).map(|(_, name)| name.clone()));
+        });
+        prop_assert_eq!(names.len(), 1);
+        prop_assert!(names[0].starts_with(&label_words), "{}", names[0]);
+        prop_assert!(names[0].contains(&title), "{}", names[0]);
+    }
+
     /// Rows that a page drew itself are a list: with nothing, both show the same for the same answer and `Empty`.
     #[test]
     fn rows_and_a_list_show_nothing_alike(words in "[A-Za-z]{1,12}", press in proptest::option::of("[A-Za-z]{1,8}")) {

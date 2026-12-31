@@ -82,6 +82,8 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   when it is or was, an instant or words such as "since May" (`Time`): it stands before the facts, and on a wide list at the
   end of the title's line. `.under(mark)` says how the thing's last write stands: "Not saved yet. Still trying." or the
   store's refusal, in the place of the time and the facts.
+- `item(name).press(label, act)` is a row's button. A screen reader says the label and then the row's title, "Cancel, Pear
+  porridge", so the caller gives it no name of its own.
 - `item(name).measured(words, share)` gives an item its number: the words at its end and a bar on a scale from none to all.
   A share still to come (`Loading`) holds the bar's room empty, and one that will not come (`Error`) holds none;
   neither is the bar of none. `Places` puts more on the same scale, one

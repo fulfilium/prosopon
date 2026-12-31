@@ -75,7 +75,8 @@ impl<A: Clone + 'static> Item<A> {
         self
     }
 
-    /// A second button, saying `label`, that sends `act`; a tap on it does not open the item.
+    /// A second button, saying `label`, that sends `act`; a tap on it does not open the item. A screen reader says the
+    /// label and then the title, as "Cancel, Pear porridge", so that the buttons of a list's rows are told apart.
     #[must_use]
     pub fn press(mut self, label: impl Into<String>, act: A) -> Self {
         self.press = Some((label.into(), Press::Sends(act)));
@@ -95,6 +96,7 @@ impl<A: Clone + 'static> Item<A> {
     pub fn draw(self, mark: Mark<'_>) -> Node<A> {
         let title = self.title.under(mark);
         let facts = title.line();
+        let words = title.words.clone();
         let title = match self.opens {
             None => view! { P "item-title" [title.words] },
             go @ Some(_) => Go::tap(
@@ -109,7 +111,11 @@ impl<A: Clone + 'static> Item<A> {
                 Press::Sends(act) => ("button item-press tap", Some(Go::Act(act))),
                 Press::Spent => ("button item-press item-spent tap", None),
             };
-            let button = Go::tap(go, class, vec![text(label)], |e, _| e);
+            // The label first, so that a person who speaks to the page can name what they see.
+            let name = format!("{label}, {words}");
+            let button = Go::tap(go, class, vec![text(label)], |e, _| {
+                e.set(Attr::AriaLabel, name)
+            });
             ("press".to_owned(), button)
         });
         let measure = self.measure.into_iter().flat_map(|(value, places)| {
