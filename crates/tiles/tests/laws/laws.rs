@@ -3,8 +3,8 @@
 
 use proptest::prelude::*;
 use tiles::{
-    Act, Asked, At, Between, Desktop, Divider, Drawn, Home, Place, Pull, Rect, Room, Side, Up, act,
-    load, parse, picture, print, save, spot, up,
+    Act, Asked, At, Between, Desktop, Divider, Drawn, Home, Page, Picture, Place, Pull, Rect, Room,
+    Side, To, Up, act, load, parse, picture, print, save, spot, up,
 };
 
 use super::page::{Pg, pages, way};
@@ -199,7 +199,7 @@ proptest! {
 
     /// Law 8: every line between windows stands where it stood, unless the drag pulls a side that
     /// waits into sight or gives one room to come, and so does each line in a window whose rectangle
-    /// did not change and that shows no such two kinds as the moved line stands between. Past
+    /// did not change and in which no two kinds stand between which the drag puts a line. Past
     /// `Place::PARTS` pixels a place is no whole pixel.
     #[test]
     fn a_drag_moves_one_line((d, size, m) in desks(), k in 0usize..9, pull in pull()) {
@@ -208,25 +208,86 @@ proptest! {
         prop_assume!(!before.lines.is_empty());
         let moved = &before.lines[k % before.lines.len()];
         let Some(did) = moved.pulled(pull) else { return Ok(()) };
+        let place = matches!(&did, Act::Slide(slide) if matches!(slide.to, To::Place(_))).then_some(pull);
+        let writes: Vec<Between<Pg>> = match &did {
+            Act::Slide(slide) => std::iter::once(&slide.line).chain(slide.still.iter().map(|s| &s.0)).cloned().collect(),
+            other => panic!("a line answers {other:?}"),
+        };
         let after = act(d.clone(), did);
         prop_assert_eq!(stacks_sorted(&after), stacks_sorted(&d));
         let seen = picture(&after, size, &m);
         prop_assume!(sight(&after, &seen) == sight(&d, &before));
-        let between = |line: &Divider<Pg>, d: &Desktop<Pg>| match &line.line {
-            Between::Windows { first, second } => Some((d.around(first), d.around(second))),
-            Between::Pages { .. } => None,
+        let named = |line: &Divider<Pg>, d: &Desktop<Pg>| match &line.line {
+            Between::Windows { first, second } => (d.around(first), d.around(second)),
+            Between::Pages { first, second, .. } => (vec![*first], vec![*second]),
+        };
+        let now = |line: &Divider<Pg>| {
+            let own = named(line, &d);
+            seen.lines.iter().find(|l| l.drawn == Drawn::Between && named(l, &after) == own)
         };
         for line in before.lines.iter().filter(|l| l.line != moved.line && l.drawn == Drawn::Between) {
-            if let Some(own) = between(line, &d) {
-                let now = seen.lines.iter().find(|l| between(l, &after).as_ref() == Some(&own));
-                prop_assert!(now.is_some_and(|now| stands(now, line)), "{line:?} moved to {now:?}");
+            if let Between::Windows { .. } = line.line {
+                prop_assert!(now(line).is_some_and(|now| stands(now, line)), "{line:?} moved to {:?}", now(line));
             }
         }
-        if let Between::Windows { .. } = moved.line {
-            for (window, now) in before.windows.iter().zip(&seen.windows) {
-                if now.rect == window.rect {
-                    prop_assert_eq!(&now.pages, &window.pages);
+        for (window, now) in before.windows.iter().zip(&seen.windows) {
+            let open = d.around(&window.pages[0].page);
+            let written = |line: &Between<Pg>| match line {
+                Between::Windows { .. } => false,
+                Between::Pages { first, second, .. } => {
+                    open.windows(2).any(|two| (two[0].kind(), two[1].kind()) == (first.kind(), second.kind()))
                 }
+            };
+            if now.rect == window.rect && !writes.iter().any(written) {
+                prop_assert_eq!(&now.pages, &window.pages);
+            }
+        }
+        let Some(place) = place else { return Ok(()) };
+        // Where the drag shows no other page beside the two, the line is where it was let go, or on a
+        // notch near that, and each other line of the window stands still.
+        let pages = |seen: &Picture<Pg>| -> Vec<Pg> { seen.windows.iter().flat_map(|w| &w.pages).map(|p| p.page).collect() };
+        if let Between::Windows { .. } = moved.line {
+            prop_assert!(now(moved).is_some());
+        }
+        if moved.drawn == Drawn::Between && pages(&seen) == pages(&before) {
+            let there = now(moved).expect("both its sides are in sight");
+            if let Pull::To(x) = place {
+                let x = x.max(moved.range.start).min(moved.range.end);
+                prop_assert!(there.at.0.abs_diff(x.0) <= m.divider.0 / 2 + 1, "{:?} for {x:?}", there.at);
+            }
+            if let Between::Pages { .. } = moved.line {
+                for line in before.lines.iter().filter(|l| l.line != moved.line && l.drawn == Drawn::Between) {
+                    if let (Between::Pages { first, .. }, Between::Pages { first: own, .. }) = (&line.line, &moved.line)
+                        && d.around(first) == d.around(own)
+                    {
+                        prop_assert!(now(line).is_some_and(|now| stands(now, line)), "{line:?} moved to {:?}", now(line));
+                    }
+                }
+            }
+        } else if let (Between::Pages { first, second, .. }, Drawn::Between) = (&moved.line, moved.drawn) {
+            // Another may come beside them, and neither of the two goes, but of four pages one can.
+            let both = pages(&seen).contains(first) && pages(&seen).contains(second);
+            prop_assert!(both || d.around(first).len() > 3, "{first:?} or {second:?} went");
+        }
+    }
+
+    /// A tap on a grey bar brings what waits there into sight. Of four pages, the lines that stand
+    /// still are then put and ask for less, so a page at the other end may come and not this one.
+    #[test]
+    fn a_tap_on_a_bar_shows_both_sides((d, size, m) in desks()) {
+        let seen = picture(&d, size, &m);
+        for bar in seen.lines.iter().filter(|l| l.drawn != Drawn::Between) {
+            let after = act(d.clone(), bar.pulled(Pull::Round).expect("a bar goes to the middle"));
+            let now = picture(&after, size, &m);
+            let line = now.lines.iter().find(|l| l.line == bar.line && l.axis == bar.axis);
+            let four = matches!(&bar.line, Between::Pages { first, .. } if d.around(first).len() > 3);
+            prop_assert!(four || line.is_some_and(|l| l.drawn == Drawn::Between), "{bar:?} is {line:?}");
+        }
+        for window in &seen.windows {
+            let bars: Vec<_> = seen.lines.iter().filter(|l| l.drawn != Drawn::Between && inside(l.rect, window.rect)).collect();
+            for (i, bar) in bars.iter().enumerate() {
+                let twice = |b: &&&Divider<Pg>| b.axis == bar.axis && b.drawn == bar.drawn && inside(b.rect, window.rect) && b.rect.w.0 > 0 && b.rect.h.0 > 0 && bar.rect == b.rect;
+                prop_assert!(!bars[i + 1..].iter().any(|b| twice(&b)));
             }
         }
     }
@@ -241,7 +302,7 @@ proptest! {
         let moved = &before.lines[k % before.lines.len()];
         prop_assume!(moved.drawn == Drawn::Between);
         let Some(did) = moved.pulled(pull) else { return Ok(()) };
-        prop_assume!(matches!(&did, Act::Slide(slide) if matches!(slide.to, tiles::To::Place(_))));
+        prop_assume!(matches!(&did, Act::Slide(slide) if matches!(slide.to, To::Place(_))));
         let there = act(d.clone(), did);
         let seen = picture(&there, size, &m);
         prop_assume!(sight(&there, &seen) == sight(&d, &before));
@@ -273,7 +334,7 @@ proptest! {
         let was_away = !seen.windows.iter().flat_map(|w| &w.pages).any(|p| p.page == *d.focused());
         prop_assert_eq!(after.focused() == d.focused(), !was_away);
         if let Between::Pages { .. } = moved.line {
-            // Of four pages, the bar can take the last pixels that a free line further on needs.
+            // Of four pages, the lines that are carried ask for less, and another run can fit.
             prop_assert!(!seen.out.contains(stays) || d.around(stays).len() > 3);
         } else if moved.drawn == Drawn::Between {
             // Every other window in sight still is, unless it was on the side that went.
@@ -383,7 +444,7 @@ proptest! {
         prop_assert!(false, "it never came to Home");
     }
 
-    /// An act on a page that is not open does nothing.
+    /// An act may name pages that this desktop does not have.
     #[test]
     fn a_press_seen_on_another_desktop_keeps_this_one_well_formed((d, size, m) in desks(), (other, _, _) in desks(), press in presses()) {
         if let Some(did) = meant(&other, &press, size, &m) {

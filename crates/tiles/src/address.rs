@@ -14,6 +14,7 @@
 
 use super::desktop::{Desktop, Last, MOST, Pointer, Rank, Window};
 use super::home::chain;
+use super::once::same_set;
 use super::page::Address;
 use super::tree::{Line, Split, Tree};
 
@@ -48,10 +49,7 @@ fn write<P: Address>(desktop: &Desktop<P>, tree: &Tree<Rank>, words: &mut Vec<St
         }
         Tree::Window(rank) => *rank,
     };
-    let above = desktop
-        .order()
-        .nth(usize::from(rank))
-        .map_or(0, |w| w.above);
+    let above = desktop.window(rank).above;
     let pages = desktop.pages(rank);
     let below = pages.len() - 1 - usize::from(above);
     let order = desktop.left.len() - usize::from(rank);
@@ -67,7 +65,8 @@ fn write<P: Address>(desktop: &Desktop<P>, tree: &Tree<Rank>, words: &mut Vec<St
 ///
 /// `present` gives what an address does not say: where the lines stand, and what each list that is not
 /// open points at. Where the two trees have one form each line has the place of the one that stands
-/// there now; else that of the line between the same windows, and one that has none is free.
+/// there now. Else, of the windows that both have, it has that of the line between the same ones, and
+/// one that has none is free.
 #[must_use]
 pub fn parse<P: Address>(address: &str, present: &Desktop<P>) -> Option<Asked<P>> {
     let (head, tree) = match address.split_once('~') {
@@ -183,14 +182,18 @@ fn window<P: Address>(head: &P, word: &str) -> Option<Read<P>> {
 
 /// The tree of `read`, with the places of the lines of `present`.
 fn lined<P: Address>(read: &Desktop<P>, present: &Desktop<P>) -> Tree<Rank> {
-    let form = |tree: &Tree<Rank>| form(tree);
     let begins = |desktop: &Desktop<P>, tree: &Tree<Rank>| -> Vec<P> {
         let ranks = tree.leaves().into_iter();
         ranks.map(|rank| desktop.pages(rank)[0].clone()).collect()
     };
+    let (of_read, of_present) = (begins(read, &read.tree), begins(present, &present.tree));
+    let both = |mut pages: Vec<P>| {
+        pages.retain(|p| of_read.contains(p) && of_present.contains(p));
+        pages
+    };
     let same = |a: &Tree<Rank>, b: &Tree<Rank>| {
-        let (a, b) = (begins(read, a), begins(present, b));
-        a.len() == b.len() && a.iter().all(|p| b.contains(p))
+        let (a, b) = (both(begins(read, a)), both(begins(present, b)));
+        !a.is_empty() && same_set(&a, &b)
     };
     let mut lines: Vec<Line> = present.tree.splits().iter().map(|s| s.line).collect();
     if form(&read.tree) != form(&present.tree) {

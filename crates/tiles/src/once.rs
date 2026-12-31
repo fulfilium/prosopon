@@ -21,11 +21,16 @@ impl<T> Default for Once<T> {
 
 impl<T: PartialEq> PartialEq for Once<T> {
     fn eq(&self, other: &Once<T>) -> bool {
-        self.0.len() == other.0.len() && self.0.iter().all(|t| other.0.contains(t))
+        same_set(&self.0, &other.0)
     }
 }
 
 impl<T: Eq> Eq for Once<T> {}
+
+/// Whether two lists that hold nothing twice hold the same.
+pub(crate) fn same_set<T: PartialEq>(a: &[T], b: &[T]) -> bool {
+    a.len() == b.len() && a.iter().all(|t| b.contains(t))
+}
 
 impl<T: About> Once<T> {
     pub(crate) fn iter(&self) -> impl Iterator<Item = &T> {

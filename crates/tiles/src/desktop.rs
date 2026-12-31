@@ -337,6 +337,13 @@ impl<P: Home> Desktop<P> {
         self
     }
 
+    pub(crate) fn window(&self, rank: Rank) -> &Window<P> {
+        match rank.checked_sub(1) {
+            None => &self.here,
+            Some(k) => &self.left[usize::from(k)],
+        }
+    }
+
     pub(crate) fn window_mut(&mut self, rank: Rank) -> &mut Window<P> {
         match rank.checked_sub(1) {
             None => &mut self.here,

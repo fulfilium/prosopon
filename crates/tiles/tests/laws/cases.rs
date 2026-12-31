@@ -213,25 +213,192 @@ fn a_window_that_goes_changes_the_window_of_its_list() {
     assert_eq!(close(&out, Todo(0)).around(&Todos), [Todos, Todo(0)]);
 }
 
+/// Law 4: a todo taken out from its list remembers that you were in it, and not in its part.
+#[test]
+fn take_out_from_above_then_close_leaves_that_you_were_in_the_page() {
+    let part = go(&todo(), Todo(0), Part(0), WIDE);
+    let list = go(&part, Part(0), Todos, WIDE);
+    let back = close(&take_out(&list, Todo(0), WIDE), Todo(0));
+    assert_eq!(forest(&back), forest(&list));
+    assert_ne!(back, list);
+}
+
+/// Law 5: the window that the eighth lets go gives its page back too.
+#[test]
+fn what_the_eighth_lets_go_is_under_its_list_again() {
+    let out = go(&take_out(&todo(), Todo(0), PHONE), Todo(0), Todos, PHONE);
+    let letters =
+        |count: u8| (0..count).fold(out.clone(), |d, n| go(&d, *d.focused(), Letter(n), PHONE));
+    assert_eq!(letters(6).around(&Todos), [Todos]);
+    assert_eq!(letters(7).around(&Todos), [Todos, Todo(0)]);
+    assert_eq!(letters(6).windows().count(), letters(7).windows().count());
+}
+
+/// Seven wait at most because of an opening. More that wait already are not let go for it.
+#[test]
+fn a_smaller_rectangle_makes_more_wait() {
+    let large = size(6000, 4000);
+    let d = (0..12).fold(Desktop::new(&Ask), |d, n| {
+        go(&d, *d.focused(), Letter(n), large)
+    });
+    let waits = |d: &Desk| d.windows().count() - picture(d, PHONE, &M).windows.len();
+    assert_eq!(waits(&d), 12);
+    assert_eq!(waits(&open(&d, Todo(0), PHONE)), 12);
+}
+
+/// The 33rd window lets go the one left longest ago, although it is in sight.
+#[test]
+fn a_desktop_has_at_most_32_windows() {
+    let huge = size(u32::MAX, u32::MAX);
+    let many = |count| {
+        (0..count).fold(Desktop::new(&Ask), |d, n| {
+            go(&d, *d.focused(), Letter(n), huge)
+        })
+    };
+    let full = many(31);
+    assert_eq!(picture(&full, huge, &M).windows.len(), 32);
+    let more = many(32);
+    assert_eq!(more.windows().count(), 32);
+    assert_eq!(more.check(), Ok(()));
+    assert_eq!(more.around(&Ask), []);
+}
+
 /// Law 8: the line between two kinds of page moves in every window that shows them.
 #[test]
 fn a_line_between_pages_moves_wherever_its_kinds_stand() {
     let wide = size(2400, 771);
-    let mail = open(&todo(), Letter(1), wide);
-    let part = go(&mail, Todo(0), Part(0), wide);
-    let two = take_out(&part, Part(0), wide);
-    let across = |d: &Desk| {
-        let lines = picture(d, wide, &M).lines.into_iter();
-        let own = lines.filter(|l| matches!(l.line, Between::Pages { .. }));
-        own.map(|l| l.at).collect::<Vec<_>>()
+    let first = take_out(&go(&todo(), Todo(0), Part(0), wide), Todo(0), wide);
+    let second = go(&first, Todos, Todo(1), wide);
+    let second = take_out(&go(&second, Todo(1), Part(1), wide), Todo(1), wide);
+    let d = close(&second, Todos);
+    assert_eq!(seen(&d, wide).len(), 2);
+    let own = |d: &Desk| {
+        let windows = picture(d, wide, &M).windows.into_iter();
+        windows.map(|w| w.pages[0].rect.w).collect::<Vec<_>>()
     };
-    let before = across(&two);
-    assert!(before.len() > 1);
-    let first = line_pages(&two, wide);
-    let after = across(&pulled(&two, wide, first, Pull::On));
-    // Todos and mail are lists of two kinds, so only the first moved.
-    assert_ne!(after[0], before[0]);
-    assert_eq!(after[1..], before[1..]);
+    let after = own(&pulled(&d, wide, line_pages(&d, wide), Pull::On));
+    assert!(
+        own(&d)
+            .iter()
+            .zip(&after)
+            .all(|(before, after)| before != after)
+    );
+}
+
+/// Law 8: a window that gets room shows its list beside the todo.
+#[test]
+fn a_drag_gives_a_window_room_for_more_pages() {
+    let low = size(1228, 500);
+    let d = with_letter(low);
+    assert_eq!(seen(&d, low), [[Todo(0)], [Letter(1)]]);
+    let after = pulled(&d, low, line_windows(&d, low), Pull::To(Px(950)));
+    assert_eq!(seen(&after, low), [vec![Todos, Todo(0)], vec![Letter(1)]]);
+}
+
+/// Laws 8 and 8b: a side that gets room brings a window into sight, and a drag back leaves it there.
+#[test]
+fn a_drag_brings_a_window_into_sight_and_back_leaves_it() {
+    let (low, wide) = (size(1228, 500), size(1600, 500));
+    let d = go(&with_letter(wide), Letter(1), Ask, wide);
+    assert_eq!(seen(&d, low), [[Todo(0)], [Ask]]);
+    let there = pulled(&d, low, line_windows(&d, low), Pull::To(Px(450)));
+    assert_eq!(seen(&there, low), [[Todo(0)], [Letter(1)], [Ask]]);
+    let back = pulled(&there, low, line_windows(&there, low), Pull::To(Px(614)));
+    assert_eq!(seen(&back, low), [[Todo(0)], [Letter(1)], [Ask]]);
+}
+
+/// The bar of a page that was pushed away takes nothing from a line further on.
+#[test]
+fn a_page_pushed_away_takes_no_other_with_it() {
+    let low = size(2136, 200);
+    let d = Desktop::new(&Step(0));
+    assert_eq!(seen(&d, low), [[Todos, Todo(0), Part(0), Step(0)]]);
+    let after = pulled(&d, low, line_pages(&d, low), Pull::Off(Side::First));
+    assert_eq!(seen(&after, low), [[Todo(0), Part(0), Step(0)]]);
+}
+
+/// A line put at an end of its range leaves both pages in sight, also with a list that waits and has
+/// no bar.
+#[test]
+fn a_line_at_the_end_of_its_range_hides_no_page() {
+    let d = Desktop::new(&Step(0));
+    assert_eq!(seen(&d, WIDE), [[Part(0), Step(0)]]);
+    for pull in [Pull::Start, Pull::End] {
+        let after = pulled(&d, WIDE, line_pages(&d, WIDE), pull);
+        assert_eq!(seen(&after, WIDE), [[Part(0), Step(0)]], "{pull:?}");
+    }
+}
+
+/// A drag let go near a notch ends on it, and any other where it was let go.
+#[test]
+fn a_line_settles_on_a_notch() {
+    let d = with_letter(WIDE);
+    let at = |x| {
+        let after = pulled(&d, WIDE, line_windows(&d, WIDE), Pull::To(Px(x)));
+        picture(&after, WIDE, &M).lines[line_windows(&after, WIDE)].at
+    };
+    assert_eq!([at(404), at(409), at(417)], [Px(409); 3]);
+    assert_eq!([at(400), at(450)], [Px(400), Px(450)]);
+}
+
+/// Of two runs of as many pages, the one that reaches further below the focus.
+#[test]
+fn a_page_in_the_middle_stands_with_the_one_below_it() {
+    let narrow = size(1120, 500);
+    let part = go(&todo(), Todo(0), Part(0), narrow);
+    let d = go(&part, Part(0), Todo(0), narrow);
+    let above = go(&part, Part(0), Todos, narrow);
+    assert_eq!(seen(&above, narrow), [[Todos, Todo(0)]]);
+    assert_eq!(seen(&d, narrow), [[Todo(0), Part(0)]]);
+}
+
+/// An edge where a page and a window wait has the bar of the page, and that comes first.
+#[test]
+fn the_bar_of_a_page_is_before_the_one_of_a_window() {
+    let two = go(&with_letter(PHONE), Letter(1), Mail, PHONE);
+    let d = go(&two, Mail, Letter(1), PHONE);
+    assert_eq!(seen(&d, PHONE), [[Letter(1)]]);
+    assert_eq!(picture(&d, PHONE, &M).lines.len(), 1);
+    assert_eq!(
+        seen(&pulled(&d, PHONE, 0, Pull::Round), PHONE),
+        [[Mail, Letter(1)]]
+    );
+}
+
+/// Where both sides could not stand there is no bar.
+#[test]
+fn no_bar_where_nothing_can_be_pulled() {
+    let small = size(200, 300);
+    assert_eq!(seen(&with_letter(PHONE), small), [[Letter(1)]]);
+    assert_eq!(picture(&with_letter(PHONE), small, &M).lines, []);
+}
+
+/// Law 9: a window at the front of a line at its end goes, and the other side comes in sight.
+#[test]
+fn a_window_that_goes_can_bring_the_other_side_of_a_line() {
+    let todo = go(&with_letter(WIDE), Letter(1), Todo(0), WIDE);
+    let d = go(&todo, Todo(0), Ask, WIDE);
+    let pushed = pulled(&d, WIDE, line_windows(&d, WIDE), Pull::Off(Side::First));
+    assert_eq!(seen(&pushed, WIDE), [[Ask]]);
+    assert_eq!(seen(&close(&pushed, Ask), WIDE), [[Todos, Todo(0)]]);
+}
+
+/// `Put` gives a window half of another's place, on the side that was asked for.
+#[test]
+fn a_window_is_put_on_either_side() {
+    let d = with_letter(WIDE);
+    let put = |page, beside, side| {
+        let after = act(d.clone(), Act::Put { page, beside, side });
+        seen(&after, WIDE).concat()
+    };
+    assert_eq!(
+        put(Todo(0), Letter(1), Side::First),
+        [Todos, Todo(0), Letter(1)]
+    );
+    assert_eq!(
+        put(Todo(0), Letter(1), Side::Second),
+        [Letter(1), Todos, Todo(0)]
+    );
 }
 
 /// Law 8b: a line dragged and dragged back is put, so on a phone it shows both sides.
@@ -305,6 +472,12 @@ fn what_is_gone_leaves_its_list() {
     assert_eq!(gone(&todo()), Desktop::new(&Todos));
     let out = gone(&take_out(&todo(), Todo(0), WIDE));
     assert_eq!(out, Desktop::new(&Todos));
+    // A window that begins below it goes as well, and one that is not open is gone too.
+    let step = take_out(&Desktop::new(&Step(0)), Step(0), WIDE);
+    assert_eq!(
+        gone(&close(&open(&step, Ask, WIDE), Part(0))),
+        Desktop::new(&Ask)
+    );
     let part = close(&take_out(&todo(), Todo(0), WIDE), Todos);
     assert_eq!(
         gone(&go(&part, Todo(0), Part(0), WIDE)),
@@ -371,6 +544,27 @@ fn a_step_is_what_comes_or_goes_in_sight() {
         enters(Act::Close(Todo(0)), Some(&start), &letter, WIDE),
         Entry::Push
     );
+    // The same focus, with another window beside it, is not what the entry before shows.
+    let other = with_letter(WIDE);
+    let three = go(&other, Letter(1), Ask, WIDE);
+    let back = Act::Close(Ask);
+    assert_eq!(
+        enters(back.clone(), Some(&other), &three, WIDE),
+        Entry::Back
+    );
+    let alone = close(&other, Todo(0));
+    assert_eq!(enters(back, Some(&alone), &three, WIDE), Entry::Push);
+    assert_eq!(
+        enters(Act::Gone(Letter(1)), Some(&start), &letter, WIDE),
+        Entry::Back
+    );
+    // Home goes on, also to what the entry before shows.
+    let opened = Act::Open {
+        page: Todo(0),
+        spot: near(&letter, Letter(1), PHONE),
+    };
+    let to = act(letter.clone(), opened.clone());
+    assert_eq!(enters(opened, Some(&to), &letter, PHONE), Entry::Push);
     // A name in the path: a step on a phone, and none where both are in sight.
     let up = |size| mention(&start, Todo(0), Todos, size);
     assert_eq!(enters(up(PHONE), None, &start, PHONE), Entry::Push);
@@ -432,6 +626,18 @@ fn an_address_keeps_the_places_of_the_present_lines() {
     let put = pulled(&d, WIDE, k, Pull::Start);
     assert_eq!(parse(&print(&d), &put), Some(Asked::Desktop(put.clone())));
     assert_eq!(parse(&print(&put), &d), Some(Asked::Desktop(d.clone())));
+    // A line elsewhere is where it was, after a window came beside it and after that one went.
+    let more = go(&put, Letter(1), Ask, size(1600, 1000));
+    assert_eq!(
+        parse(&print(&put), &more),
+        Some(Asked::Desktop(put.clone()))
+    );
+    let closed = close(&more, Ask);
+    let again = match parse(&print(&more), &closed) {
+        Some(Asked::Desktop(d)) => d,
+        asked => panic!("{asked:?}"),
+    };
+    assert_eq!(forest(&again), forest(&more));
     // Back over a window that was closed: its line is free again.
     let line = |asked: Option<Asked<Pg>>| match asked {
         Some(Asked::Desktop(d)) => kept(&d)["tree"]["Split"]["line"].clone(),
@@ -450,4 +656,20 @@ fn a_new_window_stands_where_there_is_room() {
     assert_eq!((phone.half, phone.line), (Todo(0), Line::Free));
     let third = spot(&with_letter(WIDE), &Todo(0), WIDE, &M);
     assert_eq!((third.half, third.line), (Letter(1), Line::End));
+    // Of two others in sight, the one left longest ago.
+    let tall = size(1228, 860);
+    let three = go(&go(&todo(), Todo(0), Letter(1), tall), Letter(1), Ask, tall);
+    let fourth = spot(&three, &Ask, tall, &M);
+    assert_eq!((fourth.half, fourth.line), (Todo(0), Line::End));
+}
+
+/// Law 8: of four open pages, a tap on the bar of the first can show the last. The line that the tap
+/// carries is put, so it asks for less, and the run that reaches further below the focus fits.
+#[test]
+fn a_tap_can_show_the_page_at_the_other_end_of_four() {
+    let low = size(1450, 500);
+    let d = go(&Desktop::new(&Step(0)), Step(0), Todo(0), low);
+    assert_eq!(seen(&d, low), [[Todo(0), Part(0)]]);
+    let after = pulled(&d, low, 0, Pull::Round);
+    assert_eq!(seen(&after, low), [[Todo(0), Part(0), Step(0)]]);
 }

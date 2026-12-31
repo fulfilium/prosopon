@@ -24,10 +24,12 @@ pub(crate) struct Stretch<'d, P: Home> {
 }
 
 /// Neighbouring pages of a stretch as they are drawn: page `first + i` has what is between
-/// `edges[i]` and `edges[i + 1]`, less its part of the gaps. Each edge inside is a line.
+/// `edges[i]` and `edges[i + 1]`, less its part of the gaps. Each edge inside is a line. The outer
+/// pages also give `bars`, one at each end behind which something waits, so no bar moves a line.
 struct Run {
     first: usize,
     edges: Vec<Px>,
+    bars: [Px; 2],
 }
 
 impl Run {
@@ -35,12 +37,12 @@ impl Run {
         self.edges.len() - 1
     }
 
-    /// Where page `i` of it is drawn.
+    /// What page `i` of it has where every bar is drawn.
     fn page(&self, i: usize, gap: Px) -> Range<Px> {
         let (before, after) = gap.halves();
-        let start = self.edges[i] + if i == 0 { Px(0) } else { after };
+        let start = self.edges[i] + if i == 0 { self.bars[0] } else { after };
         let last = i + 1 == self.count();
-        let end = self.edges[i + 1] - if last { Px(0) } else { before };
+        let end = self.edges[i + 1] - if last { self.bars[1] } else { before };
         start..end.max(start)
     }
 }
@@ -74,11 +76,14 @@ impl<P: Home> Stretch<'_, P> {
                 (bar.rect, room) = room.strip(axis, side, self.m.bar);
             }
         }
-        let run = self.run(run.first, run.count(), room.start(axis)..room.end(axis));
-        let placed = (0..run.count()).map(|i| {
+        // A page at an end where no bar is drawn has the room of it.
+        let last = run.count() - 1;
+        let placed = (0..=last).map(|i| {
             let page = &self.pages[run.first + i];
             let at = run.page(i, self.m.divider);
-            let rect = room.part(axis, at.start, at.end);
+            let start = if i == 0 { room.start(axis) } else { at.start };
+            let end = if i == last { room.end(axis) } else { at.end };
+            let rect = room.part(axis, start, end);
             Placed {
                 page: page.clone(),
                 rect,
@@ -86,39 +91,35 @@ impl<P: Home> Stretch<'_, P> {
             }
         });
         let placed = placed.collect();
-        bars.extend((1..run.count()).map(|i| self.line(&run, i, room)));
+        bars.extend((1..=last).map(|i| self.line(&run, i, room)));
         (placed, bars)
     }
 
     /// The longest run that holds the focus and in which each line may stand; of two, the one that
-    /// reaches further below the focus. Every edge behind which something waits takes the room of a
-    /// bar here, also where the bar is not drawn, so the choice does not depend on that.
+    /// reaches further below the focus.
     fn chosen(&self, body: Rect, around: [bool; 2]) -> Run {
         let count = self.pages.len();
-        let within = |first: usize, len: usize| {
-            let [before, after] = around;
-            let bar = |taken: bool| if taken { self.m.bar } else { Px(0) };
-            let start = body.start(self.axis) + bar(first > 0 || before);
-            let end = body.end(self.axis) - bar(first + len < count || after);
-            self.run(first, len, start..end.max(start))
+        let run = |first: usize, len: usize| {
+            let bar = |waits: bool| if waits { self.m.bar } else { Px(0) };
+            let pairs = (first..first + len - 1).map(|i| self.weights(i));
+            let start = body.start(self.axis);
+            let edges = edges(pairs, body.length(self.axis)).into_iter();
+            Run {
+                first,
+                edges: edges.map(|x| start + x).collect(),
+                bars: [
+                    bar(first > 0 || around[0]),
+                    bar(first + len < count || around[1]),
+                ],
+            }
         };
         let runs = (2..=count).rev().flat_map(|len| {
             let firsts = (self.focus + 1).saturating_sub(len)..=self.focus.min(count - len);
             firsts.rev().map(move |first| (first, len))
         });
-        runs.map(|(first, len)| within(first, len))
+        runs.map(|(first, len)| run(first, len))
             .find(|run| (1..run.count()).all(|i| self.stands(run, i)))
-            .unwrap_or_else(|| within(self.focus, 1))
-    }
-
-    /// The `len` pages from `first` on, with the room `room`.
-    fn run(&self, first: usize, len: usize, room: Range<Px>) -> Run {
-        let pairs = (first..first + len - 1).map(|i| self.weights(i));
-        let edges = edges(pairs, room.end - room.start).into_iter();
-        Run {
-            first,
-            edges: edges.map(|x| room.start + x).collect(),
-        }
+            .unwrap_or_else(|| run(self.focus, 1))
     }
 
     /// The line after page `i` of the stretch.
@@ -149,19 +150,16 @@ impl<P: Home> Stretch<'_, P> {
     /// Whether the line before page `i` of `run` may stand.
     fn stands(&self, run: &Run, i: usize) -> bool {
         let tight = self.m.tight.length(self.axis);
-        let have = |least: &dyn Fn(usize) -> Px, slack: Px| {
+        let have = |least: &dyn Fn(usize) -> Px| {
             [i - 1, i].into_iter().all(|i| {
                 let page = run.page(i, self.m.divider);
-                page.end - page.start + slack >= least(run.first + i)
+                // The parts of three pages are rounded one after another, which can take a pixel.
+                page.end - page.start + Px(1) >= least(run.first + i)
             })
         };
         match self.between(run.first + i - 1) {
-            Line::Free => have(
-                &|i| tight.max(self.pages[i].shape().least(self.axis, self.m.tall)),
-                Px(0),
-            ),
-            // The parts of three pages are rounded one after another, which can take a pixel.
-            Line::Put(_) => have(&|_| tight, Px(1)),
+            Line::Free => have(&|i| tight.max(self.pages[i].shape().least(self.axis, self.m.tall))),
+            Line::Put(_) => have(&|_| tight),
             Line::End => false,
         }
     }
@@ -169,49 +167,41 @@ impl<P: Home> Stretch<'_, P> {
     /// The bar of the page that waits next to `run` on `side`, where both it and the page beside it
     /// would have the smallest size with the line in the middle.
     fn waits(&self, run: &Run, body: Rect, side: Side, around: [bool; 2]) -> Option<Divider<P>> {
-        let (axis, gap) = (self.axis, self.m.divider);
+        let axis = self.axis;
         let last = run.count() - 1;
         let end = run.first + run.count();
-        // Of the two pages the later one, and whether a bar stays when the waiting one is drawn.
-        let (second, beside, stays) = match side {
-            Side::First => (run.first, 0, run.first > 1 || around[0]),
-            Side::Second => (end, last, end + 1 < self.pages.len() || around[1]),
+        let bar_of = |stays: bool| if stays { self.m.bar } else { Px(0) };
+        // Of the two pages the later one, what the line between them divides, and what the two have:
+        // a bar stays where something more waits behind the one that comes.
+        let (second, room, sides, line) = match side {
+            Side::First => (
+                run.first,
+                run.edges[0]..run.edges[1],
+                run.edges[0] + bar_of(run.first > 1 || around[0])..run.page(0, self.m.divider).end,
+                1,
+            ),
+            Side::Second => (
+                end,
+                run.edges[last]..run.edges[last + 1],
+                run.page(last, self.m.divider).start
+                    ..run.edges[last + 1] - bar_of(end + 1 < self.pages.len() || around[1]),
+                last,
+            ),
         };
         if second == 0 || second == self.pages.len() {
             return None;
         }
-        let page = run.page(beside, gap);
-        let (room, drawn) = match side {
-            Side::First => {
-                let start = if stays {
-                    run.edges[0]
-                } else {
-                    body.start(axis)
-                };
-                (start..run.edges[1], start..page.end)
-            }
-            Side::Second => {
-                let end = if stays {
-                    run.edges[last + 1]
-                } else {
-                    body.end(axis)
-                };
-                (run.edges[last]..end, page.start..end)
-            }
-        };
         let middle = room.start + Place::HALF.along(room.end - room.start);
+        let rect = body.part(axis, sides.start, sides.end);
         let tight = self.m.tight.length(axis);
-        let rect = body.part(axis, drawn.start, drawn.end);
-        has_room(rect, axis, middle, gap, tight).then(|| {
+        has_room(rect, axis, middle, self.m.divider, tight).then(|| {
             bar(Bar {
                 axis,
                 waits: side,
                 line: self.name(second),
                 room,
-                still: match side {
-                    Side::First => self.still(run, 1, Side::First),
-                    Side::Second => self.still(run, last, Side::Second),
-                },
+                sides,
+                still: self.still(run, line, side),
                 m: self.m,
             })
         })

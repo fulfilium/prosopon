@@ -51,6 +51,25 @@ impl<W: Copy + Eq> Tree<W> {
         }
     }
 
+    /// The leaf at its end on `side`.
+    pub(crate) fn end(&self, side: Side) -> W {
+        match (self, side) {
+            (Tree::Window(w), _) => *w,
+            (Tree::Split(s), Side::First) => s.first.end(side),
+            (Tree::Split(s), Side::Second) => s.second.end(side),
+        }
+    }
+
+    pub(crate) fn least(&self) -> W
+    where
+        W: Ord,
+    {
+        match self {
+            Tree::Window(w) => *w,
+            Tree::Split(s) => s.first.least().min(s.second.least()),
+        }
+    }
+
     pub(crate) fn holds(&self, w: W) -> bool {
         match self {
             Tree::Window(own) => *own == w,

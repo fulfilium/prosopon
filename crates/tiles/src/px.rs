@@ -97,10 +97,11 @@ impl Rect {
     }
 
     pub(crate) fn length(self, axis: Axis) -> Px {
-        match axis {
-            Axis::Across => self.w,
-            Axis::Down => self.h,
+        Size {
+            w: self.w,
+            h: self.h,
         }
+        .length(axis)
     }
 
     /// The part of it from `from` to `to` along `axis`, both in the desktop's frame.

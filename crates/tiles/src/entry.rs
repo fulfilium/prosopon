@@ -4,6 +4,7 @@ use super::act::Act;
 use super::desktop::Desktop;
 use super::home::chain;
 use super::measures::Measures;
+use super::once::same_set;
 use super::page::Home;
 use super::picture::picture;
 use super::px::Size;
@@ -65,9 +66,4 @@ fn sight<P: Home>(desktop: &Desktop<P>, size: Size, m: &Measures) -> Vec<(P, Vec
         Some((begin, pages))
     });
     each.collect()
-}
-
-/// Neither holds one thing twice, since a page stands once.
-fn same_set<T: PartialEq>(a: &[T], b: &[T]) -> bool {
-    a.len() == b.len() && a.iter().all(|t| b.contains(t))
 }

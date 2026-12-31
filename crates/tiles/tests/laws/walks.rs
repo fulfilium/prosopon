@@ -61,7 +61,7 @@ pub fn measures() -> impl Strategy<Value = Measures> {
             bar: Px(0),
             names: Px(0),
             easy: size(0, 0),
-            tight: size(0, 0),
+            tight: M.tight,
             tall: Px(0),
         }),
     ]

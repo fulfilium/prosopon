@@ -9,7 +9,9 @@ use super::px::{Axis, Side};
 use super::tree::{Line, Split};
 
 /// What a person or an application does to the desktop, as data. A page names the window where it
-/// stands, so an act on a page that is not open does nothing, but for `Open` and the `to` of `Go`.
+/// stands. `Open` and the `to` of `Go` may name one that is not open, `Gone` also closes what is below
+/// one, and the line of two pages is that of their kinds, open or not; any other act on a page that is
+/// not open does nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Act<P> {
     /// `to` was pressed in the page `from`, or is a name over it. Where it stands, it takes the
@@ -21,8 +23,9 @@ pub enum Act<P> {
         spot: Spot<P>,
     },
     /// From Home, or from outside. Where the page stands, it takes the focus; where the nearest list
-    /// over it stands, that window goes there; where only something below it stands, the window left
-    /// last of those shows the lists around it. Else it gets a window with all the lists over it.
+    /// over it stands, that window goes there. Where only something below it stands, the way leads down
+    /// to the page in focus of the window left last of those, and the first window met on it shows the
+    /// lists from `page` on. Else it gets a window with all the lists over it.
     /// An application's first page opens there where you were in it.
     Open {
         page: P,
@@ -337,14 +340,7 @@ fn pushed<P: Home>(mut desktop: Desktop<P>, line: &Between<P>, off: Side) -> Des
             let Some(split) = split(&mut desktop, first, second) else {
                 return desktop;
             };
-            let latest = |side: Side| {
-                let side = match side {
-                    Side::First => &split.first,
-                    Side::Second => &split.second,
-                };
-                side.leaves().into_iter().min().unwrap_or(0)
-            };
-            let (first, second) = (latest(Side::First), latest(Side::Second));
+            let (first, second) = (split.first.least(), split.second.least());
             match off {
                 Side::First => desktop.raised(second, first),
                 Side::Second => desktop.raised(first, second),

@@ -16,7 +16,8 @@ pub struct Divider<P> {
     pub drawn: Drawn,
     /// Where it is, along `axis`.
     pub at: Px,
-    /// Where it may be put, with every side at the smallest size or more.
+    /// Where it may be put, with every side at the smallest size or more. Where a window has another
+    /// line between two pages of the same kinds, that one moves too, and this holds for neither.
     pub range: Range<Px>,
     /// What it divides, along `axis`.
     pub(crate) room: Range<Px>,

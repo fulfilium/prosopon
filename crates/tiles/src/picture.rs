@@ -3,7 +3,7 @@
 use std::ops::Range;
 
 use super::act::Between;
-use super::desktop::{Desktop, Rank};
+use super::desktop::{Desktop, Rank, Window};
 use super::divider::{Divider, Drawn, Gaps, Still};
 use super::home::chain;
 use super::layout::{Cut, Laid, lay, opens};
@@ -138,6 +138,7 @@ fn read<P: Home>(
                     waits: *waits,
                     line: between(desktop, cut),
                     room: cut.rect.start(cut.axis)..cut.rect.end(cut.axis),
+                    sides: cut.rect.start(cut.axis)..cut.rect.end(cut.axis),
                     still: stills(desktop, shown, cut.axis, *waits),
                     m,
                 }));
@@ -149,11 +150,10 @@ fn read<P: Home>(
 
 /// The line of a split, named by the windows nearest to it.
 fn between<P: Home>(desktop: &Desktop<P>, cut: &Cut<'_>) -> Between<P> {
-    let windows: Vec<&P> = desktop.windows().collect();
-    let page = |leaf: Option<&Rank>| windows[leaf.map_or(0, |r| usize::from(*r))].clone();
+    let page = |rank: Rank| desktop.window(rank).at.clone();
     Between::Windows {
-        first: page(cut.split.first.leaves().last()),
-        second: page(cut.split.second.leaves().first()),
+        first: page(cut.split.first.end(Side::Second)),
+        second: page(cut.split.second.end(Side::First)),
     }
 }
 
@@ -186,6 +186,8 @@ pub(crate) struct Bar<'m, P> {
     pub waits: Side,
     pub line: Between<P>,
     pub room: Range<Px>,
+    /// What the two sides and the gap between them have.
+    pub sides: Range<Px>,
     pub still: Vec<Still<P>>,
     pub m: &'m Measures,
 }
@@ -204,7 +206,7 @@ pub(crate) fn bar<P>(bar: Bar<'_, P>) -> Divider<P> {
         line: bar.line,
         drawn: Drawn::Waits(bar.waits),
         at,
-        range: bar.room.start + tight + before..bar.room.end - tight - after,
+        range: bar.sides.start + tight + before..bar.sides.end - tight - after,
         room: bar.room,
         still: bar.still,
         gaps: gaps(bar.m, bar.axis),
@@ -220,14 +222,13 @@ fn window<P: Home>(
     out: &mut Picture<P>,
 ) {
     let pages = desktop.pages(rank);
-    let windows: Vec<&P> = desktop.windows().collect();
-    let focus = windows[usize::from(rank)];
+    let Window { at: focus, above } = desktop.window(rank);
     let (over, body) = rect.strip(Axis::Down, Side::First, m.names);
     let way = pages.last().map_or(Vec::new(), chain);
     let begin = way.len() - pages.len();
     let stretch = Stretch {
         desktop,
-        focus: pages.iter().position(|p| p == focus).unwrap_or(0),
+        focus: usize::from(*above),
         pages,
         axis: body.longer(),
         m,
@@ -251,6 +252,6 @@ fn window<P: Home>(
         over,
         names: names.collect(),
         pages: placed,
-        close: (windows.len() > 1).then(|| focus.clone()),
+        close: (!desktop.left.is_empty()).then(|| focus.clone()),
     });
 }

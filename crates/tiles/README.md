@@ -5,8 +5,8 @@ in one application: a stretch of the way from a page up to the application's fir
 in focus. A host changes the desktop only by acts, and no act reads the screen. `picture` is a
 function of the desktop and a rectangle: it answers which pages are drawn, where, and what waits. On a
 wide desktop a list stands beside the thing opened from it; on a narrow one the same desktop draws
-the thing alone, with the names above it. The crate depends on `serde` alone and draws nothing
-itself. [`docs/windows.md`](../../docs/windows.md) says why each part is as it is, with pictures.
+the thing alone, with the names above it. The crate depends on `serde`, and in a browser's build on
+`wasm-bindgen` and `serde_json`, and draws nothing itself. [`docs/windows.md`](../../docs/windows.md) says why each part is as it is, with pictures.
 
 Run `cargo run -p tiles --example notes` to see two windows on a wide and a narrow desktop.
 
@@ -41,8 +41,9 @@ let drawn = picture(&desktop, size, &measures);
 
 ## The acts
 
-`act(desktop, Act) -> Desktop` is total and keeps the desktop well formed. An act names pages, and one
-that is not open changes nothing.
+`act(desktop, Act) -> Desktop` is total and keeps the desktop well formed. An act names pages. One
+that is not open changes nothing, but for the page that `Go` or `Open` leads to, a line between two
+kinds of page, and `Gone`, which also closes what is open below the page.
 
 - `Go { from, to, spot }`: `to` was pressed in `from`, or is a name over it. Where it is open, it
   takes the focus. Where one of the two is on the way to the other, that window goes there. Anything
@@ -104,7 +105,8 @@ the host chooses stay.
 
 `tests/laws/laws.rs` holds the laws of `docs/windows.md` over desktops that random presses make, at
 random sizes. Law 6 has no test, because `picture` takes the desktop by reference. `cases.rs` has the
-note's pictures, and each case that a law names as an exception.
+note's pictures, and each case that a law names as an exception, but for two lines between the same
+kinds in one window.
 
 ## What it does not do
 

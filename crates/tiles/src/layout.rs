@@ -81,7 +81,7 @@ fn split<'t>(tree: &'t Tree<Rank>, rect: Rect, middle: Rect, m: &Measures) -> La
             )),
         };
     }
-    let (waits, shown, middle) = if s.first.leaves().iter().min() < s.second.leaves().iter().min() {
+    let (waits, shown, middle) = if s.first.least() < s.second.least() {
         (Side::Second, &s.first, middles.0)
     } else {
         (Side::First, &s.second, middles.1)
