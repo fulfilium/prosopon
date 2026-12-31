@@ -1,4 +1,4 @@
-use components::{Can, Keys, Offers, Verb, offers};
+use components::{Can, Offers, Verb, offers};
 use viewtree::Stroke;
 
 use crate::deck::Upcoming;
@@ -16,7 +16,7 @@ pub const NOTES: Verb = Verb::new("Notes and next slide", &[Stroke::Char('p')]);
 pub const ALONE: Verb = Verb::new("Slide alone", &[Stroke::Char('p')]);
 
 impl Model {
-    fn offers(&self) -> Offers<Msg> {
+    pub(crate) fn offers(&self) -> Offers<Msg> {
         let unset = || Can::not("The slides are not typeset yet");
         let (next, previous) = match self.at() {
             At::Opening(_) => (unset(), unset()),
@@ -37,9 +37,5 @@ impl Model {
             View::Presenter => moves.then(offers![ALONE => Can::now(Msg::Show(View::Audience))]),
             View::Remote => moves,
         }
-    }
-
-    pub(crate) fn keys(&self) -> Keys<Msg> {
-        self.keyboard().over(self.offers(), Msg::Keys)
     }
 }

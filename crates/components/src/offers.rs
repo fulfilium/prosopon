@@ -388,7 +388,7 @@ impl Default for Keyboard {
 }
 
 impl Keyboard {
-    /// The layer that [`Keys::sheet`] stands in, for the application's list of its layers ([`Named`](crate::stack::Named)).
+    /// The layer that the sheet of keys stands in, for the application's list of its layers ([`Named`](crate::stack::Named)).
     pub const LAYER: LayerId = LayerId("keys");
 
     /// A keyboard at rest. `letters` is what the person chose the last time ([`Keyboard::letters`]).
@@ -419,18 +419,48 @@ impl Keyboard {
         }
     }
 
-    /// `offers` with this keyboard, to draw and to hear. `say` is the page's own message for [`Pressed`].
+    /// `offers` with this keyboard, to draw and to hear. `say` is the page's own message for [`Pressed`]. There is no
+    /// help key and no sheet: [`Keyboard::with_sheet`] brings both.
     #[must_use]
     pub fn over<M: Clone + 'static>(&self, offers: Offers<M>, say: fn(Pressed<M>) -> M) -> Keys<M> {
-        let help = match self.now {
+        // Another page of the application can have left its sheet open.
+        let keyboard = match self.now {
+            Now::Help => self.with(Now::REST),
+            Now::After(_) | Now::Did(_) | Now::Refused { .. } => self.clone(),
+        };
+        keyboard.keys(offers, say, Offers::default())
+    }
+
+    /// The page of `draw`, with its sheet. The page hears the keys, `?` and F1 among them, which open the sheet. In it the
+    /// person turns single letters off.
+    #[must_use]
+    pub fn with_sheet<M: Clone + 'static>(
+        &self,
+        offers: Offers<M>,
+        say: fn(Pressed<M>) -> M,
+        draw: impl FnOnce(&Keys<M>) -> El<M>,
+    ) -> Node<M> {
+        let keys = self.helped(offers, say);
+        keys.hears(draw(&keys)).child(keys.sheet()).node()
+    }
+
+    fn helped<M: Clone + 'static>(&self, offers: Offers<M>, say: fn(Pressed<M>) -> M) -> Keys<M> {
+        let turned = self.with(match self.now {
             Now::Help => Now::REST,
             Now::After(_) | Now::Did(_) | Now::Refused { .. } => Now::Help,
-        };
-        let help = self.with(help);
+        });
+        let help = crate::offers![Verb::HELP => Can::now(say(Pressed(Did::Keyboard(turned))))];
+        self.keys(offers, say, help)
+    }
+
+    fn keys<M: Clone + 'static>(
+        &self,
+        offers: Offers<M>,
+        say: fn(Pressed<M>) -> M,
+        help: Offers<M>,
+    ) -> Keys<M> {
         let act = move |path: &[Verb], m| say(Pressed(Did::Act(Box::new(m), path.to_vec())));
-        let offers = offers.told(&[], act).then(crate::offers![
-            Verb::HELP => Can::now(say(Pressed(Did::Keyboard(help)))),
-        ]);
+        let offers = offers.told(&[], act).then(help);
         Keys {
             keyboard: self.clone(),
             offers: offers.heeding(self.letters),
@@ -462,8 +492,9 @@ impl Keyboard {
 ///
 /// fn view(row: usize, keyboard: &Keyboard) -> Node<Msg> {
 ///     let next = if row < 9 { Can::now(Msg::Next) } else { Can::not("This is the last one") };
-///     let keys = keyboard.over(offers![Verb::NEXT => next], Msg::Keys);
-///     keys.hears(el(Tag::Div)).child(keys.button(Verb::NEXT)).child(keys.line()).child(keys.sheet()).node()
+///     keyboard.with_sheet(offers![Verb::NEXT => next], Msg::Keys, |keys| {
+///         el(Tag::Div).child(keys.button(Verb::NEXT)).child(keys.line())
+///     })
 /// }
 /// ```
 #[derive(Debug, Clone)]
@@ -486,7 +517,7 @@ impl<M: Clone + 'static> Keys<M> {
         self.offers.rows()
     }
 
-    /// The outermost element of the page, which hears the keys.
+    /// `page` hears the keys. It is the outermost element of a page that has no sheet of keys.
     #[must_use]
     pub fn hears(&self, page: El<M>) -> El<M> {
         let keys = self.clone();
@@ -561,8 +592,8 @@ impl<M: Clone + 'static> Keys<M> {
             .node()
     }
 
-    /// One line at the foot of a page: [`Keys::said`], a few of the actions with their keys, and the button that opens
-    /// the sheet. A narrow screen has no keyboard and has only what [`Keys::said`] says.
+    /// One line at the foot of a page. It holds [`Keys::said`], a few of the actions with their keys, and the button that opens
+    /// the sheet, if the page has one. A narrow screen has no keyboard and has only what [`Keys::said`] says.
     #[must_use]
     pub fn line(&self) -> Node<M> {
         let told = |offer: &&Offer<M>| !offer.keys.is_empty() && offer.verb != Verb::HELP;
@@ -585,10 +616,8 @@ impl<M: Clone + 'static> Keys<M> {
         ] }
     }
 
-    /// The sheet of every action with its keys, while it is open. A press on one does it. In it the person turns single
-    /// letters off.
-    #[must_use]
-    pub fn sheet(&self) -> Option<Node<M>> {
+    /// The sheet of every action with its keys, while it is open. A press on one does it.
+    fn sheet(&self) -> Option<Node<M>> {
         let fold = match self.keyboard.now {
             Now::Help => Fold::Open,
             Now::After(_) | Now::Did(_) | Now::Refused { .. } => Fold::Shut,
@@ -762,7 +791,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                 WEEK => Can::not("No week is planned"),
             ],
         ];
-        Keyboard { letters, now }.over(offers, |_| ())
+        Keyboard { letters, now }.helped(offers, |_| ())
     };
     let rest = || keys(Switch::On, Now::REST);
     let undo = || {

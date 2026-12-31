@@ -32,11 +32,13 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   says the name, and why a refused one is refused, and nothing inside the drawing, so a heading or a live region stands outside the button.
 - What can be done on a page is said once, as `Offers`: each `Verb` (its words and its keys, a constant) with its `Can`,
   which is its message, why it cannot be done now, or the list that a second key chooses from. `offers![VERB => can]`
-  writes one, and does not compile when a key stands in it twice. The page keeps a `Keyboard`, and `keyboard.over(offers,
-  Msg::Keys)` is `Keys`, of which everything is read: `hears` puts the keys on the page's outermost element, `button`
-  draws one action, `button_as` draws it with a picture or has it act as the finger lands, `presses` gives it to an
-  area, `line` is the line at the foot, `sheet` is what `?` opens, and `rows` is every action for a palette or a menu. A
-  key and a button go one way, so both do the action or both say why not.
+  writes one, and does not compile when a key stands in it twice. The page keeps a `Keyboard`, and
+  `keyboard.with_sheet(offers, Msg::Keys, |keys| page)` is the page with its keys heard and the sheet that `?` opens. A
+  page that wants no sheet writes `keyboard.over(offers, Msg::Keys)`, which is `Keys` too, and puts `keys.hears` on its
+  outermost element: it has no `?`, no F1 and no switch for single letters. Of `Keys` everything is read: `button` draws
+  one action, `button_as` draws it with a picture or has it act as the finger lands, `presses` gives it to an area,
+  `line` is the line at the foot, and `rows` is every action for a palette or a menu. A key and a button go one way, so
+  both do the action or both say why not.
   - `near.then(far)` joins two lists: a key that both have is the near one's, and the far action stays in the sheet
     without it. `offers.map(Msg::Part)` lifts a part's list as `Node::map` lifts its view.
   - `Verb::NEXT`, `Verb::SEARCH`, `Verb::UNDO` and the others are the common actions, with the same keys in every

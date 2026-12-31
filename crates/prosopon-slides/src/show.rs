@@ -19,18 +19,18 @@ fn page(number: Number) -> Node<Msg> {
 impl Model {
     #[must_use]
     pub fn view(&self) -> Node<Msg> {
-        let keys = self.keys();
-        let line = match self.shown() {
-            // The audience reads what a key left on the screen, and no list of keys.
-            View::Audience => keys.said(),
-            View::Presenter | View::Remote => keys.line(),
-        };
-        keys.hears(el(Tag::Div))
-            .set(Attr::Class, "deck")
-            .child(self.stage(&keys))
-            .child(line)
-            .child(keys.sheet())
-            .node()
+        self.keyboard()
+            .with_sheet(self.offers(), Msg::Keys, |keys| {
+                let line = match self.shown() {
+                    // The audience reads what a key left on the screen, and no list of keys.
+                    View::Audience => keys.said(),
+                    View::Presenter | View::Remote => keys.line(),
+                };
+                el(Tag::Div)
+                    .set(Attr::Class, "deck")
+                    .child(self.stage(keys))
+                    .child(line)
+            })
     }
 
     fn stage(&self, keys: &Keys<Msg>) -> Node<Msg> {

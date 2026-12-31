@@ -37,8 +37,8 @@ fn hear<A: Clone + 'static>(
     offers: &Offers<Msg<A>>,
     struck: Struck,
 ) -> Heard<A> {
-    let keys = keyboard.over(offers.clone(), Msg::Keys);
-    let Node::Element(page) = keys.hears(el(Tag::Div)).node() else {
+    let page = keyboard.with_sheet(offers.clone(), Msg::Keys, |_| el(Tag::Div));
+    let Node::Element(page) = page else {
         unreachable!("an element is drawn")
     };
     match page.on[0].answer(struck.print()) {
@@ -136,7 +136,7 @@ type Listed = Vec<(String, Vec<Vec<Stroke>>, Heard<u32>)>;
 
 fn listed(keyboard: &Keyboard, offers: &Offers<Msg<u32>>) -> Listed {
     let keys = keyboard.over(offers.clone(), Msg::Keys);
-    let rows = keys.rows().into_iter().filter(|row| row.words != "Keys");
+    let rows = keys.rows().into_iter();
     rows.map(|row| {
         let heard = match row.can {
             Err(why) => Heard::Refused(why.to_owned()),
@@ -353,9 +353,27 @@ mod application {
         for key in [Char('?'), Escape, Stroke::F1] {
             for (stroke, open) in [(Char('?'), true), (Char('j'), true), (key, false)] {
                 step(&mut keyboard, &offers, stroke);
-                let sheet = keyboard.over(offers.clone(), Msg::Keys).sheet();
-                assert_eq!(sheet.is_some(), open, "after {stroke:?}");
+                let page = keyboard.with_sheet(offers.clone(), Msg::Keys, |_| el(Tag::Div));
+                let sheet = page.words().contains("What you can do here");
+                assert_eq!(sheet, open, "after {stroke:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_page_without_the_sheet_has_no_help_key_and_goes_on_hearing() {
+        let mut keyboard = Keyboard::default();
+        let offers = offers(Place::Letters, false);
+        // A page with a sheet left it open.
+        step(&mut keyboard, &offers, Char('?'));
+        let hear = |stroke| {
+            let page = keyboard.over(offers.clone(), Msg::Keys).hears(el(Tag::Div));
+            let Node::Element(page) = page.node() else {
+                unreachable!("an element is drawn")
+            };
+            page.on[0].answer(Struck::once(stroke).print())
+        };
+        assert_eq!([Char('?'), Stroke::F1].map(hear), [None, None]);
+        assert!(hear(Char('j')).is_some());
     }
 }
