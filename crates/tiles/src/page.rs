@@ -1,21 +1,25 @@
-//! What a page declares about itself, which the tree reads and never computes, and its address.
+//! What a page declares about itself, and its address.
 
+use std::fmt::Debug;
 use std::num::{NonZeroU8, NonZeroU32};
 
-use super::px::{Px, Rect};
+use super::px::{Axis, Px, Rect};
 
-/// What a page declares to the layout, which the acts and `arrange` read and never compute.
+/// What a page declares to the picture, which reads it and never computes it.
 pub trait Page: Clone + Eq {
-    type Kind: Copy + Eq;
-    /// A link to a page of the focused page's kind and application takes that page's place.
+    type Kind: Copy + Eq + Debug;
+    /// A line between two pages belongs to their two kinds: where a person put it once, it stands
+    /// between every two such pages.
     fn kind(&self) -> Self::Kind;
     fn shape(&self) -> Shape;
-    /// Its part of the room when it is first beside another page: a new line divides the room of
-    /// the two in proportion to their shares, unless the person has put a line between two such
-    /// pages before (`Habit`).
+    /// Its part of the room beside another page, where nobody put the line between the two.
     fn share(&self) -> Share;
-    /// The shape of the pages it opens, which decides its tile's `Opens`.
-    fn opens(&self) -> Shape;
+    /// The text it is a part of: two pages of one text are one running page, which is told where to
+    /// stand (`kept`).
+    #[must_use]
+    fn text(&self) -> Self {
+        self.clone()
+    }
 }
 
 /// A page that belongs to an application: what the acts read, and a bare address.
@@ -29,9 +33,9 @@ pub trait Home: Page {
 
 /// A page that has an address: what `print` and `parse` read.
 ///
-/// Contract: `parse(&p.print()) == Some(p)`.
+/// Contract: `parse(&p.print()) == Some(p)`, and the print holds only characters that a browser
+/// leaves alone in a fragment, and no `~`.
 pub trait Address: Home {
-    /// The leaf's address, which the tree's print escapes.
     fn print(&self) -> String;
     /// `None` for a string that names no page.
     fn parse(s: &str) -> Option<Self>;
@@ -53,44 +57,41 @@ pub struct Ratio {
 }
 
 impl Shape {
-    /// The least width, and the least height: `floor` for a flowing page, `least / ratio`
-    /// rounded up for a paged one.
-    pub(crate) fn least(self, floor: Px) -> (Px, Px) {
-        match self {
-            Shape::Flows { least } => (least, floor),
-            Shape::Paged { least, ratio } => {
-                let h = (u64::from(least.0) * u64::from(ratio.h.get()))
-                    .div_ceil(u64::from(ratio.w.get()));
-                (least, Px::saturating(h))
+    /// The least comfortable length along `axis`; `tall` is the height of a flowing page.
+    pub(crate) fn least(self, axis: Axis, tall: Px) -> Px {
+        match (axis, self) {
+            (Axis::Across, Shape::Flows { least } | Shape::Paged { least, .. }) => least,
+            (Axis::Down, Shape::Flows { .. }) => tall,
+            (Axis::Down, Shape::Paged { least, ratio }) => {
+                let h = u64::from(least.0) * u64::from(ratio.h.get());
+                Px::saturating(u128::from(h.div_ceil(u64::from(ratio.w.get()))))
             }
         }
     }
 
     /// Where the page stands in `rect`: all of it, or the largest box of its ratio, centred.
     pub(crate) fn fill(self, rect: Rect) -> Rect {
-        match self {
-            Shape::Flows { .. } => rect,
-            Shape::Paged { ratio, .. } => {
-                let (rw, rh) = (u128::from(ratio.w.get()), u128::from(ratio.h.get()));
-                let (w, h) = (u128::from(rect.w.0), u128::from(rect.h.0));
-                let (pw, ph) = if w * rh <= h * rw {
-                    (w, w * rh / rw)
-                } else {
-                    (h * rw / rh, h)
-                };
-                let (pw, ph) = (Px::part(pw, rect.w), Px::part(ph, rect.h));
-                Rect {
-                    x: rect.x + Px((rect.w - pw).0 / 2),
-                    y: rect.y + Px((rect.h - ph).0 / 2),
-                    w: pw,
-                    h: ph,
-                }
-            }
+        let ratio = match self {
+            Shape::Flows { .. } => return rect,
+            Shape::Paged { ratio, .. } => ratio,
+        };
+        let (rw, rh) = (u128::from(ratio.w.get()), u128::from(ratio.h.get()));
+        let (w, h) = (u128::from(rect.w.0), u128::from(rect.h.0));
+        let (w, h) = if w * rh <= h * rw {
+            (rect.w, Px::saturating(w * rh / rw))
+        } else {
+            (Px::saturating(h * rw / rh), rect.h)
+        };
+        Rect {
+            x: rect.x + Px((rect.w - w).0 / 2),
+            y: rect.y + Px((rect.h - h).0 / 2),
+            w,
+            h,
         }
     }
 }
 
-/// A page's part of the room it is first given beside another, as a weight from 1 to 255 against
+/// A page's part of the room beside another, as a weight from 1 to 255 against
 /// the other page's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Share(NonZeroU8);

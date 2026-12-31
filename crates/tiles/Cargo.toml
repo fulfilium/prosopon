@@ -1,6 +1,6 @@
 [package]
 name = "tiles"
-description = "One tree of pages, changed by acts and arranged for a viewport"
+description = "One desktop of windows, changed by acts and drawn as a function of a rectangle"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
