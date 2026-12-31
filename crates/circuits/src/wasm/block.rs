@@ -502,8 +502,10 @@ impl<S: Compiles> Tick<'_, S> {
                 self.ask_owners(function, goes, looped, &whole.owners, &at, joined, lanes);
                 function.further(stretch, 1);
             });
-        } else if let Asks::Told(version) = &whole.owners {
-            // Without runs there is no owner to ask.
+        } else {
+            let Asks::Told(version) = &whole.owners else {
+                unreachable!("an asked owner makes stretches")
+            };
             let tick = self.with(&version.constants);
             if !version.steps.is_empty() {
                 function.over(places, |function, place| {
