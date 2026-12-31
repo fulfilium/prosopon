@@ -103,12 +103,13 @@ impl Times {
             let joins = &joins;
             table.hears(*id).into_iter().map(move |(part, runs)| {
                 let (part, done) = match order.owned.get(&part) {
-                    // A part without a row is read from its owners, each up to the end of its run.
+                    // A part without a row is read from its owners, each up to the end of its run. Only a join that ends
+                    // each run no sooner writes them after that. Another layer writes them place by place.
                     Some((owners, read)) => {
                         let count = table.node(*owners).places;
                         let mut writers = table.parts(*owners).into_iter();
                         let behind = writers.all(|writer| {
-                            joins.get(&writer).is_none_or(|by| behind(by, read, count))
+                            joins.get(&writer).is_some_and(|by| behind(by, read, count))
                         });
                         (*owners, join && behind)
                     }

@@ -363,6 +363,19 @@ fn a_loop_reads_what_it_keeps_before_it_writes_it() -> Result<(), TestCaseError>
             let kept = p.feedback(delay(0.125), |was| (sums, was));
             p.call_each(&spread, kept)
         },
+    ))?;
+    // A layer writes the kept value place by place. The owner at the place 1 is read by a run that begins at the place 24.
+    let mut ends = [0; 48];
+    (ends[0], ends[1]) = (24, 24);
+    agree(&Circuit::<Numbers, One>::new(
+        "layer",
+        ("x", "total"),
+        |p, x| {
+            let read = Spans::<48, 48>::new("read", ends).expect("forty-eight places");
+            let many = x.each::<48>() * 3.0;
+            let kept = p.feedback(delay(0.125), |was| (many, was));
+            kept.along(&read).sum()
+        },
     ))
 }
 

@@ -546,7 +546,7 @@ joins, however they lie. What hears the sum comes
 after the loop. What a delay keeps stands in memory once, so its new value is written there in a loop only when no later
 loop, and no later round of the same one, hears the old one, and else at the end of the tick. A part that has no row is
 read from its owners up to the end of each run, so where a sum hears such a part, the loop writes the new owners in that
-loop only if the sum that writes them ends each run no sooner. Other runs are joined
+loop only if what writes them there is a sum that ends each run no sooner. Other runs are joined
 after the loop that works out their places: a run is loaded eight places at a time, and what is left of it one place
 after another, and so are runs of one length of at most eight.
 
