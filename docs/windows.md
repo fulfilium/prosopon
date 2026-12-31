@@ -18,7 +18,7 @@ Each is something the code needs beyond the five sentences. The review of this n
 2. **The axis of a split comes from the rectangle it would have with every line in the middle**, not from the one it has now. Else a drag can turn windows that nobody touched. The trial does this.
 3. **A line has three states, not two**: free, put at a place by a drag, or at an end.
 4. **The map from a list to its thing also says which of the two you were in.** Else Mail cannot come back at the list for one person and at the letter for another.
-5. **Opening leaves at most seven windows waiting out of sight.** The eighth lets the one left longest ago go.
+5. **Opening never makes more than seven windows wait out of sight.** The eighth lets the one left longest ago go.
 
 ## The pictures
 
@@ -108,7 +108,7 @@ One function, `picture(desktop, rectangle, measures)`.
 
 1. **Splits.** A split runs along the longer side of the rectangle it would have with every line in the middle. A `Free` line stands in the middle if both sides then have a comfortable length along the axis (`Measures::easy`, new). A side is a rectangle and may hold several windows: asking each of them would let a window far inside decide whether two halves stand. A `Put` line stands at its place if both sides have the smallest length a person can pull to (`Measures::tight`, new). Any other line is drawn at its end. Both sizes are the host's and not the pages', so going to another page in one window never hides its neighbour.
 2. **An end** shows the side that has the later window in the order of focus. So the focus is always drawn, and which side waits is not written anywhere. The grey bar is drawn where both sides could stand at the smallest size with the line in the middle; where they could not, Home, × and `‹` reach what waits. The bar is at the edge behind which the side waits, inside each window that touches that edge, under its names. An edge has one bar: the one of a page before the one of a window, and of windows the innermost.
-3. **Pages in a window.** The longest run of neighbouring pages that holds the focus and in which each line may stand by the same rule, with each page's own `Shape` as the comfortable size. Of two runs, the one that reaches further below the focus. That is the rule of `walk.rs` today. The trial remembered the last run (`cam`); this does not.
+3. **Pages in a window.** The longest run of neighbouring pages that holds the focus and in which each line may stand by the same rule, with each page's own `Shape` as the comfortable size. Of two runs, the one that reaches further below the focus. A grey bar takes its width from the page beside it and moves no line. That is the rule of `walk.rs` today. The trial remembered the last run (`cam`); this does not.
 4. **The names** are the whole chain. The one in focus has its full width as long as it fits the window, the others are cut first, and what still does not fit scrolls inside the row. This is the row `crumbsfit` of Prosopon's store.
 
 **Why every line in the middle.** The dragged line changes the two rectangles beside it. In 1228 by 771 px the right half is 610 px wide, so two windows in it stand one above the other. Drag the line left to about 450 px and that half is wider than high: both windows jump beside each other under the hand. With the lines in the middle the axis depends on the tree and the desktop's rectangle alone, so a drag cannot turn anything, and a phone still turns everything.
@@ -154,7 +154,7 @@ pub enum To { Place(Place), Off(Side) }
 |---|---|
 | `Go`, one page is on the other's chain | This window goes there, and lists that come into it point at what it shows. If the page stands in another window, that one gets the focus |
 | `Go`, neither is | A mention. It stands: focus. It does not: a window that begins at it |
-| `Open` | It stands: focus. A page of its chain stands: that window goes there. Only something below it stands: the window left last of those shows the lists around it, and these lists now point at it. Else: a window from the root down. An application's first page opens where you were in it; any other page was asked for by name and has the focus itself |
+| `Open` | It stands: focus. A page of its chain stands: that window goes there. Only something below it stands: the first window met on the way down to it shows the lists around it, and these lists now point at it. Else: a window from the root down. An application's first page opens where you were in it; any other page was asked for by name and has the focus itself |
 | `TakeOut` | The focus goes one level up, and the page gets a window that begins at it |
 | `Turn` | ↑, ↓, reading on in a long text, and an application's "this list points at its first thing". Onto a page that stands already it does nothing: ↑ and ↓ skip what is open, and reading past a day that was taken out leaves the list where it points |
 | `Slide` | One line to a place or an end. It carries the lines inside that run the same way, at the places where they stood, so that they stand still. A free one among them is then put, since it no longer stands in the middle |
@@ -178,7 +178,7 @@ Tests over random desktops and random presses, as in `crates/tiles/tests/laws/`.
 | 5 | An act in one window changes no other window | **Trial**: take out the ferry, press ↓ in its window. The list's window opens the ferry again, because the ferry is free. Here `Turn` moves the list's pointer too, if it pointed at the page that was turned. The list's mark moves, and its window stays. One case stays: when a window goes, by × or by the bound of seven, its thing is under its list again |
 | 6 | A smaller rectangle and back is the same desktop | True: no act is made, and `picture` only reads the desktop |
 | 7 | The focus is drawn | True, by rule 2 of the picture |
-| 8 | A drag moves one line | **Trial**: picture 9. Four exceptions stay. A window that gets or gives room may show more or fewer pages, and the lines between its pages keep their part of it, so they move on the screen. A line between two kinds is one line, so where two windows show the same two kinds it moves in both. A side that gets room may bring a window into sight that waited in it. Where four pages stand in one window and the first is pushed away, the bar takes its width from the others, and a free line further on may then have too little |
+| 8 | A drag moves one line | **Trial**: picture 9. Five exceptions stay. A window that gets or gives room may show more or fewer pages, and the lines between its pages keep their part of it, so they move on the screen. A line between two kinds is one line, so where two windows have the same two kinds it moves in both. Where one window has two such lines, as between a page and two more of its kind below it, both move, and the drag may miss the pointer. A side that gets room may bring a window into sight that waited in it. Where four pages or more are open in one window, a line that the drag carries is put and then asks for less than a free one. So another run of pages may fit, and a page beside the line may go out of sight, also after a tap on its bar |
 | 8b | A drag back is as if nothing was dragged | True within one drag. After a second drag back the picture in this rectangle is the same, but the line is put and no longer free, so a small rectangle may show both sides. If the first drag brought a window into sight, the second puts the line in front of it, and it stays in sight. A push to the edge has also changed the order of focus |
 | 9 | Of the windows in sight before and after, only those inside the split that gains or loses a leaf move | "Does not move": close one window beside a pair, and both of the pair move, and may turn. And a line at its end shows the side with the later window: when that window goes, the other side may come in sight |
 | 10 | A printed desktop reads back as itself | True for what is printed. Places of lines come from the present desktop |
@@ -220,9 +220,9 @@ window  := order "." above "." below [ "." deepest ]     order 0 was left longes
 - **Shorter?** For several windows yes: one page for each window, where today each page of each path is written. For one window it is six characters longer.
 - **Law 10.** After the head only letters, digits and `. _ ~` are used, which RFC 3986 says nobody needs to encode. In a page, every byte but a letter or a digit is written `_2F` and not `%2F`, so `_`, `.` and `~` in it are no marks. The head is the page's own print, for which `Address` gets one more line of contract: only characters that a browser leaves alone, and no `~`. The tree begins at the first `~`.
 - A tree that does not read, an old one too, leaves its head: a request for that page. So does a tree that reads but would be printed otherwise, as with `00` for `0` or a head that is not the page in focus: a desktop has one address.
-- Where the two trees have the same form, each line takes the place of the one that stands there now. Else a line takes the place of the one between the same windows, and one that has none is free.
+- Where the two trees have the same form, each line takes the place of the one that stands there now. Else only the windows that both trees have count: a line takes the place of the one that has the same of them on each side, and one that has none is free.
 
-**Many windows on a phone.** Closing by `‹` is enough for a mention you return from. It is not enough for one you leave through Home: each stays. The smallest rule is a bound: *seven windows wait at most, and opening one more lets go the one left longest ago*. It holds for opening alone: a smaller rectangle can make more wait, and lets none go, by law 6. A person sees that its dot in Home is gone. It was out of sight, and Back brings it. If its list is in sight and still points at it, the list opens it again, as after ×. The picture counts the waiting windows and names the one to go (`Room::LetsGo`), so the act stays free of the rectangle, and a window in sight never goes.
+**Many windows on a phone.** Closing by `‹` is enough for a mention you return from. It is not enough for one you leave through Home: each stays. The smallest rule is a bound: *where seven windows wait, opening one more lets go the one left longest ago*. It holds for opening alone: a smaller rectangle can make more wait, and lets none go, by law 6. Opening then leaves as many as there were. A person sees that its dot in Home is gone. It was out of sight, and Back brings it. If its list is in sight and still points at it, the list opens it again, as after ×. The picture counts the waiting windows and names the one to go (`Room::LetsGo`), so the act stays free of the rectangle, and a window in sight goes only where the desktop has 32 windows, the most it can hold.
 
 **Words that were typed and not sent** outlive the window. They are kept on the device by page, not by window, as one of the application's own facts (`prosopon`'s `Facts`). So they are there after the bound, after ×, after a reload, and when the host stops a hidden page to save memory (`Drawing::keep`). That last case loses them today, so leaving out only windows with unsent words would not be enough. A test holds it: type in a page, open windows until it is let go, open it again, and the words are there. The composer of the example is written in TypeScript and keeps nothing; it becomes part of the page's program.
 
@@ -309,7 +309,7 @@ Home is a column where the desktop is wider than high, else a bar whose first bu
 | `Act::Link`, `Act::Focus` | `Go`, `Open` |
 | `Act::Open`, `Act::Beside`, `open.rs` | `Open` |
 | `Act::Leave`, and `Act::Close` on a path | `Close`, `Gone` |
-| `Act::Move(Dir)`, `Act::Put` | `Swap`, `Put` with a side; the axis cannot be chosen, and the picture says who the neighbour is |
+| `Act::Move(Dir)`, `Act::Put` | `Swap`, `Put` with a side; the axis cannot be chosen, and the lines of the picture name the neighbours |
 | `Act::Slide`, `Divider::pulled`, `Place`, the settling places | Stay. A place is a part of its split, and lines are named by pages |
 | `Habit`, `opening.rs` | `Habit` stays for lines between pages; the opening rule goes |
 | `Id`, `Leaf`, `by_key`, `counterpart` in `entry.rs` | Go. A page is the key |
@@ -367,7 +367,7 @@ Conal Elliott would start from the picture as a function and find that Home is o
 - `‹` in a window that Home opened goes to Home, not to a closed window.
 - A drag turns no window. ↓ in a window that was taken out does not open the old thing in the list. A mention does not change what a list points at.
 - "Fill", and a list pulled down above its thing, hold for all things of that kind.
-- Opening leaves at most seven windows waiting.
+- Opening never makes more than seven windows wait.
 
 ## The order of the work
 
