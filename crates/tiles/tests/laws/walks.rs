@@ -164,6 +164,26 @@ prop_compose! {
     }
 }
 
+/// A press that opens a window, where what it leads to does not stand.
+pub fn opens() -> impl Strategy<Value = Press> {
+    let n = || 0usize..40;
+    prop_oneof![
+        6 => (n(), pages()).prop_map(|(from, to)| Press::Go(from, to)),
+        1 => pages().prop_map(Press::Open),
+        1 => n().prop_map(Press::TakeOut),
+    ]
+}
+
+prop_compose! {
+    /// A desktop on which a person opened one thing after another, so that many windows wait.
+    pub fn crowds()(
+        (d, size, m) in desks(),
+        walk in prop::collection::vec(opens(), 12..30),
+    ) -> (Desk, Size, Measures) {
+        (walk.iter().fold(d, |d, press| pressed(d, press, size, &m)), size, m)
+    }
+}
+
 /// The windows with their open pages, as they stand beside each other, and each line.
 pub fn forest(d: &Desk) -> Value {
     let windows: Vec<Vec<Pg>> = d.windows().map(|at| d.around(at)).collect();

@@ -9,7 +9,8 @@ use tiles::{
 
 use super::page::{Pg, pages, way};
 use super::walks::{
-    begins, desks, forest, kept, meant, pressed, presses, pull, side, sight, sizes, unlined,
+    begins, crowds, desks, forest, kept, meant, opens, pressed, presses, pull, side, sight, sizes,
+    unlined,
 };
 
 /// Whether `inner` is all in `outer`.
@@ -406,23 +407,28 @@ proptest! {
         prop_assert_eq!(load(saved), Ok(d));
     }
 
-    /// Seven wait at most, and what goes was out of sight and left longest ago.
+    /// Seven wait at most. The window that goes is, of those out of sight once the new one is drawn,
+    /// the one left longest ago, and no other goes.
     #[test]
-    fn the_eighth_that_waits_goes((d, size, m) in desks(), press in presses()) {
+    fn the_eighth_that_waits_goes((d, size, m) in crowds(), press in opens()) {
         let Some(did) = meant(&d, &press, size, &m) else { return Ok(()) };
-        let (Act::Go { spot, .. } | Act::Open { spot, .. } | Act::TakeOut { spot, .. }) = &did else { return Ok(()) };
-        let waits = |d: &Desktop<Pg>| d.windows().count() - picture(d, size, &m).windows.len();
-        let goes = match &spot.room {
-            Room::Enough => None,
-            Room::LetsGo(page) => Some(*page),
-        };
+        // The desktop with the new window and with every other.
+        let mut with_all = did.clone();
+        let (Act::Go { spot, .. } | Act::Open { spot, .. } | Act::TakeOut { spot, .. }) = &mut with_all else { return Ok(()) };
+        spot.room = Room::Enough;
+        let all = act(d.clone(), with_all);
         let after = act(d.clone(), did);
-        if after.windows().count() > d.windows().count() {
-            prop_assert!(waits(&after) <= waits(&d).max(7));
-            prop_assert_eq!(goes, None);
-        } else if let Some(goes) = goes.filter(|_| after.windows().count() == d.windows().count() && !begins(&d).contains(&begins(&after)[0])) {
-            prop_assert!(picture(&d, size, &m).out.contains(&goes) || after.around(&goes) != d.around(&goes));
+        if all.windows().count() == d.windows().count() {
+            prop_assert_eq!(after, all);
+            return Ok(());
         }
+        let seen = sight(&all, &picture(&all, size, &m));
+        let waiting: Vec<Pg> = begins(&all).into_iter().filter(|begin| !seen.contains(begin)).collect();
+        let expected = match waiting.last() {
+            Some(longest) if waiting.len() > 7 => act(all, Act::Close(*longest)),
+            Some(_) | None => all,
+        };
+        prop_assert_eq!(after, expected);
     }
 
     /// `‹` goes one level up and says where, and from everywhere it comes to Home.
