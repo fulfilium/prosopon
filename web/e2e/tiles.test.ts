@@ -154,6 +154,30 @@ app.scene("the keys of a line take it to its ends, the line read stays, and Back
   await app.page.viewport(...WIDE);
 });
 
+const focused = `document.querySelector("#view [aria-current]").textContent`;
+
+app.scene("a finger's tap on a grey bar presses nothing that comes under it", async () => {
+  await app.page.viewport(412, 860);
+  await open("/note/1");
+  await press("The letter it came from");
+  await shows(LETTER);
+  await app.page.touchscreen(true);
+  try {
+    await stands();
+    const bar = await rect(".prosopon-tileline");
+    const on: [number, number] = [bar.left + bar.width / 2, bar.top + bar.height / 2];
+    await app.page.pointer("Down", on, "Finger");
+    await app.page.pointer("Up", on, "Finger");
+    await shows(NOTE, LETTER);
+    // The click of a tap comes after it, so the page is left a moment to hear one.
+    await app.page.evaluate(`new Promise((done) => setTimeout(() => done(true), 300))`);
+    assert.equal(await app.page.evaluate(focused), "Letter 1", "the focus stays with the letter");
+  } finally {
+    await app.page.touchscreen(false);
+  }
+  await app.page.viewport(...WIDE);
+});
+
 app.scene("a line that leaves the page while it is held takes its Escape with it", async () => {
   await open("/");
   await shows("Notes");

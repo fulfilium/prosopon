@@ -358,7 +358,12 @@ export namespace tiles {
         key: l.key,
         rect: l.rect,
         drew: JSON.stringify([l.axis, l.stands, l.held, l.at, l.from, l.to, l.told]),
-        make: () => element("div", { class: names.of("tileline"), role: "separator", tabindex: "0", "aria-label": words.line }),
+        make: () => {
+          const e = element("div", { class: names.of("tileline"), role: "separator", tabindex: "0", "aria-label": words.line })
+          // A tap moves the line, and the click that would follow it lands on what has come under the finger.
+          e.addEventListener("touchend", t => t.preventDefault())
+          return e
+        },
         fill: e => {
           e.setAttribute("data-axis", l.axis)
           e.setAttribute("data-stands", l.stands)
