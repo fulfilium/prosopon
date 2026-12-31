@@ -212,7 +212,9 @@ phone.scene("a press anywhere on a row that opens reaches what opens it, or the 
         const words = document.createRange();
         words.selectNodeContents(link);
         const box = link.getBoundingClientRect();
-        return box.width <= words.getBoundingClientRect().width + 1 && box.height <= parseFloat(getComputedStyle(link).lineHeight) + 1;
+        // As high as its box on the line, which is a thumb's height, and the lines of a link that wraps.
+        const line = link.closest(".prosopon-joint").getBoundingClientRect();
+        return box.width <= words.getBoundingClientRect().width + 1 && box.height <= line.height + 2;
       };
       for (let y = r.top + 2; y < r.bottom - 2; y += 4)
         for (let x = r.left + r.width / 4; x < r.right - r.width / 4; x += 4) {
