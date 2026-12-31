@@ -31,6 +31,10 @@
           inherit (layersOf src) cargoVendorDir;
           strictDeps = true;
           doCheck = false;
+          # Every file of the store has the same time, and cargo tells by the times whether a source changed since it compiled
+          # it, so it may take the empty crate that a layer compiled for the real one. Sources that are newer than the layers
+          # are compiled.
+          preBuild = "find . -path ./target -prune -o -type f -exec touch {} +";
         };
         common = commonOf rustSrc;
 
