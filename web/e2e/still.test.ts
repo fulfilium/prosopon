@@ -1,5 +1,4 @@
-// `still.ts` and `stay.ts` over a page of its own, read as the runtime reads it (`run.ts`): a button that draws in while it
-// is held takes the next press at once, and one that has just moved takes none.
+// `still.ts` and `stay.ts` over a page of its own, read as the runtime reads it (`run.ts`): which presses count.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -7,7 +6,8 @@ import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { serveSite, stands, suite } from "../harness/harness";
+import { serveSite, suite } from "../harness/harness";
+import { stands } from "./stands";
 
 const site = mkdtempSync(join(tmpdir(), "prosopon-still-"));
 copyFileSync("web/serve.mjs", join(site, "serve.mjs"));
@@ -22,17 +22,36 @@ body { margin: 0 } button { display: block; margin: 100px auto; width: 200px; he
   import still from "./still.js"
   import stay from "./stay.js"
   const root = document.querySelector("main")
+  // With ?words the first drawing is words alone, and the button comes later.
+  if (location.search === "?words") root.innerHTML = "<p>Words</p>"
   const ids = new Map([[root.firstElementChild, 1]])
+  window.clicks = 0
+  window.put = () => {
+    const button = document.createElement("button")
+    button.textContent = "Press"
+    button.addEventListener("click", () => clicks++)
+    ids.set(button, ids.size + 1)
+    root.replaceChildren(button)
+    read()
+  }
   let last = null
+  // With ?two a second program draws beside the first and is read in the same task, as two panes of a desk are.
+  const beside = () => {
+    const other = document.createElement("main")
+    other.innerHTML = "<button>Beside</button>"
+    document.body.prepend(other)
+    other.firstElementChild.addEventListener("click", () => clicks++)
+    still.noted(null, still.look(document.scrollingElement, other, null, () => 2))
+  }
   window.read = () => {
     const now = still.look(document.scrollingElement, root, null, n => ids.get(n))
     still.noted(last, now)
     last = now
   }
   stay.reads(read)
-  window.clicks = 0
   root.firstElementChild.addEventListener("click", () => clicks++)
   read()
+  if (location.search === "?two") beside()
 </script>`,
 );
 
@@ -48,11 +67,39 @@ const press = async (): Promise<void> => {
   await page.pointer("Up", at, "Finger");
   await page.evaluate(`read()`);
 };
-const open = async (): Promise<void> => {
-  await page.navigate(address);
+const open = async (query = ""): Promise<void> => {
+  await page.navigate(`${address}${query}`);
   await page.waitFor(`window.read !== undefined`);
-  await stands();
 };
+
+scene("a press right after the first drawing counts", async () => {
+  await open();
+  await press();
+  await page.waitFor(`clicks === 1`);
+});
+
+scene("a press counts on a second program that is first read with the first", async () => {
+  await open("?two");
+  await press();
+  await page.waitFor(`clicks === 1`);
+});
+
+scene("a press counts on the first control to come to a document that showed only words", async () => {
+  await open("?words");
+  await page.evaluate(`put()`);
+  await press();
+  await page.waitFor(`clicks === 1`);
+});
+
+scene("a control in the place of another takes no press at first, and takes one later", async () => {
+  await open();
+  await page.evaluate(`put()`);
+  await press();
+  assert.equal(await page.evaluate(`clicks`), 0);
+  await stands();
+  await press();
+  await page.waitFor(`clicks === 1`);
+});
 
 scene("a button that draws in while it is held takes the next press at once", async () => {
   await open();

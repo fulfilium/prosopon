@@ -7,8 +7,9 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "../harness/cdp";
-import { PHONE, stands, suite } from "../harness/harness";
+import { PHONE, suite } from "../harness/harness";
 import { serve } from "./apps";
+import { stands } from "./stands";
 
 const PICTURES = join("web", "e2e", "recipes");
 const BASE = await serve("recipes");
@@ -624,7 +625,6 @@ phone.scene("a press as the sentence or the page comes does nothing, and the sam
   const BOX = `document.querySelector(".prosopon-topped > .prosopon-shell [role=checkbox]")`;
   const ticked = (): Promise<string> => page.evaluate(`${BOX}.getAttribute("aria-checked")`);
   await open("?answer=refused");
-  await stands();
   const row = await centre(`[...document.querySelectorAll(".prosopon-item-open")].find((b) => b.textContent.includes("Pear porridge"))`);
   await page.evaluate(`window.box = new Promise((done) => {
     const frame = () => (${BOX} === null ? requestAnimationFrame(frame) : requestAnimationFrame(() => done(true)));
