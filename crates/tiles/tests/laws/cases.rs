@@ -2,7 +2,8 @@
 //! nobody repairs one.
 
 use tiles::{
-    Act, At, Between, Desktop, Drawn, Line, Pull, Px, Room, Side, Size, act, picture, spot,
+    Act, At, Between, Desktop, Drawn, Entry, Line, Pull, Px, Room, Side, Size, Up, act, entry,
+    picture, spot, up,
 };
 
 use super::page::Pg::{self, Ask, Letter, Mail, Part, Todo, Todos};
@@ -297,6 +298,94 @@ fn what_is_gone_leaves_its_list() {
     assert_eq!(
         gone(&go(&part, Todo(0), Part(0), WIDE)),
         Desktop::new(&Todos)
+    );
+}
+
+/// `‹` closes a window that begins at a thing, shows the list of the only one, and ends at Home.
+#[test]
+fn up_is_one_level() {
+    let shows = |d: &Desk| match up(d) {
+        Up::Home => None,
+        Up::Does { act: did, shows } => Some((act(d.clone(), did), shows)),
+    };
+    let (back, page) = shows(&with_letter(PHONE)).expect("not at a root");
+    assert_eq!((&back, page), (&todo(), Todo(0)));
+    let (list, page) = shows(&back).expect("not at a root");
+    assert_eq!((list.around(&Todos), page), (vec![Todos, Todo(0)], Todos));
+    assert_eq!(up(&list), Up::Home);
+    // Only the letter's window is left: it shows its list.
+    let letter = close(&with_letter(PHONE), Todo(0));
+    let (mail, page) = shows(&letter).expect("not at a root");
+    assert_eq!((mail.around(&Mail), page), (vec![Mail, Letter(1)], Mail));
+}
+
+/// The note's table of what Back does.
+#[test]
+fn a_step_is_what_comes_or_goes_in_sight() {
+    let enters = |did: Act<Pg>, before: Option<&Desk>, from: &Desk, size: Size| {
+        let to = act(from.clone(), did.clone());
+        entry(&did, before, from, &to, size, &M)
+    };
+    let near = |d: &Desk, from: Pg, size: Size| spot(d, &from, size, &M);
+    let mention = |d: &Desk, from: Pg, to: Pg, size: Size| Act::Go {
+        from,
+        to,
+        spot: near(d, from, size),
+    };
+    let start = todo();
+    let letter = with_letter(WIDE);
+    // A mention, and Take out, also where every page was in sight before.
+    assert_eq!(
+        enters(
+            mention(&start, Todo(0), Letter(1), WIDE),
+            None,
+            &start,
+            WIDE
+        ),
+        Entry::Push
+    );
+    let out = Act::TakeOut {
+        page: Todo(0),
+        spot: near(&start, Todo(0), WIDE),
+    };
+    assert_eq!(enters(out, None, &start, WIDE), Entry::Push);
+    // × to what the entry before shows, and to anything else.
+    let back = Act::Close(Letter(1));
+    assert_eq!(
+        enters(back.clone(), Some(&start), &letter, WIDE),
+        Entry::Back
+    );
+    assert_eq!(enters(back, None, &letter, WIDE), Entry::Push);
+    assert_eq!(
+        enters(Act::Close(Todo(0)), Some(&start), &letter, WIDE),
+        Entry::Push
+    );
+    // A name in the path: a step on a phone, and none where both are in sight.
+    let up = |size| mention(&start, Todo(0), Todos, size);
+    assert_eq!(enters(up(PHONE), None, &start, PHONE), Entry::Push);
+    assert_eq!(enters(up(WIDE), None, &start, WIDE), Entry::Replace);
+    let list = Desktop::new(&Todos);
+    assert_eq!(enters(up(PHONE), Some(&list), &start, PHONE), Entry::Back);
+    // ↓ and a line are no steps, though a page or a window goes.
+    let next = Act::Turn {
+        from: Todo(0),
+        to: Todo(1),
+    };
+    assert_eq!(enters(next, None, &start, PHONE), Entry::Replace);
+    let push = picture(&start, WIDE, &M).lines[0].pulled(Pull::Off(Side::First));
+    assert_eq!(
+        enters(push.expect("it moves"), None, &start, WIDE),
+        Entry::Replace
+    );
+    // The third press of the note's phone: the todo, its letter, and the todo the letter names.
+    let named = |size| mention(&letter, Letter(1), Todo(0), size);
+    assert_eq!(
+        enters(named(PHONE), Some(&start), &letter, PHONE),
+        Entry::Push
+    );
+    assert_eq!(
+        enters(named(WIDE), Some(&start), &letter, WIDE),
+        Entry::Replace
     );
 }
 

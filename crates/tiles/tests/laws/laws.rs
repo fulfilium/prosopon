@@ -3,8 +3,8 @@
 
 use proptest::prelude::*;
 use tiles::{
-    Act, At, Between, Desktop, Divider, Drawn, Home, Place, Pull, Rect, Room, Side, act, load,
-    picture, save, spot,
+    Act, At, Between, Desktop, Divider, Drawn, Home, Place, Pull, Rect, Room, Side, Up, act, load,
+    picture, save, spot, up,
 };
 
 use super::page::{Pg, pages, way};
@@ -327,6 +327,25 @@ proptest! {
         } else if let Some(goes) = goes.filter(|_| after.windows().count() == d.windows().count() && !begins(&d).contains(&begins(&after)[0])) {
             prop_assert!(picture(&d, size, &m).out.contains(&goes) || after.around(&goes) != d.around(&goes));
         }
+    }
+
+    /// `‹` goes one level up and says where, and from everywhere it comes to Home.
+    #[test]
+    fn up_says_what_it_shows((d, _, _) in desks()) {
+        let mut d = d;
+        for _ in 0..200 {
+            match up(&d) {
+                Up::Home => {
+                    prop_assert_eq!(way(*d.focused()).len(), 1);
+                    return Ok(());
+                }
+                Up::Does { act: did, shows } => {
+                    d = act(d, did);
+                    prop_assert_eq!(*d.focused(), shows);
+                }
+            }
+        }
+        prop_assert!(false, "it never came to Home");
     }
 
     /// An act on a page that is not open does nothing.

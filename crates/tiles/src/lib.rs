@@ -10,6 +10,7 @@
 mod act;
 mod desktop;
 mod divider;
+mod entry;
 mod home;
 mod layout;
 mod measures;
@@ -22,10 +23,12 @@ mod running;
 mod spot;
 mod stretch;
 mod tree;
+mod up;
 
 pub use act::{Act, Between, Room, Slide, Spot, To, act};
 pub use desktop::{Desktop, Saved, Unfit, load, save};
 pub use divider::{Divider, Drawn, Pull};
+pub use entry::{Entry, entry};
 pub use home::application;
 pub use measures::Measures;
 pub use page::{Address, Home, Page, Ratio, Shape, Share};
@@ -35,3 +38,4 @@ pub use px::{Axis, Px, Rect, Side, Size};
 pub use running::{Fate, Running, Wanted, kept};
 pub use spot::spot;
 pub use tree::Line;
+pub use up::{Up, up};
