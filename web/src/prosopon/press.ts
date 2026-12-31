@@ -51,7 +51,7 @@ const hearers = new Map<Element, (words: string) => boolean>()
 
 // A key that types a sign with AltGr holds Control and Alt on some systems, and is a sign all the same.
 const typing = (ev: KeyboardEvent): boolean => ev.getModifierState("AltGraph")
-// On an Apple keyboard the Command key makes the chords of Control.
+// On an Apple keyboard the Command key makes the chords of Control. The two together are the system's.
 const apple = (): boolean => /^(Mac|iP)/.test(navigator.platform)
 const chord = (ev: KeyboardEvent): boolean => (ev.ctrlKey || (ev.metaKey && apple())) && !typing(ev)
 
@@ -62,7 +62,7 @@ const struck = (ev: KeyboardEvent): string => [moment(ev.timeStamp), ev.repeat ?
 // no sign. A sign with Control can need Shift to be typed. And a composition's keys: Safari says the one that ends it
 // after the composition, which only the code 229 tells.
 const browsers = (ev: KeyboardEvent): boolean =>
-  ev.isComposing || ev.keyCode === 229 || (ev.metaKey && !apple()) || (ev.altKey && !typing(ev)) || (ev.shiftKey && ((chord(ev) && /^\p{L}$/u.test(ev.key)) || ev.key.length > 1 || ev.key === " "))
+  ev.isComposing || ev.keyCode === 229 || (ev.metaKey && (!apple() || ev.ctrlKey)) || (ev.altKey && !typing(ev)) || (ev.shiftKey && ((chord(ev) && /^\p{L}$/u.test(ev.key)) || ev.key.length > 1 || ev.key === " "))
 
 // Escape in a field, which the field has only if it takes it, and says so by preventing it: it is heard on its way up.
 const rising = (ev: KeyboardEvent): boolean => ev.key === "Escape" && ev.target instanceof Element && ev.target.matches(":read-write")

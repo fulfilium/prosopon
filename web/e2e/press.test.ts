@@ -226,7 +226,8 @@ scene("on an Apple keyboard Command makes the chords of Control, and one that no
   await page.click("#field");
   await chord("k", "metaKey: true");
   await chord("c", "metaKey: true");
-  assert.deepEqual(await heard(), ["page Ctrl k", "page's c"]);
+  await chord("k", "metaKey: true, ctrlKey: true");
+  assert.deepEqual(await heard(), ["page Ctrl k", "page's c", "page's k"]);
 });
 
 scene("a stroke given with no key is heard by who a key would be, past a focused field, and not under a layer", async () => {
