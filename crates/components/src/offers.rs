@@ -633,8 +633,10 @@ impl<M: Clone + 'static> Keys<M> {
         sheet.drawn(self.turned(Now::REST), || {
             let all = self.rows().into_iter().enumerate().map(|(n, row)| {
                 let ways = row.keys.iter().map(|way| {
-                    let keys: Vec<String> = way.iter().map(|key| key.words()).collect();
-                    view! { Span "key" [keys.join(" ")] }
+                    let keys = way.iter().enumerate().map(|(n, &key)| {
+                        view! { Span [(n > 0).then_some(" "), key.keycap()] }
+                    });
+                    view! { Span "key" [keys.collect::<Vec<_>>()] }
                 });
                 let refused = row.can.err();
                 let does = |f: &Handler<_, _>| Go::Press(When::Release, f.clone());
@@ -771,7 +773,7 @@ fn named<A, M: 'static>(offer: &Offer<A>) -> Node<M> {
     let key = offer
         .keys
         .first()
-        .map(|key| view! { Span "key" [key.words()] });
+        .map(|&key| view! { Span "key" [key.keycap()] });
     view! { Span "keys-named" [key, view! { Span [offer.verb.says] }] }
 }
 
