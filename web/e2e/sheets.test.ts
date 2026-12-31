@@ -228,7 +228,7 @@ phone.scene("a row of the panel opens another page, and the panel leaves from wh
   assert.ok(await page.evaluate<boolean>(`document.querySelector("[data-head]").getBoundingClientRect().bottom < ${hung}`), "the new page's bar is lower than the old one's");
 });
 
-phone.scene("the bar and the foot are free under a panel: a press, a key, Tab, and a sheet over it", async () => {
+phone.scene("the bar and the foot are free under a panel: a press, Tab, and a sheet over it", async () => {
   for (const size of [PHONE, DESK]) {
     await open(size);
     await page.clickNode(BAR);
