@@ -187,6 +187,8 @@ The laws are tests in `crates/tiles/tests/laws/`, over random trees that are nes
 
 # Part 2: the application and the desk
 
+This part describes what is built today. [`windows.md`](windows.md) is the design that takes its place.
+
 ## What it means
 
 Three facts were one value before this:
