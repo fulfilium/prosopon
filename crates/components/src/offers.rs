@@ -247,7 +247,7 @@ impl<M: 'static> Offers<M> {
     }
 }
 
-/// Writes [`Offers`]: each [`Verb`](crate::Verb) with its [`Can`](crate::Can), a `Result` of a message or why not, or
+/// Writes [`Offers`]. Each [`Verb`](crate::Verb) stands with its [`Can`](crate::Can), a `Result` of a message or why not, or
 /// the list that its second key chooses from.
 ///
 /// ```
@@ -405,7 +405,7 @@ impl Keyboard {
         self.letters
     }
 
-    /// The message of the action that was pressed, for the page's `update` to go on with, if it was one.
+    /// The message of an action, if one was pressed. The page's `update` goes on with it.
     pub fn heard<M>(&mut self, pressed: Pressed<M>) -> Option<M> {
         match pressed.0 {
             Did::Act(m, path) => {
@@ -480,7 +480,7 @@ struct Here<'a, M> {
 }
 
 impl<M: Clone + 'static> Keys<M> {
-    /// Every action, the nearest first, with the keys that are heard for it now: what a palette or a menu draws.
+    /// Every action, the nearest first. Each has the keys that are heard for it now, as a palette or a menu shows it.
     #[must_use]
     pub fn rows(&self) -> Vec<Row<'_, M>> {
         self.offers.rows()
@@ -496,13 +496,28 @@ impl<M: Clone + 'static> Keys<M> {
     /// The action as a button, or why it cannot be done now; nothing where the page does not have the action.
     #[must_use]
     pub fn button(&self, verb: Verb) -> Option<Node<M>> {
-        self.offers
-            .at(verb)
-            .map(|offer| self.drawn(&[], offer, verb.says))
+        self.button_as(verb, verb.says, When::Release)
     }
 
-    /// `el` does the action when it is pressed, and says why when it cannot be done now. For a part that is no button in
-    /// words, such as a picture.
+    /// The button with what it shows, and when a finger's press acts. The keys act as they go down.
+    ///
+    /// ```
+    /// # use components::{Keys, Shows, Verb};
+    /// # use viewtree::{Node, Stroke::{Char, Enter}, When, view};
+    /// const LOOP: Verb = Verb::new("Loop", &[Char(' '), Enter]);
+    /// fn disc<M: Clone + 'static>(keys: &Keys<M>, sounds: bool) -> Option<Node<M>> {
+    ///     let (words, when) = if sounds { ("Close the loop", When::Down) } else { ("Record", When::Release) };
+    ///     keys.button_as(LOOP, Shows::drawn(words, vec![view! { Span "disc" [] }]), when)
+    /// }
+    /// ```
+    #[must_use]
+    pub fn button_as(&self, verb: Verb, shows: impl Into<Shows>, when: When) -> Option<Node<M>> {
+        let offer = self.offers.at(verb)?;
+        Some(self.drawn(&[], offer, shows, when))
+    }
+
+    /// `el` does the action when it is pressed. It says why when the action cannot be done now. For an area that is no button,
+    /// such as half of a slide.
     #[must_use]
     pub fn presses(&self, el: El<M>, verb: Verb) -> El<M> {
         match self.offers.at(verb) {
@@ -511,8 +526,8 @@ impl<M: Clone + 'static> Keys<M> {
         }
     }
 
-    /// What the last press left: the keys that can follow it, or why its action could not be done. A reason goes after a
-    /// few seconds, or at the next press. It takes no room while there is nothing to say.
+    /// What the last press left to say. It is the keys that can follow it, or why its action could not be done. A reason
+    /// goes after a few seconds, or at the next press. It takes no room while there is nothing to say.
     #[must_use]
     pub fn said(&self) -> Node<M> {
         let told = match &self.keyboard.now {
@@ -523,7 +538,7 @@ impl<M: Clone + 'static> Keys<M> {
                     let words = path.iter().map(|verb| verb.says).collect::<Vec<_>>();
                     let next = offers.0.iter().map(|offer| {
                         let shows = Shows::drawn(offer.verb.says, vec![named(offer)]);
-                        self.drawn(path, offer, shows)
+                        self.drawn(path, offer, shows, When::Release)
                     });
                     Some((
                         "after".to_owned(),
@@ -565,7 +580,7 @@ impl<M: Clone + 'static> Keys<M> {
             (!after).then(|| view! { Div "keys-few" [few.collect::<Vec<_>>()] }),
             self.offers.at(Verb::HELP).map(|help| {
                 let shows = Shows::drawn(Verb::HELP.says, vec![named(help)]);
-                self.drawn(&[], help, shows)
+                self.drawn(&[], help, shows, When::Release)
             }),
         ] }
     }
@@ -705,11 +720,17 @@ impl<M: Clone + 'static> Keys<M> {
         (self.say)(Pressed(Did::Keyboard(self.keyboard.with(now))))
     }
 
-    fn drawn(&self, path: &[Verb], offer: &Offer<M>, shows: impl Into<Shows>) -> Node<M> {
+    fn drawn(
+        &self,
+        path: &[Verb],
+        offer: &Offer<M>,
+        shows: impl Into<Shows>,
+        when: When,
+    ) -> Node<M> {
         match &offer.can {
             Can::Not(why) => crate::button_unavailable(shows, why.as_str()),
             Can::Now(_) | Can::Then(_) => {
-                let go = Go::Press(When::Release, self.does(path, offer));
+                let go = Go::Press(when, self.does(path, offer));
                 Tone::Quiet.tap(&shows.into(), go, |e| e.shortcuts(&offer.keys))
             }
         }
