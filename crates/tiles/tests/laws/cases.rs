@@ -6,7 +6,7 @@ use tiles::{
     entry, parse, picture, print, spot, up,
 };
 
-use super::page::Pg::{self, Ask, Letter, Mail, Part, Todo, Todos};
+use super::page::Pg::{self, Ask, Letter, Mail, Part, Step, Todo, Todos};
 use super::page::{M, PHONE, WIDE, size};
 use super::walks::{Desk, forest, kept};
 
@@ -126,6 +126,17 @@ fn a_todo_taken_out_stands_beside_its_list() {
         go(&eight, Todos, Todo(1), WIDE).around(&Todos),
         [Todos, Todo(1)]
     );
+}
+
+/// A press that passes a page of another window moves that window, or the page would stand twice.
+#[test]
+fn a_press_over_another_window_moves_the_window_between() {
+    let step = take_out(&go(&todo(), Todo(0), Step(0), WIDE), Step(0), WIDE);
+    let two = close(&take_out(&step, Todo(0), WIDE), Todos);
+    assert_eq!(two.around(&Step(0)), [Step(0)]);
+    let up = go(&two, Step(0), Todos, WIDE);
+    assert_eq!(up.around(&Todos), [Todos, Todo(0), Part(0)]);
+    assert_eq!(up.around(&Step(0)), [Step(0)]);
 }
 
 /// Picture 9: the right half has one window above the other, and is then dragged wider than high.

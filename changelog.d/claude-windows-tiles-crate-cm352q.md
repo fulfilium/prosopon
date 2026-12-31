@@ -1,0 +1,3 @@
+# Changelog
+
+- Breaking: `tiles` holds a desktop of windows and no longer a desk of panes, as `docs/windows.md` describes. A window is a place in one application, a page stands once, and `picture` draws the desktop in a rectangle. To upgrade, make a `Desktop` in the place of the `Desk` and `Policy`, send a pressed link as `Act::Go` and a press in Home as `Act::Open`, both with the `Spot` that `spot` answers, draw what `picture` answers in the place of `arrange`, delete `Page::opens`, and let `Address::print` hold no `~`. Kept desks do not load, and a kept address opens the page before its `~`.

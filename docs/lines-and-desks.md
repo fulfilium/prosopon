@@ -1,6 +1,6 @@
 # A line is a thing you move, and an application is not a desk
 
-A design note for `crates/tiles`, `crates/tileshost` and the host in `web/src/prosopon/tiles.ts`. Part 1 is about the line between two panes. Part 2 is about applications and the desk, and builds on part 1. Both are built. The pictures of part 1 are taken from the page of `crates/prosopon-tiles`, except the last one. That one and the pictures of part 2 are drawn: [`lines-and-desks/drawings.typ`](lines-and-desks/drawings.typ) makes them.
+A design note for `crates/tiles`, `crates/tileshost` and the host in `web/src/prosopon/tiles.ts`. Part 1 is about the line between two panes. Part 2 is about applications and the desk, and builds on part 1. Both were built. `crates/tiles` has since taken the form of [`windows.md`](windows.md), which says there what of this note stays; the page and its host are still as described here. The pictures of part 1 are taken from the page of `crates/prosopon-tiles`, except the last one. That one and the pictures of part 2 are drawn: [`lines-and-desks/drawings.typ`](lines-and-desks/drawings.typ) makes them.
 
 ## The answer in short
 
