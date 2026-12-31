@@ -3,9 +3,10 @@
 use crate::node::{Moment, Node};
 use crate::part_view as view;
 
-/// One press of a key, with Control or with no other key held. What Shift types is a character of its own.
+/// One press of a key, with Control (on an Apple keyboard, also Command) or with no other key held. What Shift types is
+/// a character of its own.
 ///
-/// A space is `Char(' ')`. A press with Alt, with the Command or Windows key, or of a named key with Shift is the
+/// A space is `Char(' ')`. A press with Alt, with the Windows key, or of a named key with Shift is the
 /// browser's, so there is no value for one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Stroke {
@@ -111,7 +112,7 @@ impl Stroke {
         }
     }
 
-    /// The key as a person reads it on a keyboard.
+    /// The key as a person reads it on a keyboard that is not Apple's; [`Stroke::keycap`] draws it for both.
     #[must_use]
     pub fn words(self) -> String {
         self.names().1

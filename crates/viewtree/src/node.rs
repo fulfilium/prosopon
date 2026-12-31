@@ -1153,8 +1153,9 @@ impl<M: 'static> El<M> {
         self.on(Listener::Files(Handler::new(data, f)))
     }
 
-    /// Hears each key pressed on the page that no field and no focused control keeps for itself; with Control, in a field
-    /// too. The elements the focus is in are asked first, from the inside out, and then the others in their order.
+    /// Hears each key pressed on the page that no field and no focused control keeps for itself. A chord with Control or
+    /// an Apple keyboard's Command is heard in a field too, and so is an Escape that the field did not take. The elements
+    /// the focus is in are asked first, from the inside out, and then the others in their order.
     #[must_use]
     pub fn strokes(self, f: impl Fn(Struck) -> Option<M> + 'static) -> Self {
         self.on(Listener::Stroke(Handler::new((), |(), s| s).map(f)))

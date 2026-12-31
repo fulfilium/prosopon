@@ -132,13 +132,13 @@ pub enum Keyed {
     Digits { most: Option<NonZeroU16> },
 }
 
-/// What a field takes, when `Enter` and `Escape` are not the page's: it hears only what is typed.
+/// What a field takes when the page does not hear its `Enter` and `Escape`: only what is typed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unkeyed {
     /// Words over lines: one line high when empty, growing with its content to `most` lines and then scrolling. `Enter`
     /// starts a new line.
     Lines { most: NonZeroU8 },
-    /// One of these days, picked in the browser's own date input. `Enter` and `Escape` are its date picker's.
+    /// One of these days, picked in the browser's own date input. `Enter` is its date picker's.
     Day(Days),
 }
 
@@ -213,8 +213,8 @@ impl Said {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Typed(pub String);
 
-/// What a person did in a field of a [`Keyed`] kind. A key held with Ctrl, Meta or Shift is not heard, and the browser
-/// keeps its own effect for it. A heard `Enter` or `Escape` has no effect of the browser's: a `Search` is not cleared by
+/// What a person did in a field of a [`Keyed`] kind. A key held with Ctrl, Meta or Shift is not heard, and keeps the
+/// browser's own effect unless an action of the page has it. A heard `Enter` or `Escape` has no effect of the browser's: a `Search` is not cleared by
 /// `Escape` unless the page clears it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Heard {
