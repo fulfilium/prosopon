@@ -153,7 +153,11 @@ export namespace tiles {
   const pagesOf = <L>(x: Drawing<L> | null): string => JSON.stringify(x?.tiles.map(t => [t.key, t.leaf]) ?? [])
 
   const restyle = (e: HTMLElement, was: placing.Style, style: placing.Style): placing.Style => {
-    for (const name of placing.PLACING) if (style[name] !== was[name]) e.style.setProperty(name, style[name])
+    // An element that stops being placed, hidden or alone, keeps nothing that was written on it for that place.
+    const leaves = was.left !== "" && style.left === ""
+    if (leaves) e.removeAttribute("style")
+    const had = leaves ? placing.UNPLACED : was
+    for (const name of placing.PLACING) if (style[name] !== had[name]) e.style.setProperty(name, style[name])
     return style
   }
 
