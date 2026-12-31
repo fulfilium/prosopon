@@ -38,7 +38,7 @@ supplies.
   loop, the host with its drain and subscriptions, the timing measure, and the handlers of the
   effects that need nothing of an application (`effects.ts`: `Get`, `Post`, `Timer`, `Focus`,
   `Scroll`, `Copy`, `Toast`, `Mark`). Sources are listened to in `sources.ts`: `At`
-  (through a clock port), `Frames`, `Stream` and `Keys`, and for a page that writes, its store and
+  (through a clock port), `Frames` and `Stream`, and for a page that writes, its store and
   the notice of its newest undoable write (`sources.page`). `device.ts` keeps roots on the device, and
   the things they rest on: what no root names is removed. The effect `Keep` adds roots and takes away those they
   replace, in one write; `Forget` empties the set; and the source `Device` tells what this tab or another added and
@@ -215,8 +215,7 @@ the program expects is a case of its `T`. A function that throws, or answers wit
 console tells it, and the program hears `Unreached`. A stream of the application's own
 comes from a `Waits<W, T>`, and `sources.says` gives the script the function that says a `T` and whose
 it is: `Person` for what the person drove, which the page shows at once.
-`sources.keys` listens for the keys a `Keys` source names, since which keys a page wants is its own and
-how a browser reports one is not. A framework wrapper over those would only call a port, so they stay out.
+A framework wrapper over those would only call a port, so they stay out.
 
 An application fixes the generic parameters once, in aliases; the example's are in
 `crates/prosopon-example/src/lib.rs`.
@@ -309,8 +308,8 @@ compiles a document whole, so an error leaves no other page to show.
 `Own::Pages`; the page's script performs it with `typeset.read("notes")`, and the program reads that
 answer once into a `Deck`: the count of pages and the notes of each. The model is the deck and the place in it (a `Place` holds its
 deck's last index, so next and back are total). A slide is a block keyed by its page's number.
-The program listens to the keys through a `Keys` source, one slot for each view so a key's frame
-says which view it was pressed in. The address holds the slide: the page reads `location.hash` as
+What can be done is said once for each view, in `Model::offers` (`components::Offers`): the keys, the buttons, the
+presenter's line of keys and the sheet for `?` are read from it. The address holds the slide: the page reads `location.hash` as
 the program's flags and, when the address moves, as an `Input::Moved`; the program writes it
 back with `Effect::Replace`. The presenter's view is laid out by the page's CSS: `tiles` arranges
 separate pages, and nothing in `web/src/prosopon/` draws one. The scene `web/e2e/slides.test.ts`

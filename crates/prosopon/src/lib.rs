@@ -31,6 +31,6 @@ pub use never::Never;
 pub use opened::{Nothing, Opened};
 pub use reply::Reply;
 pub use slot::Slot;
-pub use sub::{Listening, Listens, Sub, at, device, frames, hold, keys, stream, watch};
+pub use sub::{Listening, Listens, Sub, at, device, frames, hold, stream, watch};
 pub use url::{component, search};
 pub use waits::{Waits, says};

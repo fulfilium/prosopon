@@ -39,7 +39,7 @@ impl World for Book {
         json!({ "now": now }).to_string()
     }
 
-    fn acts(&self, Ada: Ada, does: &Does) -> Vec<Deed<Msg, Never>> {
+    fn acts(&self, Ada: Ada, does: &Does) -> Vec<Deed<Msg>> {
         match does {
             Write(words) => vec![
                 Deed::Tells(Msg::Typed((*words).to_owned())),

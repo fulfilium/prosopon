@@ -17,7 +17,7 @@ import init, { SlidesPage, SlidesSheets } from "./slides.js"
 
 // What the host tells the program.
 type In = Input<never, Handle, Handle, Handle>
-type Source = Sub<never, never>
+type Source = Sub<never>
 
 // The typesetter and the fonts the deck names, which the build puts in `typst/` beside the page.
 const here = (path: string): URL => new URL(path, import.meta.url)

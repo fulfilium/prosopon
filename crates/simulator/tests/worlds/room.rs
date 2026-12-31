@@ -256,11 +256,10 @@ impl Hosted for Room {
 
 impl Listening for Sub {
     type Local = Never;
-    type Key = Never;
     type From = Side;
     type Way = usize;
 
-    fn source(self) -> Listens<Never, Never, Side, usize> {
+    fn source(self) -> Listens<Never, Side, usize> {
         Listens::Store {
             source: self.source,
             way: self.read,
@@ -301,7 +300,7 @@ impl World for Post {
         json!({ "who": who, "run": format!("{nth:064x}"), "device": held }).to_string()
     }
 
-    fn acts(&self, _: Side, act: &Do) -> Vec<Deed<Msg, Never>> {
+    fn acts(&self, _: Side, act: &Do) -> Vec<Deed<Msg>> {
         vec![Deed::Tells(match *act {
             Do::Sits => Msg::Sit,
             Do::Writes(words, at) => Msg::Write(words, at),

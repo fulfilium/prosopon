@@ -39,8 +39,8 @@ impl Asking for Never {
 }
 
 /// One source of a program, in the words of the interpreter.
-pub enum Listens<Local, Key, From, Way> {
-    Sub(Sub<Local, Key, From>),
+pub enum Listens<Local, From, Way> {
+    Sub(Sub<Local, From>),
     /// A source of the page's store. `way` is what the program says beside it of how its letters travel.
     Store {
         source: Source<Vec<Given>>,
@@ -57,34 +57,31 @@ pub enum Listens<Local, Key, From, Way> {
 /// What a program listens to. A program whose sources are a sum gives each of them its meaning here.
 pub trait Listening {
     type Local: Clone;
-    type Key: Clone + Ord + Serialize;
     /// The address of a stream, or of a mailbox.
     type From: Clone + PartialEq;
     /// What the program says of how the letters of its store travel, beside each source of it.
     type Way;
 
-    fn source(self) -> Listens<Self::Local, Self::Key, Self::From, Self::Way>;
+    fn source(self) -> Listens<Self::Local, Self::From, Self::Way>;
 }
 
-impl<L: Clone, K: Clone + Ord + Serialize, F: Clone + PartialEq> Listening for Sub<L, K, F> {
+impl<L: Clone, F: Clone + PartialEq> Listening for Sub<L, F> {
     type Local = L;
-    type Key = K;
     type From = F;
     type Way = Never;
 
-    fn source(self) -> Listens<L, K, F, Never> {
+    fn source(self) -> Listens<L, F, Never> {
         Listens::Sub(self)
     }
 }
 
 impl Listening for Source<Vec<Given>> {
     type Local = Never;
-    type Key = Never;
     /// A path.
     type From = String;
     type Way = ();
 
-    fn source(self) -> Listens<Never, Never, String, ()> {
+    fn source(self) -> Listens<Never, String, ()> {
         Listens::Store {
             source: self,
             way: (),
@@ -94,11 +91,10 @@ impl Listening for Source<Vec<Given>> {
 
 impl Listening for Never {
     type Local = Never;
-    type Key = Never;
     type From = Never;
     type Way = Never;
 
-    fn source(self) -> Listens<Never, Never, Never, Never> {
+    fn source(self) -> Listens<Never, Never, Never> {
         match self {}
     }
 }
@@ -113,7 +109,6 @@ type Heard<W> = <W as World>::Hears;
 pub(crate) type Body<W> = <Told<W> as Asking>::Body;
 pub(crate) type Own<W> = <Told<W> as Asking>::Own;
 pub(crate) type Local<W> = <Heard<W> as Listening>::Local;
-pub(crate) type Key<W> = <Heard<W> as Listening>::Key;
 pub(crate) type From<W> = <Heard<W> as Listening>::From;
 pub(crate) type Way<W> = <Heard<W> as Listening>::Way;
 /// What the program of `W` knows.
@@ -216,11 +211,7 @@ pub trait World: Clone {
     fn flags(&self, who: Self::Who, held: &Device, now: i64, nth: usize) -> String;
 
     /// What `act` is to the program, one after the other.
-    fn acts(
-        &self,
-        who: Self::Who,
-        act: &Self::Act,
-    ) -> Vec<Deed<<Self::Page as Program>::Msg, Key<Self>>>;
+    fn acts(&self, who: Self::Who, act: &Self::Act) -> Vec<Deed<<Self::Page as Program>::Msg>>;
 
     /// Whose device `who` uses. Pages of one device hold the same things.
     fn device(&self, who: Self::Who) -> Self::Who {

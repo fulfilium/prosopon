@@ -60,7 +60,7 @@ impl World for Relay {
         json!({ "who": who.side(), "run": run, "keys": keys, "device": held }).to_string()
     }
 
-    fn acts(&self, _: Who, Write(words): &Write) -> Vec<Deed<Msg<Letters>, Never>> {
+    fn acts(&self, _: Who, Write(words): &Write) -> Vec<Deed<Msg<Letters>>> {
         vec![
             Deed::Tells(Msg::Act(Act::Typed((*words).to_owned()))),
             Deed::Tells(Msg::Act(Act::Send)),

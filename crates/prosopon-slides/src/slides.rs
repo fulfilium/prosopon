@@ -19,7 +19,7 @@ impl Program for Slides {
     type Effect = Effect;
     type Flags = Address;
     type Slot = Slot;
-    type Sub = prosopon::Sub<Never, Never>;
+    type Sub = prosopon::Sub<Never>;
 
     fn init(address: Address) -> (Model, Vec<Effect>) {
         Model::start(&address)

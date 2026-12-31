@@ -6,3 +6,6 @@
 - Breaking: `components::Tone::keyed` is gone. Name the action once in the page's `Offers`, draw it with `keys.button(verb)`, and put `keys.hears` on the page's outermost element.
 - A `toggle` with `Role::Switch` that is as wide as its column has its track at the column's end, under its thumb.
 - The catalogue no longer prints the laws that the parts' tests state; `cargo run -p catalogue -- <crate>` does.
+- `prosopon-slides` says what can be done once: `?` lists it with its keys, the presenter has a line of keys, and a press that cannot move says why.
+- Breaking: `prosopon::Sub::Keys`, `prosopon::keys` and `sources.keys` are gone, and with them the parameter `K` of `Sub`, `Listening` and `Listens`. Write `Sub<L, W>`, and hear keys in the view with `components::Offers`, or with `El::strokes` for a page that lists none.
+- Breaking: `simulator::Deed` has no parameter `Key`, and `simulator::Listening` no type `Key`. Write `Deed<Msg>`, and `Deed::Presses(Stroke::Char(' '))` for a key that the drawn page hears.

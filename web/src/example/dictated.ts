@@ -4,7 +4,7 @@
 import type { Input, Sub } from "../wire/generated/prosopon"
 import type { Handle } from "../wire/generated/viewtree"
 
-export type Written = Extract<Sub<never, never>, { readonly type: "Stream" }>
+export type Written = Extract<Sub<never>, { readonly type: "Stream" }>
 type Piece = { readonly type: "More"; readonly words: string } | { readonly type: "End" }
 type Heard = Extract<Input<never, Handle, Handle, Handle>, { readonly type: "Heard" | "Lost" }>
 type Writer = { readonly says: (piece: Piece) => void; readonly lost: () => void }

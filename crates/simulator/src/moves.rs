@@ -3,6 +3,7 @@ use std::ops::Range;
 use proptest::prelude::*;
 use prosopon::{Keeping, Never};
 use serde::Serialize;
+use viewtree::Stroke;
 use viewtree::gap::Unkept;
 
 /// One thing that happens to a system. A move that names what is not there, as a parcel that arrived already or a page
@@ -60,11 +61,11 @@ pub enum Parcel<Who> {
 
 /// What an act of a person is to the program.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Deed<Msg, Key> {
+pub enum Deed<Msg> {
     /// They used a control, whose handler makes this message.
     Tells(Msg),
-    /// They pressed a key of [`Sub::Keys`](prosopon::Sub::Keys).
-    Presses(Key),
+    /// They pressed a key, which the page as it is drawn hears ([`El::strokes`](viewtree::El::strokes)).
+    Presses(Stroke),
     /// They pressed Undo on the newest notice that offers it.
     Undoes,
     /// They went to this fragment, with a link, by going back or by typing.
