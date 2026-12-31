@@ -91,6 +91,12 @@ export namespace tiles {
     readonly destroy: () => void
   }
 
+  // Where a tile's scroller stood: `at`, its anchor, was `top` on the screen, in a box whose top was `edge`.
+  type Stood = { readonly at: Element; readonly top: number; readonly edge: number; readonly scrolled: number }
+  // Where a hidden page stands again: how far its scroller was, or, where a line was dragged over it, also what stood
+  // still at the press, for the scroller was read at a width it does not come back to.
+  type Left = { readonly type: "Scrolled"; readonly y: scroll.Stood } | { readonly type: "Held"; readonly y: scroll.Stood; readonly stood: Stood }
+
   // A page that runs, and the text it is a part of: another page of one text goes on in it.
   type Tile<L> = {
     page: string
@@ -100,7 +106,7 @@ export namespace tiles {
     // When it was last drawn, by the host's count of drawings; where its page stood as it was hidden, and what in
     // it had the keyboard.
     seen: number
-    y: scroll.Stood
+    left: Left
     focused: Element | null
     // The tile's element, which its page draws into, and its part of the window's layer: never inside the tile, which is
     // a query container, and older engines make such an element the containing block of its fixed children.
@@ -239,7 +245,6 @@ export namespace tiles {
     const edges = (t: Tile<L>, alone: boolean): { readonly top: number; readonly bottom: number } =>
       alone ? { top: 0, bottom: window.innerHeight } : t.root.getBoundingClientRect()
 
-    type Stood = { readonly at: Element; readonly top: number; readonly edge: number; readonly scrolled: number }
     const standing = (t: Tile<L>, alone: boolean): Stood => {
       const at = anchor(t)
       return { at, top: at.getBoundingClientRect().top, edge: edges(t, alone).top, scrolled: (alone ? page_() : t.root).scrollTop }
@@ -257,6 +262,10 @@ export namespace tiles {
       scroller.scrollTop += was.at.getBoundingClientRect().top - to
     }
 
+    // What stood still in each tile when a line was pressed. A drag, there and back or left with Escape, is read from it,
+    // so it moves nothing that was read.
+    const pressed = new Map<Tile<L>, Stood>()
+
     // Makes the DOM the drawing's. A kept tile whose scroller changes (alone, it scrolls the document; beside another, it
     // scrolls itself) or whose width does, as a line is dragged, is restored to where it stood, though the page reflows. A
     // tile hidden keeps where its scroller stood, and stands there again when it is drawn again.
@@ -269,12 +278,14 @@ export namespace tiles {
         const d = drawn(t)
         return t.root.isConnected && t.shown === "Drawn" && d !== undefined && (turns || placeOf(d).width !== t.placed.width)
       }
-      const stood = new Map(live.filter(reflows).map(t => [t, standing(t, was === "Document")]))
+      const stood = new Map(live.filter(reflows).map(t => [t, pressed.get(t) ?? standing(t, was === "Document")]))
       // Those going behind are told first, before this drawing changes the layout.
       for (const t of live)
         if (behind(t)) {
           if (t.shown === "Drawn") {
-            t.y = scroll.stood(t.root, was === "Document" ? page_() : t.root)
+            const y = scroll.stood(t.root, was === "Document" ? page_() : t.root)
+            const stood = pressed.get(t)
+            t.left = stood === undefined ? { type: "Scrolled", y } : { type: "Held", y, stood }
             t.focused = document.activeElement !== null && t.root.contains(document.activeElement) ? document.activeElement : null
           }
           if (show(t, "Hidden")) heard(t)
@@ -306,7 +317,10 @@ export namespace tiles {
       if (!lone() && view.lastElementChild !== lines) view.appendChild(lines)
       for (const e of edits) if (e.type === "Insert") view.insertBefore(e.e, e.before)
       for (const [t, was] of stood) restore(t, was)
-      for (const t of back) scroll.stand(t.root, box(t)(), t.y)
+      for (const t of back)
+        if (t.left.type === "Held" && t.root.contains(t.left.stood.at)) restore(t, t.left.stood)
+        else scroll.stand(t.root, box(t)(), t.left.y)
+      if (!next.lines.some(l => l.held === "Held")) pressed.clear()
       // Told drawn once in the document, a page does what waited (a focus it asked for among it); then what had the
       // keyboard is put back, only where nothing on screen holds it.
       back.forEach(heard)
@@ -389,7 +403,7 @@ export namespace tiles {
         leaf: d.leaf,
         shown: "Drawn",
         seen: drawings,
-        y: "Top",
+        left: { type: "Scrolled", y: "Top" },
         focused: null,
         root: element("div", { class: names.of("tile") }),
         layer: element("div", { class: names.of("tilelayer") }),
@@ -466,6 +480,7 @@ export namespace tiles {
       // No text is selected while the line is dragged.
       p.preventDefault()
       finger = p.pointerId
+      for (const t of live) if (t.shown === "Drawn") pressed.set(t, standing(t, lone()))
       lines.setPointerCapture(p.pointerId)
       window.addEventListener("keydown", escape, true)
     })

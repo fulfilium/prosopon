@@ -143,8 +143,8 @@ app.scene("the keys of a line take it to its ends, the line read stays, and Back
   await app.page.evaluate(`(() => { const t = ${note}; t.scrollTop += ${PARAGRAPHS}[14].getBoundingClientRect().top - t.getBoundingClientRect().top + 3; return true; })()`);
   const top = await app.page.evaluate<string>(read);
   await app.page.press("End");
-  assert.equal(await now("now"), await now("max"));
-  assert.equal(await app.page.evaluate<string>(read), top);
+  assert.equal(await now("now"), await now("max"), "End takes the line to its far end");
+  assert.equal(await app.page.evaluate<string>(read), top, "with the line at its end");
   const set = await now("now");
   await press("The letter it came from");
   await shows(NOTE, LETTER);
@@ -193,6 +193,31 @@ app.scene("a finger takes × up to its edge, though a line stands beside it", as
   } finally {
     await app.page.touchscreen(false);
   }
+  await app.page.viewport(...WIDE);
+});
+
+app.scene("a line dragged over a page until it is out of sight, then left with Escape, leaves the line read", async () => {
+  await app.page.viewport(1440, 900);
+  await open("/note/1");
+  await press("The letter it came from");
+  await shows(NOTE, LETTER);
+  const note = `document.querySelector("#view > .prosopon-tile")`;
+  const read = `${PARAGRAPHS}.find((p) => p.getBoundingClientRect().bottom > ${note}.getBoundingClientRect().top + 40).textContent`;
+  await app.page.evaluate(`${note}.scrollTop = 600; true`);
+  const top = await app.page.evaluate<string>(read);
+  await stands();
+  const [x, y] = await handle();
+  await app.page.pointer("Down", [x, y], "Mouse");
+  // Step by step, as a hand goes, so the note is drawn at each width before it is out of sight.
+  for (let step = 1; step <= 12; step++) {
+    await app.page.pointer("Move", [x - ((x - 10) * step) / 12, y], "Mouse");
+    await frame();
+  }
+  await shows(LETTER);
+  await app.page.press("Escape");
+  await app.page.pointer("Up", [10, y], "Mouse");
+  await shows(NOTE, LETTER);
+  assert.equal(await app.page.evaluate<string>(read), top);
   await app.page.viewport(...WIDE);
 });
 
