@@ -348,6 +348,8 @@ Everything happens on the device. Nothing is sent, so nothing is on its way, is 
 | The page itself is still loading, or the box is out of reach | The page says so inside its window | | |
 | Undone | Back | Escape, or a drag back | Back |
 
+A page whose code cannot be loaded at all has no window yet to say so in: the host is told (`failed`), and the message stands alone in place of the windows. The desktop keeps them, so Back, or a press beside them, draws them again.
+
 ## Before adding a concept
 
 | | `Window`, `points` | `Line` | `Spot` |
