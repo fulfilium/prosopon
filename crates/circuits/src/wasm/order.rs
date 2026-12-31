@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::iter;
 
 use super::bytes::EIGHT;
-use super::rest::Past;
+use super::versions::{self, Versions};
 use super::{Begins, Compiles};
 use crate::circuit::{ClockName, Definition, Table};
 use crate::layer::{Id, Shape};
@@ -27,7 +27,7 @@ pub enum Step {
 pub struct Loop {
     pub places: usize,
     pub steps: Vec<Step>,
-    pub past: Option<Past>,
+    pub versions: Versions,
 }
 
 /// How a tick of one clock is worked out.
@@ -192,16 +192,16 @@ impl Order {
 
     /// The maps at whose runs a loop stops, to go past one, to read what an owner has or to end a sum.
     pub fn maps<S: Set>(&self, table: &Table<S>, looped: &Loop) -> Vec<Lengths> {
-        let past = looped.past.as_ref();
-        let ends_at_rest = |id: &Id| past.is_some_and(|past| past.joined.contains_key(id));
-        let past = past.map(|past| past.runs.clone()).into_iter();
+        let asked = looped.versions.told().into_iter();
+        let asked = asked.flat_map(|whole| whole.owners.asked());
+        let asked = asked.map(|owner| owner.runs.clone());
         let owned = self.owned_in(table, &looped.steps).into_iter();
         let owned = owned.map(|id| self.owned[&id].1.clone());
         let joins = joins(&looped.steps).into_iter();
-        // One that joins all places ends after the loop, unless a run at rest gives it its value.
-        let joins = joins.filter(|(id, _)| table.node(*id).places != 1 || ends_at_rest(id));
+        // One that joins all places ends after the loop.
+        let joins = joins.filter(|(id, _)| table.node(*id).places != 1);
         let joins = joins.map(|(_, runs)| runs);
-        past.chain(owned).chain(joins).collect()
+        asked.chain(owned).chain(joins).collect()
     }
 }
 
@@ -225,12 +225,14 @@ fn steps<S: Compiles>(
     let heard = worth_a_test(table, &all);
     let in_loop = |truth: Id| table.node(truth).places != 1 && over(truth).is_some();
     let stands = |id: Id| over(id).filter(|_| !owned.contains_key(&id));
-    let mut steps = in_order(table, sizes, &heard, |truth| !in_loop(truth), stands);
+    // A loop stands in no test: it asks some truths of one place itself, and tests the others in its rounds.
+    let outside = |id: Id, truth: Id| stands(id).is_none() && !in_loop(truth);
+    let mut steps = in_order(table, sizes, &heard, outside, stands);
     each_loop(&mut steps, &|looped| {
         let layers = layers(&looped.steps).into_iter();
         let inside = layers.map(|id| (id, heard[&id].clone())).collect();
-        looped.steps = in_order(table, sizes, &inside, in_loop, |_| None);
-        looped.past = Past::new(table, &all, owned, roots, looped);
+        looped.steps = in_order(table, sizes, &inside, |_, _| true, |_| None);
+        looped.versions = versions::versions(table, &all, roots, &looped.steps, looped.places);
     });
     steps
 }
@@ -283,18 +285,18 @@ enum Stands {
     InNext,
 }
 
-/// The steps that work out these layers, each inside those of its tests whose truth `tested` takes, and in a loop when `over`
+/// The steps that work out these layers, each inside those of its tests that `tested` takes for it, and in a loop when `over`
 /// says over how many places. A layer comes after the truths of its other tests too, because the loop that it is in tests
 /// them.
 fn in_order<S: Set>(
     table: &Table<S>,
     sizes: &BTreeSet<usize>,
     heard: &BTreeMap<Id, Heard>,
-    tested: impl Fn(Id) -> bool,
+    tested: impl Fn(Id, Id) -> bool,
     over: impl Fn(Id) -> Option<usize>,
 ) -> Vec<Step> {
     let tests = heard.iter().map(|(id, tests)| {
-        let tests = tests.iter().copied().filter(|(truth, _)| tested(*truth));
+        let tests = tests.iter().copied().filter(|test| tested(*id, test.0));
         (*id, tests.collect())
     });
     let opened: BTreeMap<Id, Heard> = tests.collect();
@@ -375,7 +377,7 @@ fn in_order<S: Set>(
                 steps.push(Step::Loop(Loop {
                     places,
                     steps: steps_in,
-                    past: None,
+                    versions: Versions::default(),
                 }));
                 inside = BTreeSet::from([id]);
             }
@@ -500,7 +502,7 @@ fn can_test<S: Set>(table: &Table<S>, sizes: &BTreeSet<usize>, truth: Id, id: Id
 }
 
 /// The layer that a truth has its values from: when all its places have the value of one, that one.
-fn source<S: Set>(table: &Table<S>, truth: Id) -> Id {
+pub fn source<S: Set>(table: &Table<S>, truth: Id) -> Id {
     match table.node(truth).shape() {
         Shape::Each(one, _) if table.node(one).places == 1 => source(table, one),
         Shape::Is

@@ -172,15 +172,20 @@ with its own place is due. In which order it takes them is the set's to say,
 because it is part of the value: the sum of §5 adds down eight lanes, for the sake of a processor, and that order would give
 the letters of a text in disorder.
 
-**A run at rest can be left out**, and the equations say when. A number that decays never arrives at 0, so a circuit that
-wants to sleep says with an `if` from where on it is silent, by a truth of the one that a run belongs to:
-`x[n] = if sounds[key[n]] then … else 0`. Put `false` for that truth in the equations of one tick. The run is at rest at a
-tick at which the truth is false, if each value of it that somebody hears then has become a constant. With `true` it is the
-same: a run whose choices stand the other way round rests while the truth holds. This is asked of one tick and not of a
-history: what a delay gave before does not matter, because what it takes is the constant. So it holds bit
-for bit, and a compiler checks it for each circuit (§8). It works the equations out on constants and assumes nothing of the
-other values. `x * 0` is no constant while `x` is not known: `x` may be infinite or not a number, and below zero it gives
-`-0`. So the `if` stands around the product and not in it.
+**What is wanted only while a truth holds is said with an `if`.** `if t then x else y` is `x` at a tick at which `t` holds
+and `y` at the others, and nothing else: at such a tick the other side has no part in any value. So the equations already
+say when `x` is not wanted, and the language needs no word for it. `every 512th sample then … else x` is a signal that the
+program counts with a delay, and a partial that is silent is `x[n] = if sounds[key[n]] then … else 0`, because a number
+that decays never arrives at 0. A compiled circuit does not work out a side on a truth of the whole circuit where the
+truth does not hold. One on a truth of the owner of a run of places it leaves out where the runs are long or the side is
+large. §8 says what that costs. This is a question about one tick and not about a history: what a delay gave before does
+not matter.
+
+A sum need not walk terms that are all chosen by a truth that is asked: `sum(if t[key[n]] then x[n] else z, n)` is
+`if t[k] then sum(x[n], n) else sum(z, n)`, bit for bit. Here `sum(z, n)` is `-0` where `z` is `-0`, for a sum of no terms
+is `-0`, and `+0` where `z` is `0` and the run has places. The compiler finds which it is with the code of the run, and
+assumes nothing of the other values. `x * 0` is no constant while `x` is not known: `x` may be infinite or not a number,
+and below zero it gives `-0`. So the `if` stands around the product and not in it.
 
 A list whose keys a store decides, such as the rows of a page, is not this. It is `Keyed`, in Rust, and stays there.
 
@@ -361,9 +366,9 @@ once, or at many places, in how many the change of one equation parts some delay
 many a change of the inputs is heard at a delay exactly when its delay says, and how many have a run of one place beside
 longer ones, for each set, because a circuit that does none of these proves little. Another counts, for the compiler, how
 many of them test a truth in a loop, and how many join all places of a loop, several runs of them, or the runs of two maps.
-A third counts how many have a loop that goes past runs at rest (§8): 89 of 500. In 66 of these some run falls asleep, in
-79 one stays asleep from one tick to the next and in 60 one wakes. 87 leave the constant in what a delay keeps, 25 in the
-sum of a run at rest and 45 in a sum of more than that, and 31 have a run without a place.
+A third counts how many have a loop that goes past a run for one answer of an owner's truth (§8), in how many such a truth
+turns false, stays and turns true, what the loop leaves there, how many have a run without a place, how many ask a truth of
+the whole circuit and how many work out less of a stretch without going past it.
 
 The law of the text is one for these pairs and not for any two circuits: the text leaves out what §5 says it does, so the sum
 of one value in eight places reads as the sum of it in four.
@@ -575,27 +580,31 @@ there, and reads once what the owners of the places up to the next cut have. So 
 again where another map cuts that run. A map whose sum is taken in the loop needs whole eights alone. To read an owner so,
 the runs that are not empty must have 24 places or more on average (§7), and otherwise each place looks its owner up.
 
-**A loop goes past a run at rest** (§4). It asks the truth of the owner when it comes to the run, before it reads a row.
-When the run is at rest it works nothing out there and reads nothing. The compiler finds the constants with the code of the
-run. It puts the truth into the equations, and works out each layer that hears constants alone. A loop goes past the runs
-of a truth when everything that it leaves is such a constant, or is not heard while the truth is so. It leaves the constants
-in this way:
+**A loop asks a truth once, and has its code for each answer** (§4). A truth of the whole circuit it asks before the
+loop, and a truth of the owner of a run when it comes to the run, before it reads a row. For each answer the compiler puts
+the truth into the equations and works out, with the code of the run, each layer that then hears constants alone: a choice
+on the truth is one of its sides, and a layer that nothing else hears has no instructions. So the rounds of an answer have
+no choice and no test of that truth, and where nothing is left the loop goes past the run. Going past a silent run is this
+rule when all that the loop leaves there is constant.
+
+A constant that is still heard is left in this way:
 
 - A row that stands at one place from tick to tick, which is what a delay keeps and what a later loop hears, gets the
-  constant in the first tick at rest of each block, and so does the sum of a run at rest. After that they hold it. Which
-  runs have it is remembered from tick to tick and not from block to block, so it is no part of the state, and a program
-  that sets the state between two blocks cannot make it wrong.
+  constant in the first of the ticks of one answer that come one after another in a block, after the rounds of the stretch
+  have read what it held. Which answer a stretch had is remembered from tick to tick and not from block to block, so it is
+  no part of the state, and a program that sets the state between two blocks cannot make it wrong.
 - A row of the outputs stands elsewhere at each tick, so it gets the constant at each tick.
-- A sum that also has places of other runs takes the constant once for each eight of the run, without a row to read it
-  from, because a sum of numbers with a fraction depends on how often it takes one.
+- A sum whose terms in a run are all known has its value without a round, at the end of the run. A sum that also has places
+  of other runs takes the constant once for each eight of the run, without a row to read it from, because a sum of numbers
+  with a fraction depends on how often it takes one.
 
-So what is heard afterwards never comes from a stale row. A value that is heard only where the truth holds has no constant
-and needs none: its row keeps what it had, and nobody reads it. A value that is heard elsewhere too, such as an output of
-the `opened` circuit, keeps the loop from going past, unless it is a constant at rest itself.
+A truth is asked only where the answer saves eight vectors of a round or more, or lets the loop go past. A loop asks three
+truths at most on the way to one version of its code, so it has eight at most. Which of them it asks first is the one that
+saves most.
 
-A loop asks for one truth. Two banks with the same number of places can share a loop, and when each has a truth of its own,
-neither is passed. In a run that is awake the truth is known as well, so the rounds there have neither the choice nor a
-test of it.
+A truth that a loop does not ask is tested in its rounds, as the sides of several places are. So a side on a truth of the
+whole circuit that is not wanted still is not worked out: it costs one test for eight places, however many such truths a
+circuit has. A sum of such terms is still added up.
 
 **The bytes have the types of the circuit.** `Compiled<S, F>` keeps the faces of its circuit. For the face at a clock,
 `write` puts an input into the bytes of one tick, and `read` takes an output from them, both by the walk over arrays and
@@ -752,7 +761,8 @@ circuit.
    side of an `if` that no place of the eight needs, and a `sum` is added up in the loop over its places (§8).
 7. Done: a loop goes past a run whose owner is silent (§4, §8). It brought no function, no type and no construct: the author
    writes an `if` on the truth of the owner. The 88 keys take 0.9 µs a tick at rest and 2.5 with ten of them held, where
-   they took 8 (§7). With all dampers up nothing rests and they take 8.9.
+   they took 8 (§7). With all dampers up nothing rests and they take 8.9. The same rule now serves a truth of the whole
+   circuit and a sum beside other work: an `if` on one saves its side where it is not wanted (§8).
 
 ## 10. Not taken
 

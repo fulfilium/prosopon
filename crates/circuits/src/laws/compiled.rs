@@ -11,14 +11,15 @@ use proptest::test_runner::TestRunner;
 use super::engine::Plays;
 use super::grow::{self, Calls, Drawn, Tape, Told, Two};
 use super::{Heard, TICKS, choices, clocks, history, sample, ticks};
-use crate::circuit::{Circuit, ClockName, Face, Faces, On};
+use crate::circuit::{Circuit, ClockName, Face, Faces, On, Only};
 use crate::layer::Id;
 use crate::numbers::Numbers;
 use crate::run::Run;
 use crate::set::Answers;
 use crate::signal::{choose, delay};
+use crate::spans::Spans;
 use crate::wasm::order::{self, Loop, Order};
-use crate::wasm::rest::Past;
+use crate::wasm::versions::{Asks, Owner, Version};
 use crate::wasm::{Before, Begins, Blocks, Compiled, Lane, sizes};
 
 /// How the ticks reach the module. The first of these that fails says which part of the compiler is wrong.
@@ -315,6 +316,153 @@ fn a_choice_between_no_places_compiles() {
     Plays::new(&circuit.compile());
 }
 
+/// Any number, with the zeros and the NaNs of both signs often.
+fn number() -> impl Strategy<Value = f32> {
+    const SPECIAL: &[f32] = &[0.0, -0.0, f32::NAN, -f32::NAN];
+    prop_oneof![any::<f32>(), prop::sample::select(SPECIAL)]
+}
+
+/// What a tick of the circuits with owners is given: a number for each place, two truths for each of four owners, and one
+/// for the whole circuit.
+type Owned = ([f32; 32], [bool; 4], [bool; 4], bool);
+
+/// The second of the four owners has no place. A loop stops at each run, as their places are many and end at whole eights.
+fn owners() -> Spans<96, 4> {
+    Spans::new("bank", [24, 0, 40, 32]).expect("ninety-six places")
+}
+
+/// Each number that is given, in three places one after another.
+fn wide() -> Spans<96, 32> {
+    Spans::new("key", [3; 32]).expect("ninety-six places")
+}
+
+/// Runs a circuit and its module side by side, and gives the bits of what both gave at each tick.
+fn bits_of<F>(
+    circuit: &Circuit<Numbers, F>,
+    given: &[Owned],
+    bits: impl Fn(F::Output) -> Vec<u32>,
+) -> Result<Vec<Vec<u32>>, TestCaseError>
+where
+    F: Face<Numbers, grow::Sound, Only, Input = Owned>,
+{
+    let compiled = circuit.compile();
+    let (mut run, mut plays) = (circuit.start(), Plays::new(&compiled));
+    let mut sound = Runner::new(grow::Sound);
+    let mut gave = vec![];
+    // Blocks of several ticks, so that a loop finds what an earlier tick of the block left.
+    for block in given.chunks(3) {
+        let clock = &compiled.clocks[0];
+        let mut bytes = vec![0xff; block.len() * clock.inputs.size];
+        for (input, record) in block.iter().zip(bytes.chunks_mut(clock.inputs.size)) {
+            compiled.write::<grow::Sound, Only>(*input, record);
+        }
+        let out = plays.block(0, &bytes, block.len());
+        for (input, record) in block.iter().zip(out.chunks(clock.outputs.size)) {
+            let read = bits(compiled.read::<grow::Sound, Only>(record));
+            let ran = bits(run.step(sound.tick(), *input));
+            prop_assert_eq!(&read, &ran);
+            gave.push(ran);
+        }
+    }
+    Ok(gave)
+}
+
+type Places = On<
+    grow::Sound,
+    Owned,
+    (
+        ([f32; 96], [f32; 4]),
+        ([f32; 4], [f32; 4]),
+        ([f32; 4], [f32; 32]),
+    ),
+>;
+type Summed = On<grow::Sound, Owned, [f32; 4]>;
+
+/// The sum of work that each owner's truth chooses, place by place, with what else reads such a truth: a choice inside one
+/// on another truth, a sum of `+0.0` where the truth does not hold, a row that a delay keeps, and a truth of the whole.
+fn chosen_places() -> Circuit<Numbers, Places> {
+    let names = (("nested", "sum"), ("plus", "kept"), ("whole", "later"));
+    Circuit::<Numbers, Places>::new(
+        "places",
+        (("x", "a", "b", "w"), names),
+        |p, (x, a, b, w)| {
+            // A loop without runs, whose delay has a known value while the truth of the whole does not hold.
+            let small = (0..6).fold(x, |x, _| x * x + 0.25);
+            let later = p.feedback(delay(1.0), |was| (choose(w.each(), small, 0.0), was));
+            let owners = owners();
+            let x = x.along(&wide());
+            let work = (0..6).fold(x, |x, _| x * x + 0.5);
+            let (ta, tb) = (a.along(&owners), b.along(&owners));
+            // Work of its own, which the inner truth alone can save.
+            let inner = (0..6).fold(x, |x, _| x * x - 0.5);
+            let nested = choose(ta, choose(tb, inner, x), -0.0);
+            let sum = choose(ta, work, -0.0).sums(&owners);
+            let plus = choose(ta, work * 2.0, 0.0).sums(&owners);
+            let kept = p.feedback(delay(0.0), |kept| {
+                let next = choose(ta, kept + work, kept);
+                (next, next.sums(&owners))
+            });
+            let whole = choose(w.each(), work - 1.0, -0.0).sums(&owners);
+            ((nested, sum), (plus, kept), (whole, later))
+        },
+    )
+}
+
+/// The same sum, chosen once for each owner.
+fn chosen_owners() -> Circuit<Numbers, Summed> {
+    Circuit::<Numbers, Summed>::new(
+        "owners",
+        (("x", "a", "b", "w"), "sum"),
+        |_, (x, a, _, _)| {
+            let work = (0..6).fold(x.along(&wide()), |x, _| x * x + 0.5);
+            choose(a, work.sums(&owners()), -0.0)
+        },
+    )
+}
+
+/// The sum of places that a truth of their owner chooses is the choice on that truth of their sum, bit for bit, where the
+/// other side is `-0.0`, a sum of no terms. The module gives the bits of the run while it asks each truth, two of them one
+/// inside the other.
+#[test]
+fn a_sum_of_chosen_places_is_the_choice_of_the_sum() {
+    let places = chosen_places();
+    let written = places.written_out();
+    let sizes = sizes(&written.definition.table);
+    let order = Order::new(&written.definition, &sizes, ClockName::of::<grow::Sound>());
+    let deepest = order.loops().into_iter().flat_map(|looped| {
+        let told = looped.versions.told().into_iter();
+        told.flat_map(|whole| {
+            let mut all = vec![];
+            answered(&whole.owners, &mut vec![], &mut all);
+            all.into_iter().map(|(answers, _)| answers.len())
+        })
+    });
+    assert!(deepest.max() > Some(1), "two truths are asked");
+
+    let owners = chosen_owners();
+    let row = || prop::array::uniform32(number());
+    let truths = || any::<[bool; 4]>();
+    let given = prop::collection::vec((row(), truths(), truths(), any::<bool>()), 1..12);
+    TestRunner::new(ProptestConfig::with_cases(100))
+        .run(&given, |given| {
+            let four = |four: [f32; 4]| four.map(f32::to_bits).to_vec();
+            let sums = bits_of(&places, &given, |(nested, (plus, kept), (whole, later))| {
+                let (nested, sum) = nested;
+                let mut all = four(sum);
+                all.extend(nested.map(f32::to_bits));
+                all.extend([plus, kept, whole].into_iter().flat_map(four));
+                all.extend(later.map(f32::to_bits));
+                all
+            })?;
+            let chosen = bits_of(&owners, &given, four)?;
+            for (sums, chosen) in sums.iter().zip(&chosen) {
+                prop_assert_eq!(&sums[..4], &chosen[..]);
+            }
+            Ok(())
+        })
+        .unwrap();
+}
+
 /// The order of the function for each clock.
 fn orders(circuit: &Circuit<Numbers, Two<Numbers>>) -> Vec<(ClockName, Order)> {
     let sizes = sizes(&circuit.definition.table);
@@ -365,14 +513,42 @@ fn the_random_circuits_test_and_join_in_loops() {
     );
 }
 
-/// How many of 500 circuits have a loop that goes past runs at rest. In a history one falls asleep, one stays asleep and one
-/// wakes. What the loop leaves there is what a delay keeps, a sum of a run at rest alone, or a sum of others too, and a map has a
-/// run without a place.
+/// The answers of owners, one after another.
+type Said<'a> = Vec<(&'a Owner, bool)>;
+
+/// Each version of a loop, with the answers of the owners that lead to it.
+fn answered<'a>(
+    asks: &'a Asks<Owner, Version>,
+    answers: &mut Said<'a>,
+    to: &mut Vec<(Said<'a>, &'a Version)>,
+) {
+    match asks {
+        Asks::Told(version) => to.push((answers.clone(), version)),
+        Asks::Ask(owner, next) => {
+            for (so, next) in [false, true].into_iter().zip(next.iter()) {
+                answers.push((owner, so));
+                answered(next, answers, to);
+                answers.pop();
+            }
+        }
+    }
+}
+
+/// Whether a version of a loop goes past its stretch: it works out no layer of its own there.
+fn goes_past(version: &Version) -> bool {
+    order::layers(&version.steps).len() == order::joins(&version.steps).len()
+}
+
+/// How many of 500 circuits have a loop that asks truths, and what comes of the answers. In a history an owner that is asked
+/// changes its truth, and keeps it. A loop goes past a run, and what it leaves there is what a delay keeps, a sum of a run
+/// alone, or a sum of others too, and a map has a run without a place. Elsewhere a loop asks a truth of the whole circuit,
+/// or works out less of a stretch without going past it.
 #[test]
-fn the_random_circuits_go_past_runs() {
+fn the_random_circuits_ask_truths() {
     let mut runner = TestRunner::deterministic();
     let (mut go, mut sleep, mut stay, mut wake) = (0, 0, 0, 0);
     let (mut keep, mut joined, mut added, mut empty) = (0, 0, 0, 0);
+    let (mut whole, mut less) = (0, 0);
     for _ in 0..500 {
         let tape = sample(&mut runner, &choices(300));
         let order = sample(&mut runner, &order_in_runs());
@@ -380,35 +556,64 @@ fn the_random_circuits_go_past_runs() {
         let circuit = grow::two::<Numbers>(&mut Tape::new(&tape), Calls::Kept).written_out();
         let orders = orders(&circuit);
         let loops = loops(&orders);
-        let pasts = loops.iter().filter_map(|(clock, looped)| {
-            let past = looped.past.as_ref()?;
-            Some((*clock, *looped, past))
-        });
-        let pasts: Vec<_> = pasts.collect();
-        let some = |does: &dyn Fn(&Loop, &Past) -> bool| {
-            usize::from(pasts.iter().any(|(_, looped, past)| does(looped, past)))
+        let mut versions = vec![];
+        for (clock, looped) in &loops {
+            for told in looped.versions.told() {
+                let mut all = vec![];
+                answered(&told.owners, &mut vec![], &mut all);
+                versions.extend(
+                    all.into_iter()
+                        .map(|(answers, version)| (*clock, *looped, answers, version)),
+                );
+            }
+        }
+        let some = |does: &dyn Fn(&Loop, &Said, &Version) -> bool| {
+            usize::from(
+                versions
+                    .iter()
+                    .any(|(_, looped, answers, version)| does(looped, answers, version)),
+            )
         };
         let cuts = circuit.layers().filter(|(_, layer)| layer.is_cut());
         let kept: BTreeSet<Id> = cuts.flat_map(|(id, _)| circuit.parts(id)).collect();
-        go += some(&|_, _| true);
-        keep += some(&|looped, past| {
-            let mut layers = order::layers(&looped.steps).into_iter();
-            layers.any(|id| kept.contains(&id) && past.at_rest.contains_key(&id))
+        let past = |answers: &Said, version: &Version| !answers.is_empty() && goes_past(version);
+        go += some(&|_, answers, version| past(answers, version));
+        keep += some(&|_, answers, version| {
+            past(answers, version) && version.left.iter().any(|id| kept.contains(id))
         });
-        joined += some(&|_, past| !past.joined.is_empty());
-        added += some(&|looped, past| order::joins(&looped.steps).len() > past.joined.len());
-        empty += some(&|_, past| past.runs.lengths().any(|length| length == 0));
+        joined += some(&|_, answers, version| past(answers, version) && !version.joined.is_empty());
+        added += some(&|_, answers, version| {
+            past(answers, version) && !order::joins(&version.steps).is_empty()
+        });
+        empty += some(&|_, answers, _| {
+            answers
+                .iter()
+                .any(|(owner, _)| owner.runs.lengths().any(|length| length == 0))
+        });
+        whole += usize::from(
+            loops
+                .iter()
+                .any(|(_, looped)| !looped.versions.asked().is_empty()),
+        );
+        less += some(&|looped, answers, version| {
+            !answers.is_empty()
+                && !goes_past(version)
+                && order::layers(&version.steps).len() < order::layers(&looped.steps).len()
+        });
 
         let (heard, clocks) = (history(&circuit, &order, &ports), clocks(&order));
-        // Whether an owner that has places is at rest at one tick of the clock and at the next.
+        // The truths that an owner that has places had at one tick of the clock and at the next.
         let mut goes = BTreeSet::new();
-        for (clock, _, past) in &pasts {
-            let ticks = ticks(&clocks, *clock);
-            let truths: Vec<_> = ticks.map(|tick| &heard[tick].rows[past.asks.0]).collect();
-            let rests = Drawn::<Numbers>::told(&past.rests);
-            for two in truths.windows(2) {
-                let owners = (0..two[0].len()).filter(|owner| !past.runs.run(*owner).is_empty());
-                goes.extend(owners.map(|owner| [two[0][owner] == rests, two[1][owner] == rests]));
+        for (clock, _, answers, _) in &versions {
+            for (owner, _) in answers {
+                let truths: Vec<_> = ticks(&clocks, *clock)
+                    .map(|tick| &heard[tick].rows[owner.asks.0])
+                    .collect();
+                let rests = Drawn::<Numbers>::told(&false);
+                for two in truths.windows(2) {
+                    let owners = (0..two[0].len()).filter(|at| !owner.runs.run(*at).is_empty());
+                    goes.extend(owners.map(|at| [two[0][at] == rests, two[1][at] == rests]));
+                }
             }
         }
         sleep += usize::from(goes.contains(&[false, true]));
@@ -416,13 +621,15 @@ fn the_random_circuits_go_past_runs() {
         wake += usize::from(goes.contains(&[true, false]));
     }
     let counts = format!(
-        "of 500 circuits {go} go past a run, {sleep} have one that falls asleep, {stay} one that stays asleep and {wake} one that wakes, and {keep} leave what a delay keeps, {joined} a sum of the run, {added} a sum of more, and {empty} have an empty run"
+        "of 500 circuits {go} go past a run, {sleep} have an owner whose truth turns false, {stay} one where it stays and {wake} one where it turns true, and {keep} leave what a delay keeps, {joined} a sum of the run, {added} a sum of more, {empty} have an empty run, {whole} ask a truth of the whole, {less} work out less of a stretch"
     );
     println!("{counts}");
     assert!(
-        [go, sleep, stay, wake, keep, joined, added, empty]
-            .iter()
-            .all(|count| *count > 10),
+        [
+            go, sleep, stay, wake, keep, joined, added, empty, whole, less
+        ]
+        .iter()
+        .all(|count| *count > 10),
         "{counts}"
     );
 }

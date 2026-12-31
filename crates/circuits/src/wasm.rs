@@ -10,8 +10,9 @@
 //! in the loop over the places that it joins, which stops at the end of each run. A loop that hears the owners of long runs
 //! stops at these too, and reads what an owner has once for the places up to the next stop.
 //!
-//! Where the truth of an owner makes everything constant that a loop leaves of its run, or makes that nobody hears it, the
-//! loop asks for that truth at the run and goes past it: it leaves the constants and reads no row.
+//! A loop asks a truth of the whole circuit once, and a truth of an owner once for each run, where the answer saves work, and
+//! has its code written for each answer: see [`versions`]. Where the answer leaves nothing to work out, the loop goes past the
+//! run.
 //!
 //! Where the runs of a row begin and end, and which run a place belongs to, stand in tables that the module writes into its
 //! memory once.
@@ -23,7 +24,7 @@
 mod block;
 pub(crate) mod bytes;
 pub(crate) mod order;
-pub(crate) mod rest;
+pub(crate) mod versions;
 
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -1045,7 +1046,7 @@ where
                 then,
                 otherwise,
             } => {
-                // Such a truth is that of a run which a loop does not go past.
+                // Such a truth is one that the loop asked.
                 if let Holds::Constant(when) = &self.rows[&when.id()].held {
                     return self.at(if bool::of(when) { *then } else { *otherwise });
                 }
