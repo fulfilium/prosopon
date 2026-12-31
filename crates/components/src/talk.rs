@@ -233,6 +233,75 @@ fn reached<'a, S>(message: &'a Message<S>, mark: &Mark<'_>) -> Option<&'a str> {
 ///     |n, Tap::Again| *n,
 /// );
 /// ```
+///
+/// # The answer to a message
+///
+/// Give an answer its row when the question is sent: a [`Bubble::Growing`] under the key that the answer will have.
+/// The answer then rewrites that row, so it is no new row. Keep the question in
+/// [`Sealed::unanswered`](partnames::Sealed::unanswered) until the
+/// answer is whole, and what the answer rewrites shows at once, also when another message stands after it or comes
+/// with it. A new row for the answer, or another key in the place of the row that said it was coming, is told as any
+/// other message is.
+///
+/// ```
+/// # use components::{Answered, Bubble, By, Message, Reached, label, talk};
+/// # use std::collections::{BTreeMap, BTreeSet};
+/// # use viewtree::program::Hearing;
+/// # use viewtree::state::ObjectKey;
+/// # use viewtree::still::News;
+/// # use viewtree::{Covered, Moment, Node, Program, Runtime, Sealed, optic::All};
+/// # #[derive(Clone, Default)]
+/// # struct Model { answer: Option<&'static str>, ada: bool }
+/// # struct Kitchen;
+/// # impl Program for Kitchen {
+/// #     type Model = Model;
+/// #     type Msg = Model;
+/// #     type Effect = ();
+/// #     type Flags = ();
+/// #     type Slot = ();
+/// #     type Sub = ();
+/// #     fn init((): ()) -> (Model, Vec<()>) { (Model::default(), Vec::new()) }
+/// #     fn update(model: &mut Model, read: Model) -> Vec<()> { *model = read; Vec::new() }
+/// fn view(model: &Model) -> Node<Model> {
+///     let me = By::Me(match model.answer {
+///         None => Reached::Further("With the kitchen".into()),
+///         Some(_) => Reached::Saved,
+///     });
+///     let mut said = BTreeMap::from([(1, (me, Bubble::<()>::Words("Dinner?".into())))]);
+///     if model.ada {
+///         said.insert(2, (By::Other("Ada".into()), Bubble::Words("For me too.".into())));
+///     }
+///     // The answer's row is here from the start, under the key that it keeps.
+///     let answer = match model.answer {
+///         None => Bubble::Growing(label("Thinking")),
+///         Some(words) => Bubble::Words(words.into()),
+///     };
+///     said.insert(3, (By::Other("Kitchen".into()), answer));
+///     talk(
+///         &All::new(), &said, Answered::In, 0, "Nothing.", &(),
+///         |_, (by, said), ()| Message { by: by.clone(), at: Moment(0), said: said.clone() },
+///         |n| n.to_string(),
+///         |_, _| (),
+///     )
+/// #     .map({ let model = model.clone(); move |()| model.clone() })
+/// }
+/// fn sealed(model: &Model) -> Sealed {
+///     let waits = model.answer.is_none().then(|| ObjectKey("dinner".into()));
+///     Sealed { unanswered: waits.into_iter().collect(), refused: BTreeSet::new() }
+/// }
+/// # }
+///
+/// let (mut page, _) = Runtime::<Kitchen>::start(());
+/// let in_view: Vec<u32> = page.rows().into_iter().map(|(id, _)| id).collect();
+/// page.look(in_view.first().copied(), &in_view);
+///
+/// // One reading brings the answer, and a message of another person before it.
+/// let read = Model { answer: Some("Porridge."), ada: true };
+/// let (frame, _) = page.hear(read, Hearing::Reading, &Covered::default());
+/// let shows = |words: &str| frame.patches.windows(words.len()).any(|at| at == words.as_bytes());
+/// assert!(shows("Porridge.") && !shows("For me too."));
+/// assert_eq!(page.news(), News::New { rows: 1 });
+/// ```
 #[allow(clippy::too_many_arguments)]
 pub fn talk<A, O, W, S, M>(
     optic: &O,
