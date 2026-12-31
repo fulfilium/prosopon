@@ -7,8 +7,9 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { PHONE, stands, suite } from "../harness/harness";
+import { PHONE, suite } from "../harness/harness";
 import { serve } from "./apps";
+import { stands } from "./stands";
 
 const NARROW: readonly [number, number] = [360, 740];
 const DESK: readonly [number, number] = [1280, 800];

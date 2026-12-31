@@ -6,8 +6,9 @@
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { PHONE, SHOTS, stands, suite } from "../harness/harness";
+import { PHONE, SHOTS, suite } from "../harness/harness";
 import { serve } from "./apps";
+import { stands } from "./stands";
 
 const phone = await suite("hosts", PHONE);
 const BASE = await serve("hosts");

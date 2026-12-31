@@ -6,7 +6,8 @@ import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { serveSite, stands, suite } from "../harness/harness";
+import { serveSite, suite } from "../harness/harness";
+import { stands } from "./stands";
 
 const site = mkdtempSync(join(tmpdir(), "prosopon-still-"));
 copyFileSync("web/serve.mjs", join(site, "serve.mjs"));
