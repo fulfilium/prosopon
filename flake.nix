@@ -31,6 +31,10 @@
           inherit (layersOf src) cargoVendorDir;
           strictDeps = true;
           doCheck = false;
+          # Every file of the store has the same time, and cargo tells by the times whether a source changed since it compiled
+          # it, so it may take the empty crate that a layer compiled for the real one. Sources that are newer than the layers
+          # are compiled.
+          preBuild = "find . -path ./target -prune -o -type f -exec touch {} +";
         };
         common = commonOf rustSrc;
 
@@ -212,7 +216,14 @@
         # The same crate with the HTML export and the editor, which the viewer does not carry: an application that typesets
         # with Prosopon alone serves this module.
         typesetterFull = { crate = "typeset"; features = [ "html" "ide" ]; };
-        typesetFullWasm = ofTypeset (wasmOf (typesetterFull // { name = "typeset-full"; }));
+        # The module is run before it is an output: one that does not typeset is none, so nothing publishes it.
+        typesetFullWasm = (ofTypeset (wasmOf (typesetterFull // { name = "typeset-full"; }))).overrideAttrs {
+          doInstallCheck = true;
+          nativeInstallCheckInputs = [ pkgs.nodejs_24 ];
+          installCheckPhase = ''
+            node ${./scripts/typesets.mjs} "$out/web"
+          '';
+        };
         # `typeset` depends on no other crate of the workspace, so its modules are built from its own source, with crane's empty
         # crates in the place of the others: a change of those does not make 27 MB of modules again.
         ofTypeset = module: module.overrideAttrs {

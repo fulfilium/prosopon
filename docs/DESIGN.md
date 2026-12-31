@@ -249,7 +249,8 @@ names, so `prosopon-prodrome` and `prosopon-prodrome-json` re-export them and th
 - What `wasmOf`, `bareWasmOf` and `programOf` build has `cargoArtifacts`, its compiled dependencies, in two layers: what the
   lock file takes from registries, and over it what it takes from git. A new revision of this repository makes only the
   second again, unless a manifest changed ([build-once.md](build-once.md)). An application's CI keeps both when it keeps
-  `cargoArtifacts`.
+  `cargoArtifacts`. A build over the layers gives its sources a new time first, so that cargo compiles the workspace's own
+  crates and takes none of the empty ones that a layer compiled.
 - `check` is an app: `nix run .#check` runs, on this machine, the parts of the `part` job matrix of the repository it is run
   in, each in that repository's development shell. It is what `scripts/check.sh` here calls.
 
