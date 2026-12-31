@@ -39,10 +39,11 @@ writeFileSync(
 writeFileSync(
   join(site, "keys.html"),
   `<!doctype html><meta charset="utf-8"><style>button, input { display: block; width: 200px; height: 40px }</style>
-<div id="page" data-hears="j,PageDown, ,Enter,Ctrl k,Ctrl +"><button id="other">Other</button><input id="field"><input id="slider" type="range">
+<div id="page" data-hears="j,PageDown, ,Enter,Escape,Ctrl k,Ctrl +"><button id="other">Other</button><input id="field"><input id="clears"><select id="pick"><option>a</option></select><input id="slider" type="range">
 <div id="row" data-hears="j,x"><button id="inner">Inner</button></div></div><div id="bar" data-hears="j,b"><button id="low">Low</button></div>
 <script type="module">
-  import { strokes } from "./press.js"
+  import { strike, strokes } from "./press.js"
+  window.strike = strike
   window.said = []
   addEventListener("keydown", ev => (window.went = Math.round(Date.now() - (performance.now() - ev.timeStamp))), true)
   // What the page would hear of a key that no list took.
@@ -55,6 +56,8 @@ writeFileSync(
     said.push(e.id + (again === "" ? " " : " again ") + named)
     return true
   })
+  // As a field that takes its Escape says so.
+  document.getElementById("clears").addEventListener("keydown", ev => ev.key === "Escape" && ev.preventDefault())
   for (const e of document.querySelectorAll("[data-hears]")) hears(e)
   for (const e of document.querySelectorAll("button")) e.addEventListener("click", () => said.push("click " + e.id))
 </script>`,
@@ -201,6 +204,50 @@ scene("a field keeps what is typed and not a chord with Control, and every other
   assert.deepEqual(await heard(), ["page j"]);
 });
 
+scene("a field that takes Escape has it, the page has one that no field took, and a select keeps its own", async () => {
+  await openKeys();
+  for (const id of ["clears", "pick"]) {
+    await page.evaluate(`document.getElementById("${id}").focus()`);
+    await stroke("Escape");
+    assert.deepEqual(await heard(), ["page's Escape"], id);
+  }
+  await page.click("#field");
+  // Safari's end of a composition, and a key held since before.
+  for (const mods of ["keyCode: 229", "repeat: true"]) await chord("Escape", mods);
+  assert.deepEqual(await heard(), ["page's Escape", "page's Escape"]);
+  await stroke("Escape");
+  // The page's own listener hears it on the way up, before the window's lists do.
+  assert.deepEqual(await heard(), ["page's Escape", "page Escape"]);
+});
+
+scene("on an Apple keyboard Command makes the chords of Control, and one that no list takes is the browser's", async () => {
+  await openKeys();
+  await page.evaluate(`Object.defineProperty(navigator, "platform", { get: () => "iPhone" })`);
+  await page.click("#field");
+  await chord("k", "metaKey: true");
+  await chord("c", "metaKey: true");
+  await chord("k", "metaKey: true, ctrlKey: true");
+  assert.deepEqual(await heard(), ["page Ctrl k", "page's c", "page's k"]);
+});
+
+scene("a stroke given with no key is heard by who a key would be, past a focused field, and not under a layer", async () => {
+  await openKeys();
+  await page.click("#field");
+  await heard();
+  assert.equal(await page.evaluate(`strike("k", true)`), true);
+  assert.equal(await page.evaluate(`strike("q", false)`), false);
+  assert.deepEqual(await heard(), ["page Ctrl k"]);
+  // A sheet whose button shuts it as it is pressed, as a program's does: a listener on the document finds it gone.
+  await page.evaluate(`{
+    document.body.insertAdjacentHTML("beforeend", '<div data-layer="s" id="sheet"><button id="shut">Shut</button></div>')
+    document.getElementById("shut").addEventListener("click", () => document.getElementById("sheet").remove())
+    document.addEventListener("click", () => said.push("struck " + strike("k", true)))
+  }`);
+  assert.equal(await page.evaluate(`strike("k", true)`), false);
+  await page.click("#shut");
+  assert.deepEqual(await heard(), ["page Ctrl k", "struck true"]);
+});
+
 scene("a held key goes on with the list that heard it, and with no other when that one is gone", async () => {
   await openKeys();
   await page.evaluate(`document.getElementById("low").focus()`);
@@ -268,14 +315,23 @@ scene("of two tiles, the one the person touched last is asked", async () => {
   await openKeys();
   await page.evaluate(`document.body.insertAdjacentHTML("beforeend", '<div class="prosopon-tiled">' +
     ["one", "two"].map(id => '<div class="prosopon-tile"><p id="' + id + '" data-hears="z">' + id + '</p></div>').join("") + '</div>')`);
+  await page.evaluate(`document.getElementById("two").dataset.hears = "z,y"`);
   await page.evaluate(`["one", "two"].forEach(id => hears(document.getElementById(id)))`);
-  await stroke("z");
+  // With none touched, a key that the first tile does not take is not offered to the next.
+  for (const key of ["y", "z"]) await stroke(key);
+  assert.deepEqual(await heard(), ["page's y", "one z"]);
   await page.click("#two");
   await stroke("z");
+  // A redraw takes away what was touched, and its tile is still the person's.
+  await page.evaluate(`document.getElementById("two").insertAdjacentHTML("beforeend", '<button id="gone">Gone</button>')`);
+  await page.click("#gone");
+  await page.evaluate(`document.getElementById("gone").remove()`);
+  await stroke("z");
+  assert.deepEqual(await heard(), ["two z", "two z"]);
   // What stands in no tile is every tile's.
   await page.click("#other");
   for (const key of ["z", "b"]) await stroke(key);
-  assert.deepEqual(await heard(), ["one z", "two z", "click other", "two z", "bar b"]);
+  assert.deepEqual(await heard(), ["click other", "two z", "bar b"]);
 });
 
 scene("a heading that the page focused keeps no key", async () => {

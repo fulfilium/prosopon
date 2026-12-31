@@ -44,8 +44,13 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   - `Verb::NEXT`, `Verb::SEARCH`, `Verb::UNDO` and the others are the common actions, with the same keys in every
     application. The person turns single letters off in the sheet; the setting is `Keyboard::letters`, for the
     application to keep.
-  - A field keeps every key but a chord with Control. A control that shows the keyboard's focus keeps its Space and Enter.
-    A page under a sheet is not asked. A held key acts once, unless its verb is `repeating`: then it goes on with the
+  - `stroke.keycap()` is a key's name as the line and the sheet write it, for a palette or a menu. On an Apple keyboard
+    Command makes the chords of Control, and they are written with ⌘; a chord that no action takes stays the browser's.
+  - A field keeps what is typed in it; a chord is the page's there too. Escape goes to the nearest that has it: a field
+    that takes it calls `preventDefault`, as a `Keyed` field does, and the page is asked for an Escape that no field
+    took. A `select` keeps its own, and under a layer of `Layers` Escape shuts the layer. A control that shows the keyboard's focus keeps its Space and Enter.
+    A page under a sheet is not asked, and of several tiles one is: the one touched last, else the first that hears
+    keys. A held key acts once, unless its verb is `repeating`: then it goes on with the
     action it began, and with no other, until that action cannot be done, and the line says why.
   - An application that has `Layers` names `Keyboard::LAYER` among them, for Escape and the focus.
 - `choice(said, &chosen, options, go)` picks one of a few options; `go` gives each option's act or link. `Chosen::Required`
@@ -104,7 +109,7 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   (its label is drawn inside, after a magnifier, unless the page gives a prompt; the label itself is for a screen reader),
   `Digits { most }` (digits, on a phone's keyboard of digits; the text is still the person's to check) or
   `Verbatim { case, most }` (a code or a secret: the keyboard does not complete, correct or spell-check it, and `Case` says
-  whether it is left `AsTyped` or set in `Capitals`). `Unkeyed` leaves both keys to the control and its answer is `Typed`
+  whether it is left `AsTyped` or set in `Capitals`). `Unkeyed` hears neither key and its answer is `Typed`
   alone: `Lines { most }` is a textarea one line high that the host grows to `most` lines and then scrolls, showing its
   last line, and keeps Enter for a new line; `Day(days)` is the browser's date input (a `Date` is read once from
   `YYYY-MM-DD`). The `most` of a `Keyed` kind is an optional limit in characters (`maxlength`). A `Said::Refused(words)` is
