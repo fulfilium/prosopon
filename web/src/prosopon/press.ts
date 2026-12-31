@@ -142,6 +142,15 @@ export function strokes(e: Element, say: (words: string) => boolean): () => void
   return () => void hearers.delete(e)
 }
 
+/** Gives the key `name`, with Control or not, to what a key pressed now would be given to, with no keyboard event, so a
+ *  focused field keeps none of it; says whether it was taken. What is under the layer on top is not asked. A button in a
+ *  sheet that it shuts strikes after that: the page takes the press as it is dispatched, so a listener on `document` for
+ *  the same event finds the sheet gone. */
+export function strike(name: string, ctrl: boolean): boolean {
+  const words = [Date.now(), "", ctrl ? "1" : "", name].join("\0")
+  return asked().some(e => hearers.get(e)?.(words) === true)
+}
+
 /** Says each press of `e` to `say` with its moment, until the returned function is called. */
 export function pressed(e: Element, on: PressOn, say: (moment: number) => void): () => void {
   const until = new AbortController()

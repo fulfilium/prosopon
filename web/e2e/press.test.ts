@@ -42,7 +42,8 @@ writeFileSync(
 <div id="page" data-hears="j,PageDown, ,Enter,Escape,Ctrl k,Ctrl +"><button id="other">Other</button><input id="field"><input id="clears"><select id="pick"><option>a</option></select><input id="slider" type="range">
 <div id="row" data-hears="j,x"><button id="inner">Inner</button></div></div><div id="bar" data-hears="j,b"><button id="low">Low</button></div>
 <script type="module">
-  import { strokes } from "./press.js"
+  import { strike, strokes } from "./press.js"
+  window.strike = strike
   window.said = []
   addEventListener("keydown", ev => (window.went = Math.round(Date.now() - (performance.now() - ev.timeStamp))), true)
   // What the page would hear of a key that no list took.
@@ -226,6 +227,24 @@ scene("on an Apple keyboard Command makes the chords of Control, and one that no
   await chord("k", "metaKey: true");
   await chord("c", "metaKey: true");
   assert.deepEqual(await heard(), ["page Ctrl k", "page's c"]);
+});
+
+scene("a stroke given with no key is heard by who a key would be, past a focused field, and not under a layer", async () => {
+  await openKeys();
+  await page.click("#field");
+  await heard();
+  assert.equal(await page.evaluate(`strike("k", true)`), true);
+  assert.equal(await page.evaluate(`strike("q", false)`), false);
+  assert.deepEqual(await heard(), ["page Ctrl k"]);
+  // A sheet whose button shuts it as it is pressed, as a program's does: a listener on the document finds it gone.
+  await page.evaluate(`{
+    document.body.insertAdjacentHTML("beforeend", '<div data-layer="s" id="sheet"><button id="shut">Shut</button></div>')
+    document.getElementById("shut").addEventListener("click", () => document.getElementById("sheet").remove())
+    document.addEventListener("click", () => said.push("struck " + strike("k", true)))
+  }`);
+  assert.equal(await page.evaluate(`strike("k", true)`), false);
+  await page.click("#shut");
+  assert.deepEqual(await heard(), ["page Ctrl k", "struck true"]);
 });
 
 scene("a held key goes on with the list that heard it, and with no other when that one is gone", async () => {
