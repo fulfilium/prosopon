@@ -178,6 +178,24 @@ app.scene("a finger's tap on a grey bar presses nothing that comes under it", as
   await app.page.viewport(...WIDE);
 });
 
+app.scene("a finger takes × up to its edge, though a line stands beside it", async () => {
+  await app.page.viewport(1440, 900);
+  await open("/note/1");
+  await press("The letter it came from");
+  await shows(NOTE, LETTER);
+  await app.page.touchscreen(true);
+  try {
+    assert.equal(await app.page.evaluate(`(() => {
+      const x = document.querySelector('.prosopon-names button[aria-label="Close Note 1"]');
+      const r = x.getBoundingClientRect();
+      return document.elementFromPoint(r.right - 2, r.top + r.height / 2) === x;
+    })()`), true);
+  } finally {
+    await app.page.touchscreen(false);
+  }
+  await app.page.viewport(...WIDE);
+});
+
 app.scene("a line that leaves the page while it is held takes its Escape with it", async () => {
   await open("/");
   await shows("Notes");

@@ -1474,6 +1474,9 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
 }
 
 .names button {
+  /* Over the lines' layer: a line's room for a finger reaches over the edge of its window, where × stands. */
+  position: relative;
+  z-index: 1;
   flex: none;
   width: var(--tap);
   height: var(--tap);
