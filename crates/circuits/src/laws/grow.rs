@@ -709,6 +709,7 @@ impl<'t, 'c> Growth<'t, 'c> {
                 match self.tape.below(8) {
                     0 => self.of_runs::<S, C, PLACES, PLACES>(sheet, pool),
                     1 => self.of_runs::<S, C, DOUBLE, PLACES>(sheet, pool),
+                    6 => self.kept_sums::<S, C, LONG, FEW>(sheet, pool),
                     _ if called => self.of_runs::<S, C, PLACES, FEW>(sheet, pool),
                     2 | 3 => self.at_rest::<S, C, RESTING_FEW, FEW>(sheet, pool),
                     4 | 5 => self.at_rest::<S, C, RESTING, PLACES>(sheet, pool),
@@ -781,6 +782,33 @@ impl<'t, 'c> Growth<'t, 'c> {
         S::across(&mut pool.one, &mut few, &Spans::whole(), sheet, self.tape);
         S::across(&mut pool.one, &mut many, &Spans::whole(), sheet, self.tape);
         self.in_runs(sheet, &mut pool.many, &mut few);
+    }
+
+    /// Sums in runs that a delay keeps, heard back in the places of runs and summed there, so that one loop may write
+    /// what is kept and read it.
+    fn kept_sums<'p, S: Grows, C: Side, const MANY: usize, const FEW: usize>(
+        &mut self,
+        sheet: Sheet<'p, S>,
+        pool: &mut Pool<'p, S, C>,
+    ) {
+        let mut many = pool.one.in_each::<MANY>(sheet, self.tape);
+        // Summed by even runs, and read by one that has all places, which ends no sooner than they do.
+        let by = Spans::new("a", [MANY / FEW; FEW]).expect("the places are cut evenly");
+        let mut all = [0; FEW];
+        all[self.tape.below(FEW)] = MANY;
+        let read = Spans::new("key", all).expect("one run has all places");
+        let mut sums = Shelves::new();
+        S::across(&mut sums, &mut many, &by, sheet, self.tape);
+        // It is one of these kinds, as the set chose.
+        for sum in sums.value {
+            many.put(latest(self.tape.value()).of(sum).along(&read));
+        }
+        for sum in sums.other {
+            many.put(latest(self.tape.value()).of(sum).along(&read));
+        }
+        for _ in 0..2 {
+            S::across(&mut pool.one, &mut many, &Spans::whole(), sheet, self.tape);
+        }
     }
 
     /// Signals that are constant in each run whose owner has some truth, and need what they were before in the others.
