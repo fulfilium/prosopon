@@ -72,6 +72,10 @@ const theirs = (ev: KeyboardEvent, at: Element, reached: Element | null): boolea
 // What the person last touched or focused: a tap focuses nothing in some browsers.
 let last: Element | null = null
 
+// Whether an element is on the screen. One with `display: contents` has no box, and shows where its parent does.
+const shows = (e: Element): boolean =>
+  getComputedStyle(e).display === "contents" ? e.parentElement !== null && shows(e.parentElement) : e.checkVisibility({ visibilityProperty: true })
+
 // Who hears a stroke, in the order they are asked: what the focus is in, from the inside out, and then the others in the
 // document's order. Nothing under the layer on top hears it, and nothing in a tile that the person is not in.
 const asked = (): readonly Element[] => {
@@ -80,7 +84,7 @@ const asked = (): readonly Element[] => {
   const over = [...document.querySelectorAll<HTMLElement>("[data-layer]")].filter(e => e.checkVisibility()).at(-1)
   const parts = over === undefined ? [document.documentElement] : layers.free(over)
   const open = [...hearers.keys()]
-    .filter(e => parts.some(part => part.contains(e)) && e.checkVisibility({ visibilityProperty: true }) && e.closest("[inert]") === null)
+    .filter(e => parts.some(part => part.contains(e)) && shows(e) && e.closest("[inert]") === null)
     .filter(e => tile === null || [null, tile].includes(scroll.tileOf(e)))
     .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
   const holds = (e: Element): boolean => e.contains(document.activeElement)

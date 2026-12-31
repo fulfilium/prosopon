@@ -256,6 +256,12 @@ scene("a list that does not show or is inert is not asked", async () => {
   await page.evaluate(`document.getElementById("bar").inert = true`);
   await stroke("j");
   assert.deepEqual(await heard(), ["bar j", "page's j"]);
+  // No box of its own, and its children show; then nothing of it shows.
+  await page.evaluate(`document.getElementById("page").style = "display: contents"`);
+  await stroke("j");
+  await page.evaluate(`document.body.style.display = "none"`);
+  await stroke("j");
+  assert.deepEqual(await heard(), ["page j", "page's j"]);
 });
 
 scene("of two tiles, the one the person touched last is asked", async () => {
