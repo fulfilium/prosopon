@@ -96,6 +96,12 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - `rows(parts)` is a list with a row for each part, `numbered(parts)` is the same with a number before each, and
   `section(heading, body)` is a heading over what it names. The part never draws the edge between two rows: the look does.
   `rows(parts).first(n, fold, flip)` is the first `n` rows, then a line that says how many more there are.
+  `rows(parts).answered(answered, empty)` is the list once it is known whether its answer has come: the rows, or in their
+  place what `list` shows with none.
+- `list(…, answered, …, empty, …)` and `grouped` draw the rows of a traversal in one of three states: a wait, `empty`
+  (words, or words and a button), or the rows.
+- `waiting(said)` stands where content is coming, a page's or a region's. It shows nothing for 300 ms and then the wheel
+  of a press that waits, still under reduced motion; a screen reader hears `said` once. A list that waits is this.
 - `tiles(parts)` is cells of 8em, and `wide_tiles(parts)` cells of at least 21rem, for things that are read.
 - `halves(parts)` is what a page is read by and what it leads to, beside one another on a wide screen.
 - `Field` is words or a day typed in a control: a `Label` (required), a kind, the text, an optional hint and a `Said`. The

@@ -3021,6 +3021,18 @@ body:has(#view.tiled) {
   margin: 0;
 }
 
+/* The room of a wait (`waiting`), where the wheel of `aria-busy` stands: a tap's height, so that the wheel is clear
+   of what is above and under it. It has no ground of its own, and is not dimmed or hidden as a control that waits. */
+.awaiting {
+  align-self: stretch;
+  height: var(--tap);
+  color: var(--note);
+}
+
+.awaiting[aria-busy="true"] {
+  animation: none;
+}
+
 /* A code for a camera (`code`): as wide as a phone's page, which puts several pixels under each module, and no wider
  * than a camera frames at arm's length. White in both themes, as the picture itself is. */
 .camera-code {
