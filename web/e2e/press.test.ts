@@ -321,10 +321,16 @@ scene("of two tiles, the one the person touched last is asked", async () => {
   assert.deepEqual(await heard(), ["page's y", "one z"]);
   await page.click("#two");
   await stroke("z");
+  // A redraw takes away what was touched, and its tile is still the person's.
+  await page.evaluate(`document.getElementById("two").insertAdjacentHTML("beforeend", '<button id="gone">Gone</button>')`);
+  await page.click("#gone");
+  await page.evaluate(`document.getElementById("gone").remove()`);
+  await stroke("z");
+  assert.deepEqual(await heard(), ["two z", "two z"]);
   // What stands in no tile is every tile's.
   await page.click("#other");
   for (const key of ["z", "b"]) await stroke(key);
-  assert.deepEqual(await heard(), ["two z", "click other", "two z", "bar b"]);
+  assert.deepEqual(await heard(), ["click other", "two z", "bar b"]);
 });
 
 scene("a heading that the page focused keeps no key", async () => {

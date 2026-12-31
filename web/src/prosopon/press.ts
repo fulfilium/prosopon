@@ -75,7 +75,8 @@ const theirs = (ev: KeyboardEvent, at: Element, reached: Element | null): boolea
     (ev.key.length > 1 && at.matches("input[type=range], input[type=radio], [role=separator]")) ||
     (at === reached && activates(ev) && at.matches(control.CONTROL)))
 
-// What the person last touched or focused: a tap focuses nothing in some browsers.
+// The tile of what the person last touched or focused: a tap focuses nothing in some browsers. The tile, since a redraw
+// may take away what was touched.
 let last: Element | null = null
 
 // Whether an element is on the screen. One with `display: contents` has no box, and shows where its parent does.
@@ -85,7 +86,7 @@ const shows = (e: Element): boolean =>
 // Who hears a stroke, in the order they are asked: what the focus is in, from the inside out, and then the others in the
 // document's order. Nothing under the layer on top hears it, and nothing in another tile.
 const asked = (): readonly Element[] => {
-  const tile = last?.isConnected ? scroll.tileOf(last) : null
+  const tile = last?.isConnected ? last : null
   // The last layer that shows is the one on top: a tile that is behind keeps its sheet, hidden.
   const over = [...document.querySelectorAll<HTMLElement>("[data-layer]")].filter(e => e.checkVisibility()).at(-1)
   const parts = over === undefined ? [document.documentElement] : layers.free(over)
@@ -111,7 +112,7 @@ function hear(): void {
   // A finger's focus and a keyboard's differ only as the focus comes: a key that follows makes either one visible.
   let reached: Element | null = null
   const touched = (ev: Event): void => {
-    if (ev.target instanceof Element && scroll.tileOf(ev.target) !== null) last = ev.target
+    if (ev.target instanceof Element) last = scroll.tileOf(ev.target) ?? last
   }
   addEventListener("pointerdown", touched, true)
   addEventListener("focusin", ev => {
