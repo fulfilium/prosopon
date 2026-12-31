@@ -94,13 +94,25 @@ impl Times {
         let (mut worked, mut asked) = (BTreeMap::new(), vec![]);
         number(&order.steps, &mut worked, &mut asked, &mut 0);
         let joins = order::joins(&order.steps);
-        // Each part with the step that hears it, and the step before which it may not be gone. What a later round hears in runs
-        // may not be gone after this one, and so it is with the truth that a loop asks for.
+        // Each part with the step that hears it, and the step before which it may not be gone. A loop writes what a tick
+        // keeps where that value stands, so no later round may read it there. A round reads a part in its own place
+        // before it writes that place, and a layer that joins runs reads its parts so too. What is heard in runs may be
+        // read after it is written, and so may the truth that a loop asks for.
         let heard = worked.iter().flat_map(|(id, at)| {
-            let (joins, hears) = (&joins, order.hears(table, *id).into_iter());
-            hears.map(move |(part, runs)| {
-                let ends = runs.is_none() || joins.contains_key(id);
-                (part, *at, if ends { *at } else { at + 1 })
+            let join = joins.contains_key(id);
+            let joins = &joins;
+            table.hears(*id).into_iter().map(move |(part, runs)| {
+                let (part, done) = match order.owned.get(&part) {
+                    // A part without a row is read from its owners, each up to the end of its run.
+                    Some((owners, read)) => {
+                        let mut writers = table.parts(*owners).into_iter();
+                        let behind = writers
+                            .all(|writer| joins.get(&writer).is_none_or(|by| behind(by, read)));
+                        (*owners, join && behind)
+                    }
+                    None => (part, runs.is_none() || join),
+                };
+                (part, *at, if done { *at } else { at + 1 })
             })
         });
         let asked = asked.into_iter().map(|(asks, at)| (asks, at, at + 1));
@@ -119,6 +131,15 @@ impl Times {
             across,
         }
     }
+}
+
+/// Whether a join that leaves the value of each run of `by` at the end of that run writes behind a loop that reads the
+/// value of each run of `read` up to that run's end.
+fn behind(by: &Lengths, read: &Lengths) -> bool {
+    (0..read.ends.len()).all(|run| {
+        let places = read.run(run);
+        places.is_empty() || places.end <= by.run(run).end
+    })
 }
 
 /// What the instructions of a tick are written from.

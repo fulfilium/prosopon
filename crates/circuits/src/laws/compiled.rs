@@ -316,6 +316,34 @@ fn a_choice_between_no_places_compiles() {
     Plays::new(&circuit.compile());
 }
 
+/// A sum in runs, kept by a delay, and a sum of that in the loop which works out the first one. Each place reads its
+/// run's kept value of the tick before, so the loop may not write the new one before the last place that reads it.
+#[test]
+fn a_loop_reads_what_it_keeps_before_it_writes_it() {
+    type Summed = On<grow::Sound, f32, f32>;
+    // By halves, each run is read up to where its sum ends. By the first run, the first sum ends before that.
+    for read in [[24, 24], [48, 0]] {
+        let circuit = Circuit::<Numbers, Summed>::new("late", ("x", "total"), |p, x| {
+            let halves = Spans::<48, 2>::new("half", [24, 24]).expect("forty-eight places");
+            let read = Spans::<48, 2>::new("read", read).expect("forty-eight places");
+            let sums = x.each::<48>().sums(&halves);
+            let kept = p.feedback(delay(0.125), |was| (sums, was));
+            kept.along(&read).sum()
+        });
+        let compiled = circuit.compile();
+        let (mut run, mut plays) = (circuit.start(), Plays::new(&compiled));
+        let mut sound = Runner::new(grow::Sound);
+        let mut bytes = vec![0; compiled.clocks[0].inputs.size];
+        for x in [0.5, 0.25, 1.0] {
+            compiled.write::<grow::Sound, Only>(x, &mut bytes);
+            let gave = plays.block(0, &bytes, 1);
+            let ran = run.step(sound.tick(), x);
+            let gave = compiled.read::<grow::Sound, Only>(&gave);
+            assert_eq!(gave.to_bits(), ran.to_bits(), "{gave} and {ran} of {x}");
+        }
+    }
+}
+
 /// Any number, with the zeros and the NaNs of both signs often.
 fn number() -> impl Strategy<Value = f32> {
     const SPECIAL: &[f32] = &[0.0, -0.0, f32::NAN, -f32::NAN];
