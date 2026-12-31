@@ -11,12 +11,13 @@ use proptest::test_runner::TestRunner;
 use super::engine::Plays;
 use super::grow::{self, Calls, Drawn, Tape, Told, Two};
 use super::{Heard, TICKS, choices, clocks, history, sample, ticks};
-use crate::circuit::{Circuit, ClockName, Face, Faces, On};
+use crate::circuit::{Circuit, ClockName, Face, Faces, On, Only};
 use crate::layer::Id;
 use crate::numbers::Numbers;
 use crate::run::Run;
 use crate::set::Answers;
 use crate::signal::{choose, delay};
+use crate::spans::Spans;
 use crate::wasm::order::{self, Loop, Order};
 use crate::wasm::versions::{Asks, Owner, Version};
 use crate::wasm::{Before, Begins, Blocks, Compiled, Lane, sizes};
@@ -313,6 +314,135 @@ fn a_choice_between_no_places_compiles() {
         choose(x.above(sheet.always(0.0)), worked_out, x)
     });
     Plays::new(&circuit.compile());
+}
+
+/// Any number, with the zeros and the NaNs of both signs often.
+fn number() -> impl Strategy<Value = f32> {
+    const SPECIAL: &[f32] = &[0.0, -0.0, f32::NAN, -f32::NAN];
+    prop_oneof![any::<f32>(), prop::sample::select(SPECIAL)]
+}
+
+/// What a tick of the circuits with owners is given: a number for each place, two truths for each of four owners, and one
+/// for the whole circuit.
+type Owned = ([f32; 32], [bool; 4], [bool; 4], bool);
+
+/// The second of the four owners has no place. A loop stops at each run, as their places are many and end at whole eights.
+fn owners() -> Spans<96, 4> {
+    Spans::new("bank", [24, 0, 40, 32]).expect("ninety-six places")
+}
+
+/// Each number that is given, in three places one after another.
+fn wide() -> Spans<96, 32> {
+    Spans::new("key", [3; 32]).expect("ninety-six places")
+}
+
+/// Runs a circuit and its module side by side, and gives the bits of what both gave at each tick.
+fn bits_of<F>(
+    circuit: &Circuit<Numbers, F>,
+    given: &[Owned],
+    bits: impl Fn(F::Output) -> Vec<u32>,
+) -> Result<Vec<Vec<u32>>, TestCaseError>
+where
+    F: Face<Numbers, grow::Sound, Only, Input = Owned>,
+{
+    let compiled = circuit.compile();
+    let (mut run, mut plays) = (circuit.start(), Plays::new(&compiled));
+    let mut sound = Runner::new(grow::Sound);
+    let mut gave = vec![];
+    for input in given {
+        let mut bytes = vec![0xff; compiled.clocks[0].inputs.size];
+        compiled.write::<grow::Sound, Only>(*input, &mut bytes);
+        let out = plays.block(0, &bytes, 1);
+        let read = bits(compiled.read::<grow::Sound, Only>(&out));
+        let ran = bits(run.step(sound.tick(), *input));
+        prop_assert_eq!(&read, &ran);
+        gave.push(ran);
+    }
+    Ok(gave)
+}
+
+type Places = On<grow::Sound, Owned, (([f32; 96], [f32; 4]), ([f32; 4], [f32; 4]), [f32; 4])>;
+type Summed = On<grow::Sound, Owned, [f32; 4]>;
+
+/// The sum of work that each owner's truth chooses, place by place, with what else reads such a truth: a choice inside one
+/// on another truth, a sum of `+0.0` where the truth does not hold, a row that a delay keeps, and a truth of the whole.
+fn chosen_places() -> Circuit<Numbers, Places> {
+    let names = (("nested", "sum"), ("plus", "kept"), "whole");
+    Circuit::<Numbers, Places>::new(
+        "places",
+        (("x", "a", "b", "w"), names),
+        |p, (x, a, b, w)| {
+            let owners = owners();
+            let x = x.along(&wide());
+            let work = (0..6).fold(x, |x, _| x * x + 0.5);
+            let (ta, tb) = (a.along(&owners), b.along(&owners));
+            // Work of its own, which the inner truth alone can save.
+            let inner = (0..6).fold(x, |x, _| x * x - 0.5);
+            let nested = choose(ta, choose(tb, inner, x), -0.0);
+            let sum = choose(ta, work, -0.0).sums(&owners);
+            let plus = choose(ta, work * 2.0, 0.0).sums(&owners);
+            let kept = p.feedback(delay(0.0), |kept| {
+                let next = choose(ta, kept + work, kept);
+                (next, next.sums(&owners))
+            });
+            let whole = choose(w.each(), work - 1.0, -0.0).sums(&owners);
+            ((nested, sum), (plus, kept), whole)
+        },
+    )
+}
+
+/// The same sum, chosen once for each owner.
+fn chosen_owners() -> Circuit<Numbers, Summed> {
+    Circuit::<Numbers, Summed>::new(
+        "owners",
+        (("x", "a", "b", "w"), "sum"),
+        |_, (x, a, _, _)| {
+            let work = (0..6).fold(x.along(&wide()), |x, _| x * x + 0.5);
+            choose(a, work.sums(&owners()), -0.0)
+        },
+    )
+}
+
+/// The sum of places that a truth of their owner chooses is the choice on that truth of their sum, bit for bit, where the
+/// other side is `-0.0`, a sum of no terms. The module gives the bits of the run while it asks each truth, two of them one
+/// inside the other.
+#[test]
+fn a_sum_of_chosen_places_is_the_choice_of_the_sum() {
+    let places = chosen_places();
+    let written = places.written_out();
+    let sizes = sizes(&written.definition.table);
+    let order = Order::new(&written.definition, &sizes, ClockName::of::<grow::Sound>());
+    let deepest = order.loops().into_iter().flat_map(|looped| {
+        let told = looped.versions.told().into_iter();
+        told.flat_map(|whole| {
+            let mut all = vec![];
+            answered(&whole.owners, &mut vec![], &mut all);
+            all.into_iter().map(|(answers, _)| answers.len())
+        })
+    });
+    assert!(deepest.max() > Some(1), "two truths are asked");
+
+    let owners = chosen_owners();
+    let row = || prop::array::uniform32(number());
+    let truths = || any::<[bool; 4]>();
+    let given = prop::collection::vec((row(), truths(), truths(), any::<bool>()), 1..12);
+    TestRunner::new(ProptestConfig::with_cases(100))
+        .run(&given, |given| {
+            let four = |four: [f32; 4]| four.map(f32::to_bits).to_vec();
+            let sums = bits_of(&places, &given, |(nested, (plus, kept), whole)| {
+                let (nested, sum) = nested;
+                let mut all = four(sum);
+                all.extend(nested.map(f32::to_bits));
+                all.extend([plus, kept, whole].into_iter().flat_map(four));
+                all
+            })?;
+            let chosen = bits_of(&owners, &given, four)?;
+            for (sums, chosen) in sums.iter().zip(&chosen) {
+                prop_assert_eq!(&sums[..4], &chosen[..]);
+            }
+            Ok(())
+        })
+        .unwrap();
 }
 
 /// The order of the function for each clock.
