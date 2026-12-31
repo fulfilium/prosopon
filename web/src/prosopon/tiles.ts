@@ -258,14 +258,18 @@ export namespace tiles {
     }
 
     // Makes the DOM the drawing's. A kept tile whose scroller changes (alone, it scrolls the document; beside another, it
-    // scrolls itself) is restored to where it stood, though the page reflows to its new width. A tile hidden keeps where
-    // its scroller stood, and stands there again when it is drawn again.
+    // scrolls itself) or whose width does, as a line is dragged, is restored to where it stood, though the page reflows. A
+    // tile hidden keeps where its scroller stood, and stands there again when it is drawn again.
     const draw = ([was, next]: readonly [Drawing<L>["scroll"], Drawing<L>]): void => {
       drawings += 1
       const turns = was !== next.scroll
       const drawn = (t: Tile<L>): Drawn<L> | undefined => drawnIn(next).find(x => x.page === t.page)
       const behind = (t: Tile<L>): boolean => next.out.some(x => x.page === t.page)
-      const stood = new Map(turns ? live.filter(t => t.root.isConnected && t.shown === "Drawn" && drawn(t) !== undefined).map(t => [t, standing(t, was === "Document")]) : [])
+      const reflows = (t: Tile<L>): boolean => {
+        const d = drawn(t)
+        return t.root.isConnected && t.shown === "Drawn" && d !== undefined && (turns || placeOf(d).width !== t.placed.width)
+      }
+      const stood = new Map(live.filter(reflows).map(t => [t, standing(t, was === "Document")]))
       // Those going behind are told first, before this drawing changes the layout.
       for (const t of live)
         if (behind(t)) {

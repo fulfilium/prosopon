@@ -126,7 +126,7 @@ for (const by of ["Mouse", "Finger"] as const) {
   });
 }
 
-app.scene("the keys of a line take it to its ends and on to the next notch, and Back keeps where it is", async () => {
+app.scene("the keys of a line take it to its ends, the line read stays, and Back keeps where the line is", async () => {
   await app.page.viewport(1440, 900);
   await open("/note/1");
   const now = (name: string): Promise<number> => app.page.evaluate<number>(`Number(document.querySelector(${JSON.stringify(LINE)}).getAttribute("aria-value${name}"))`);
@@ -136,8 +136,15 @@ app.scene("the keys of a line take it to its ends and on to the next notch, and 
   const least = await now("now");
   await app.page.press("ArrowRight");
   assert.ok((await now("now")) > least, "the arrow takes the line on");
+  // The note is widest here. With the line at its far end the note is narrow, its words wrap anew, and the paragraph that
+  // was at the top still is.
+  const note = `[...document.querySelectorAll("#view > .prosopon-tile")].find((t) => t.querySelector("${SCRATCH}") !== null)`;
+  const read = `(() => { const t = ${note}; return ${PARAGRAPHS}.find((p) => p.getBoundingClientRect().bottom > t.getBoundingClientRect().top + 1).textContent; })()`;
+  await app.page.evaluate(`(() => { const t = ${note}; t.scrollTop += ${PARAGRAPHS}[14].getBoundingClientRect().top - t.getBoundingClientRect().top + 3; return true; })()`);
+  const top = await app.page.evaluate<string>(read);
   await app.page.press("End");
   assert.equal(await now("now"), await now("max"));
+  assert.equal(await app.page.evaluate<string>(read), top);
   const set = await now("now");
   await press("The letter it came from");
   await shows(NOTE, LETTER);
