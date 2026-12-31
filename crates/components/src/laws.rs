@@ -907,6 +907,25 @@ pub fn section_names_its_body<M: Clone + Debug>(heading: &str, body: &Node<M>) {
     assert_eq!(format!("{held:?}"), format!("{body:?}"));
 }
 
+/// A wait is told once: one `status` region, which says `said` and is not itself busy, so that a reader is not held
+/// back from it; and one busy element that holds nothing, where the wheel stands.
+#[doc(alias = "waiting")]
+pub fn a_wait_is_told_once<M>(wait: &Node<M>, said: &str) {
+    let (mut told, mut busy) = (Vec::new(), Vec::new());
+    wait.elements(&mut |_, e| {
+        let has = |attr, value: &str| e.attrs.iter().any(|(a, v)| *a == attr && v == value);
+        let words = || e.kids.nodes().map(Node::words).collect::<String>();
+        if has(Attr::Role, "status") {
+            told.push((words(), has(Attr::Unfinished, "true")));
+        }
+        if has(Attr::Unfinished, "true") {
+            busy.push(words());
+        }
+    });
+    assert_eq!(told, [(said.to_owned(), false)]);
+    assert_eq!(busy, [String::new()]);
+}
+
 /// Law 5 of a pile: waiting or empty it is one `status` region with words, and with rows it has none.
 #[doc(alias = "list")]
 #[doc(alias = "grouped")]

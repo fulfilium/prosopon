@@ -1,7 +1,7 @@
 //! The laws of `components::laws`, run over the functions and the three layouts of an opening.
 
 use components::laws::{
-    a_list_keeps_the_run, chips_press_what_is_lit, code_is_a_named_picture,
+    a_list_keeps_the_run, a_wait_is_told_once, chips_press_what_is_lit, code_is_a_named_picture,
     destinations_say_where_they_stand, draw_is_idempotent, entry_names_what_it_removes,
     every_form_has_the_mark, expanded_is_the_fold, field_is_named_and_said, film_has_its_shape,
     first_shows_a_prefix, instant_is_its_moment, item_keeps_its_title_and_taps,
@@ -10,7 +10,7 @@ use components::laws::{
     sentence_reads_in_order, steps_cut_in_two_is_one_line, talk_is_its_messages, thumb_size,
     waiting_is_the_button,
 };
-use components::{Answered, column, grouped, list, row};
+use components::{Answered, Empty, column, grouped, list, row, rows, waiting};
 use components::{
     AnyKind, Case, Date, Days, Field, Heard, Keyed, Kind, Layout, Said, Typed, Unkeyed,
 };
@@ -918,6 +918,42 @@ proptest! {
         };
         let none = BTreeMap::new();
         pile_says_why(&draw(Answered::Waiting, &items), &draw(Answered::In, &none), &draw(Answered::In, &items));
+    }
+
+    /// A wait says its words once, in a status line that is not busy.
+    #[test]
+    fn a_wait_is_told_once_to_a_reader(said in "[A-Za-z]{1,12}") {
+        a_wait_is_told_once(&waiting::<()>(said.as_str()), &said);
+    }
+
+    /// A press is named by what it shows, first, and by its row's title.
+    #[test]
+    fn a_press_is_named_by_its_label_and_its_title(title in "[A-Za-z ]{0,12}", label_words in "[A-Za-z]{1,8}") {
+        let row = item(title.as_str()).press(&label_words, ()).draw(Mark::Quiet);
+        let mut names = Vec::new();
+        row.elements(&mut |_, e| {
+            names.extend(e.attrs.iter().filter(|(a, _)| *a == AriaLabel).map(|(_, name)| name.clone()));
+        });
+        prop_assert_eq!(names.len(), 1);
+        prop_assert!(names[0].starts_with(&label_words), "{}", names[0]);
+        prop_assert!(names[0].contains(&title), "{}", names[0]);
+    }
+
+    /// Rows that a page drew itself are a list: with nothing, both show the same for the same answer and `Empty`.
+    #[test]
+    fn rows_and_a_list_show_nothing_alike(words in "[A-Za-z]{1,12}", press in proptest::option::of("[A-Za-z]{1,8}")) {
+        let empty = || match &press {
+            None => Empty::<()>::from(words.as_str()),
+            Some(press) => Empty::Press(words.clone(), press.as_str().into(), Go::Link("#/".into())),
+        };
+        for answered in [Answered::Waiting, Answered::In] {
+            let listed = list(
+                &All::<BTreeMap<u8, String>>::new(), &BTreeMap::new(), answered, 0, "things", empty(),
+                &(), |_, name: &String, _, ()| label::<()>(name.as_str()), |k| format!("thing-{k}"), |_, m: ()| m,
+            );
+            let drawn = rows(Vec::<(String, Node<()>)>::new()).answered(answered, empty());
+            prop_assert_eq!(format!("{listed:?}"), format!("{drawn:?}"));
+        }
     }
 
     /// Law 6: an item keeps its elements, keys, title and taps quiet, still trying and refused.

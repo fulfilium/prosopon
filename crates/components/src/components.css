@@ -242,6 +242,7 @@
    eye that does not part the two: a check, or an edge. Forced colours have a pair for what is a word. */
 .choice > [aria-selected="true"],
 .choice > [aria-current="true"],
+.item:has(> .item-open[aria-current="true"]),
 .toggle[aria-pressed="true"],
 .toggle[aria-checked="true"]::after,
 .checkbox[aria-checked="true"]::before,
@@ -1020,7 +1021,7 @@ textarea.field-input {
 }
 
 /* A control whose press waits for its answer (the host sets `aria-busy`; a message being written says its own,
-   below). It takes no press. A wait that passes 300 ms dims it, hides its label and shows a spinner, except on a
+   below, and `waiting` draws the wheel alone, with the pile without rows). It takes no press. A wait that passes 300 ms dims it, hides its label and shows a spinner, except on a
    button that waits by the view's word (below); an answer sooner removes the mark before any of that shows. The
    spinner is a ring of `currentColor` with a quarter masked away, so it holds no colour. */
 [aria-busy="true"] {
@@ -1618,8 +1619,8 @@ body:has(#view.tiled) {
   max-width: 100%; /* so that a word longer than the row breaks */
 }
 
-/* A list takes its width from what holds it and has none of its own to offer. */
-.layout-row > :is(.pile, :has(.pile)) {
+/* A list or a wait takes its width from what holds it and has none of its own to offer. */
+.layout-row > :is(.pile, :has(.pile), :has(> .awaiting)) {
   flex: 1 1 16rem;
   min-width: 0;
 }
@@ -1751,20 +1752,20 @@ body:has(#view.tiled) {
   margin: 0;
 }
 
-/* A link's words run with the sentence. Its padding is what a thumb takes, and its own line height makes each line that
-   holds it as high, so two links never crowd and the lines without one stand as close as the type has them. */
+/* A link's words run with the sentence. Its padding is what a thumb takes. */
 .link {
-  line-height: var(--tap);
   padding-block: calc((var(--tap) - 1.15em) / 2); /* em: the height of its letters */
   color: var(--act);
   text-underline-offset: 0.2em; /* em: under its words */
 }
 
 /* A link and the marks that touch it, as one box: it does not break while it fits on a line, and a longer one wraps
-   inside itself. */
+   inside itself, its lines as close as the type has them. The box is as high as a thumb takes, so that a line that holds
+   a link is too, and two links never crowd; the lines without one stand as close as the type has them. */
 .joint {
   display: inline-block;
   max-width: 100%;
+  padding-block: calc((var(--tap) - 1lh) / 2);
 }
 
 /* A link in the facts of a row that opens is over the row's own tap. */
@@ -2071,6 +2072,36 @@ body:has(#view.tiled) {
 
 .actions .action:active {
   --reach: var(--s-with);
+}
+
+/* The open row (`Item::current`) has the ground of a chosen option, above, and an edge. Where the words stand at the
+   edge of the row, both reach past them, as what lights up under the finger does. No rule between rows touches it. */
+.item:has(> .item-open[aria-current="true"]) {
+  --reach: max(0px, calc(var(--s-with) - var(--group-inset) / 2));
+  border-radius: var(--r-control);
+  box-shadow: 0 0 0 var(--reach) var(--chosen);
+  outline: 1px solid var(--edge);
+  outline-offset: calc(var(--reach) - 1px);
+}
+
+/* A chosen thing keeps its ground under the finger. */
+.item:has(> .item-open[aria-current="true"]:active) {
+  background: var(--chosen);
+  box-shadow: 0 0 0 var(--reach) var(--chosen);
+  clip-path: none;
+}
+
+/* Forced colours draw no shadow, and a row holds links and buttons that keep the person's own. */
+@media (forced-colors: active) {
+  .item:has(> .item-open[aria-current="true"]) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+.pile:not(.numbered) > :has(> .item > [aria-current="true"])::before,
+.pile:not(.numbered) > :has(> .item > [aria-current="true"]) + *::before {
+  visibility: hidden;
 }
 
 /* The boxes of a list to tick stand under each other, and that is line enough. */
@@ -3009,7 +3040,7 @@ body:has(#view.tiled) {
   }
 }
 
-/* A list with no rows (`lists::Empty`): the words, and under them the act that mends it. */
+/* A list with no rows (`lists::Empty`): the words, and under them the act that mends it. A wait (`waiting`) too. */
 .pile-without {
   display: flex;
   flex-direction: column;
@@ -3019,6 +3050,23 @@ body:has(#view.tiled) {
 
 .pile-without > * {
   margin: 0;
+}
+
+/* The room of a wait (`waiting`), where the wheel of `aria-busy` stands: a tap's height, so that the wheel is clear
+   of what is above and under it. It has no ground of its own, and is not dimmed or hidden as a control that waits. */
+.awaiting {
+  align-self: stretch;
+  height: var(--tap);
+  color: var(--note);
+}
+
+.awaiting[aria-busy="true"] {
+  animation: none;
+}
+
+/* The status line of a wait has words for a reader alone, so it takes no gap before the wheel's room. */
+.pile-without > .status:has(+ .awaiting) {
+  margin-block-end: calc(-1 * var(--s-apart));
 }
 
 /* A code for a camera (`code`): as wide as a phone's page, which puts several pixels under each module, and no wider
