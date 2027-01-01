@@ -1,0 +1,35 @@
+error: a case of Applications holds the page type of one application: `Nothing(its::Page)`
+  --> tests/diagnostics/forms.rs:12:5
+   |
+12 |     Nothing,
+   |     ^^^^^^^
+
+error: a case of Applications holds the page type of one application: `Two(its::Page)`
+  --> tests/diagnostics/forms.rs:13:5
+   |
+13 |     Two(app::Mail, app::Mailbox),
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: a case of Applications holds the page type of one application: `Named(its::Page)`
+  --> tests/diagnostics/forms.rs:14:5
+   |
+14 |     Named { page: app::Mail },
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: Applications needs a case for each application, and this enum has none
+  --> tests/diagnostics/forms.rs:18:6
+   |
+18 | enum None {}
+   |      ^^^^
+
+error: Applications is for an enum with one application in each case
+  --> tests/diagnostics/forms.rs:21:8
+   |
+21 | struct Struct(app::Todos);
+   |        ^^^^^^
+
+error: Applications is for an enum that names its applications, so it takes no parameter
+  --> tests/diagnostics/forms.rs:24:9
+   |
+24 | enum Any<P> {
+   |         ^^^

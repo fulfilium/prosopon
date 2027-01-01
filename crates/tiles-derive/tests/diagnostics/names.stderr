@@ -1,0 +1,17 @@
+error[E0080]: evaluation panicked: the applications in `Mail` and `Post` have one name, or the name of one begins the other's, so an address would not say whose page it is
+  --> tests/diagnostics/names.rs:13:5
+   |
+13 |     Post(app::Post),
+   |     ^^^^ evaluation of `_` failed here
+
+error[E0080]: evaluation panicked: the applications in `Mailbox` and `Mail` have one name, or the name of one begins the other's, so an address would not say whose page it is
+  --> tests/diagnostics/names.rs:19:5
+   |
+19 |     Mail(app::Mail),
+   |     ^^^^ evaluation of `_` failed here
+
+error[E0080]: evaluation panicked: the name of the application in `Slash` is not one or more letters, digits and `-`
+  --> tests/diagnostics/names.rs:25:5
+   |
+25 |     Slash(app::Slash),
+   |     ^^^^^ evaluation of `_` failed here
