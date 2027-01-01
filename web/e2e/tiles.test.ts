@@ -225,9 +225,13 @@ app.scene("a bar pulled down after a reload shows the page behind it while it is
   await app.page.waitFor(`document.querySelector(${JSON.stringify(SCRATCH)}) !== null && ${PARAGRAPHS}.length > 0`);
   await shows(NOTE, LETTER);
   await app.page.screenshot(join(SHOTS, "tiles-held-412.png"));
+  const running = (): Promise<string | undefined> => app.page.evaluate<string | undefined>(`document.getElementById("view").dataset.running`);
+  const held = await running();
   await app.page.press("Escape");
   await app.page.pointer("Up", [x, y + 380], "Mouse");
   await shows(LETTER);
+  // The note is kept, hidden, as a page that had been on the screen is.
+  assert.deepEqual([held, await running()], ["2", "2"]);
   await app.page.viewport(...WIDE);
 });
 
@@ -477,5 +481,8 @@ app.scene("a key is heard by the page in focus, which a press or Tab gives, also
     await app.page.press("Tab");
   await app.page.press("m");
   await reads("1 2");
+  // A press on a field gives its page the focus too; the field keeps the letter.
+  await app.page.click(SCRATCH);
+  await app.page.waitFor(`${focused} === "Note 1"`);
   await app.page.viewport(...WIDE);
 });

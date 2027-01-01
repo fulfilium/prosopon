@@ -118,7 +118,12 @@ impl History {
                 self.at += 1;
             }
             Entry::Replace => self.entries[self.at].0 = address,
-            Entry::Back => self.back(stage),
+            // The host arrives at the entry before with the new desktop's address, which the entry takes.
+            Entry::Back => {
+                self.at -= 1;
+                self.entries[self.at].0 = address;
+                self.shows(stage);
+            }
         }
     }
 }
@@ -149,9 +154,10 @@ fn sight(stage: &Stage<Pg>) -> Vec<(String, Vec<String>)> {
     all
 }
 
-/// Whether a person has put a line of `desktop`, or put one before.
-fn has_put_lines(desktop: &Desk) -> bool {
-    serde_json::to_string(&tiles::save(desktop)).is_ok_and(|saved| saved.contains("Put"))
+/// Where the lines of `desktop` stand, and where a person put them before.
+fn lines(desktop: &Desk) -> [serde_json::Value; 2] {
+    let saved = serde_json::to_value(tiles::save(desktop)).expect("plain data");
+    [saved["tree"].clone(), saved["habits"].clone()]
 }
 
 proptest! {
@@ -174,7 +180,7 @@ proptest! {
                         history.clone().back(&mut gone_back);
                         prop_assert_eq!(print(gone_back.desktop()), print(&before));
                         // The note's exception: a line stands where it stands now, and not where it stood.
-                        if !has_put_lines(&before) && !has_put_lines(gone_back.desktop()) {
+                        if lines(&before) == lines(gone_back.desktop()) {
                             prop_assert_eq!(sight(&gone_back), was);
                         }
                     }

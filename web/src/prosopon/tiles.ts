@@ -195,7 +195,7 @@ export namespace tiles {
     const around = [...(view.parentElement?.children ?? [])].filter((e): e is HTMLElement => e instanceof HTMLElement && e !== view)
     const stands = (e: HTMLElement): boolean => e.dataset["foot"] === "bar" || !["fixed", "absolute"].includes(getComputedStyle(e).position)
 
-    // The count of pages running, drawn and kept, on `view`: written only when it moves, so a drawing that changes
+    // The count of pages running or on their way, drawn and kept, on `view`: written only when it moves, so a drawing that changes
     // nothing writes nothing.
     const counted = (): void => {
       const n = String(live.filter(t => t.mounted.type !== "Failed").length)
@@ -427,7 +427,7 @@ export namespace tiles {
         heard: new Set(),
         mounted: {
           type: "Waiting",
-          // Asked a moment later, when the tile has a name to give the loader; what throws there is a failed load too.
+          // Asked a moment later, when `t` is there to be named; what throws there is a failed load too.
           load: Promise.resolve()
             .then(() => spec.load(t.leaf, { box: box(t), place: placeFor(t), layer: t.layer }))
             .then(
@@ -445,12 +445,19 @@ export namespace tiles {
           e.preventDefault()
           lead({ type: "Go", from: t.page, to: page })
         })
-      // A press in a page gives it the focus, but for one that led elsewhere or selected words. So do a press that acts
-      // as the finger comes down, which makes no click, and the keyboard entering the page by Tab.
+      // A press in a page gives it the focus, and so does the keyboard entering the page by Tab. A click that led elsewhere
+      // or selected words in the page does not. A press that acts as the finger comes down makes no click, and gives the
+      // focus before it acts.
+      // Asked of the circuit: the drawing on the screen is behind it while pages load.
       const take = (): void => {
-        if (t.page !== inFocus()) press({ type: "Go", from: t.page, to: t.page })
+        const open = state.type === "Tiles" ? state.circuit.drawing().open : []
+        if (open.some(n => n.page === t.page && n.at !== "Focus")) press({ type: "Go", from: t.page, to: t.page })
       }
-      t.root.addEventListener("click", e => void (!e.defaultPrevented && (getSelection()?.isCollapsed ?? true) && take()))
+      const selects = (): boolean => {
+        const s = getSelection()
+        return s !== null && !s.isCollapsed && t.root.contains(s.anchorNode)
+      }
+      t.root.addEventListener("click", e => void (!e.defaultPrevented && !selects() && take()))
       t.root.addEventListener("prosopon:taken", take)
       t.root.addEventListener("focusin", () => void (tabbing && take()))
       layers.appendChild(t.layer)
@@ -475,12 +482,16 @@ export namespace tiles {
       void Promise.resolve(spec.unloaded(t.leaf)).then(said => void (live.includes(t) && t.root.replaceChildren(said)))
     }
 
+    const drop = (tiles: readonly Tile<L>[]): void => {
+      tiles.forEach(leave)
+      live = live.filter(t => !tiles.includes(t))
+    }
+
     // Lets go the tiles of failed pages that `wanted` names, so that they are made and loaded again; says whether there
     // were any.
     const retry = (wanted: (t: Tile<L>) => boolean): boolean => {
       const failed = live.filter(t => t.mounted.type === "Failed" && wanted(t))
-      failed.forEach(leave)
-      live = live.filter(t => !failed.includes(t))
+      drop(failed)
       return failed.length > 0
     }
 
@@ -517,7 +528,12 @@ export namespace tiles {
       const turned = take(tiles)
       draw(commit(a))
       turned.forEach(heard)
-      for (const t of tiles.made) if (t.mounted.type === "Waiting") void t.mounted.load.then(loaded => settle(t, loaded))
+      tiles.made.forEach(arrives)
+    }
+
+    // Settles the tile's page when it has come.
+    const arrives = (t: Tile<L>): void => {
+      if (t.mounted.type === "Waiting") void t.mounted.load.then(loaded => settle(t, loaded))
     }
 
     // The pointer that holds a line. The layer has it and not the line, whose element may go while it is dragged.
@@ -715,8 +731,10 @@ export namespace tiles {
       const tiles = tilesFor(next.drawing, fresh, next.drawing.keep)
       const { held, made } = tiles
       // The pages to draw are loaded first, so a page left keeps its place until the next can draw. What is loaded already
-      // is drawn before the browser draws again.
-      const waiting = [...held, ...made].flatMap(t => (t.mounted.type === "Waiting" ? [{ t, load: t.mounted.load }] : []))
+      // is drawn before the browser draws again. A tile that is on the screen already has no page left to keep, so its
+      // page is not waited for: a line let go is let go at once.
+      held.forEach(arrives)
+      const waiting = made.flatMap(t => (t.mounted.type === "Waiting" ? [{ t, load: t.mounted.load }] : []))
       const loaded = waiting.length === 0 ? [] : await Promise.all(waiting.map(async ({ t, load }) => ({ t, loaded: await load })))
       if (turn !== latest) {
         made.forEach(t => t.layer.remove())
@@ -765,9 +783,7 @@ export namespace tiles {
       goes: () => goes,
       pages: () => (state.type === "Tiles" ? (drawing?.open ?? []) : []),
       forget: of => {
-        const gone = live.filter(t => t.shown === "Hidden" && of(t.leaf))
-        gone.forEach(leave)
-        live = live.filter(t => !gone.includes(t))
+        drop(live.filter(t => t.shown === "Hidden" && of(t.leaf)))
         counted()
       },
       destroy: () => {

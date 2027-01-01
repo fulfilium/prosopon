@@ -1,7 +1,8 @@
 //! Which running pages a drawing keeps: each page it draws, and of those it holds behind, the
 //! `keep` drawn last. A host lets every other page go.
 
-/// A page a host runs. A page overtaken before it mounted draws nothing, so it is never kept.
+/// A page a host runs. A page that has not mounted, because its code is on the way or could not be had, draws nothing,
+/// so it is never kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(target_arch = "wasm32", derive(serde::Deserialize))]
 #[cfg_attr(target_arch = "wasm32", serde(tag = "type", deny_unknown_fields))]
