@@ -179,8 +179,9 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   their own in a narrow one. Where each part stands
   depends on the width of the window and the columns the app sets, never on what the parts hold. The `aside` of
   `News::Said` hangs one sentence under the bar, for news that somebody who reads the page would miss in the middle. It
-  covers the page's first lines and moves none of them: the page has room for it at its top, and one scroll up shows
-  them. A press on it opens the panel. The app says when it is over, and gives `None` then. An app that draws its pages
+  covers the page's first lines and moves none of them. Where the document scrolls, the page has room for it at its top,
+  and one scroll up shows them; over a tiled page, which does not scroll, they stay covered until it goes. A press on it
+  opens the panel. The app says when it is over, and gives `None` then. An app that draws its pages
   another way draws the bar and the panel by themselves: `.alone(bar, inside)`. An app whose words need other columns, or
   whose panel hangs elsewhere, says so in its stylesheet, on an element around the bar: `--topline-wide`,
   `--topline-way`, `--topline-news`, `--topline-act`, `--topline-tabs`, `--topline-tabs-room`, `--panel-wide` and
