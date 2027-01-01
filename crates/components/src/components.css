@@ -2008,7 +2008,7 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
   .home a[data-open]::after,
   .home-house {
     forced-color-adjust: none;
-    background: CanvasText;
+    background: ButtonText;
   }
 }
 
