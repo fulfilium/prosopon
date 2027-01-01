@@ -279,6 +279,21 @@ fn a_window_let_go_by_what_was_taken_out_of_it_leaves_its_list_in_focus() {
     assert_eq!(after(7), (8, Todos));
 }
 
+/// Law 8: of four pages, the line between the last two stands still while the first is dragged.
+#[test]
+fn a_drag_leaves_the_line_two_pages_away_where_it_is() {
+    let wide = size(2429, 200);
+    let d = Desktop::new(&Step(0));
+    let at = |d: &Desk| {
+        let lines = picture(d, wide, &M).lines;
+        lines.iter().map(|l| l.at.0).collect::<Vec<_>>()
+    };
+    let before = at(&d);
+    let after = at(&pulled(&d, wide, 0, Pull::End));
+    assert_ne!(after[0], before[0]);
+    assert!(before[1].abs_diff(after[1]) <= 1 && before[2].abs_diff(after[2]) <= 1);
+}
+
 /// Law 8: the line between two kinds of page moves in every window that shows them.
 #[test]
 fn a_line_between_pages_moves_wherever_its_kinds_stand() {

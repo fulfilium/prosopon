@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use super::act::Between;
 use super::desktop::{Desktop, Habit};
-use super::divider::{Divider, Drawn, Still};
+use super::divider::{Divider, Divides, Drawn, Still};
 use super::layout::has_room;
 use super::measures::Measures;
 use super::once::About;
@@ -201,7 +201,8 @@ impl<P: Home> Stretch<'_, P> {
                 line: self.name(second),
                 room,
                 sides,
-                still: self.still(run, line, side),
+                // The page beside the bar has all that the line divides.
+                still: self.still(run, line, side, (1, 1)),
                 m: self.m,
             })
         })
@@ -214,9 +215,10 @@ impl<P: Home> Stretch<'_, P> {
         let at = run.edges[i];
         let first = run.page(i - 1, gaps.divider).start + gaps.tight + before;
         let second = run.page(i, gaps.divider).end - gaps.tight - after;
+        let own = self.weights(run.first + i - 1);
         let inside = [
-            self.still(run, i - 1, Side::Second),
-            self.still(run, i + 1, Side::First),
+            self.still(run, i - 1, Side::Second, (own.0, own.0 + own.1)),
+            self.still(run, i + 1, Side::First, (own.1, own.0 + own.1)),
         ];
         Divider {
             rect: rest.part(axis, at - before, at + after),
@@ -231,15 +233,19 @@ impl<P: Home> Stretch<'_, P> {
         }
     }
 
-    /// The line at edge `i` of `run`, whose room ends at a line that moves; none at an end of it.
-    fn still(&self, run: &Run, i: usize, moves: Side) -> Vec<Still<P>> {
+    /// The line at edge `i` of `run`, whose room ends at a line that moves; none at an end of it. The
+    /// page between the two has `had.0` of the `had.1` parts of the moved line's room.
+    fn still(&self, run: &Run, i: usize, moves: Side, had: (u16, u16)) -> Vec<Still<P>> {
         if i == 0 || i >= run.count() {
             return Vec::new();
         }
         vec![Still {
             line: self.name(run.first + i),
             at: run.edges[i],
-            room: run.edges[i - 1]..run.edges[i + 1],
+            divides: Divides::Pages {
+                parts: self.weights(run.first + i - 1),
+                had,
+            },
             moves,
         }]
     }

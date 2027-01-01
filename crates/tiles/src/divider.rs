@@ -38,9 +38,19 @@ pub enum Drawn {
 pub(crate) struct Still<P> {
     pub line: Between<P>,
     pub at: Px,
-    pub room: Range<Px>,
+    pub divides: Divides,
     /// The end of its room that moves.
     pub moves: Side,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Divides {
+    /// This room, which ends at the gap of the moved line.
+    Split(Range<Px>),
+    /// Two pages, which have these parts. The one beside the moved line has `had.0` of the `had.1`
+    /// parts of that line's room. No pixels: each line of the window stands where all the parts put
+    /// it, so what is rounded here moves the lines further along.
+    Pages { parts: (u16, u16), had: (u16, u16) },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -168,33 +178,48 @@ impl<P: Clone> Divider<P> {
     fn carried(&self, to: To) -> Vec<(Between<P>, Place)> {
         let (before, after) = self.gaps.divider.halves();
         let still = self.still.iter().filter_map(|s| {
-            // Where the side of the moved line that `s` is in ends, and where the room of `s` does:
-            // that of two windows leaves out the gap, and those of pages meet at the line.
-            let (edge, end) = match (to, s.moves) {
-                (To::Place(place), moves) => {
-                    let at = self.drawn_at(place);
-                    let edge = match moves {
-                        Side::First => at + after,
-                        Side::Second => at - before,
-                    };
-                    match self.line {
-                        Between::Windows { .. } => (edge, edge),
-                        Between::Pages { .. } => (edge, at),
-                    }
+            // Where the side of the moved line that `s` is in ends, and its parts of that line's room.
+            let (edge, has) = match (to, s.moves) {
+                (To::Place(place), Side::First) => {
+                    (self.drawn_at(place) + after, Place::PARTS - place.parts())
                 }
-                (To::Off(Side::First), Side::First) => (self.room.start, self.room.start),
-                (To::Off(Side::Second), Side::Second) => (self.room.end, self.room.end),
+                (To::Place(place), Side::Second) => (self.drawn_at(place) - before, place.parts()),
+                (To::Off(Side::First), Side::First) => (self.room.start, Place::PARTS),
+                (To::Off(Side::Second), Side::Second) => (self.room.end, Place::PARTS),
                 (To::Off(_), _) => return None,
             };
-            let (room, side) = match s.moves {
-                Side::First => (end..s.room.end, s.at - before - edge),
-                Side::Second => (s.room.start..end, edge - (s.at + after)),
+            let side = match s.moves {
+                Side::First => s.at - before - edge,
+                Side::Second => edge - (s.at + after),
             };
-            (side >= self.gaps.tight).then(|| {
-                let place = Place::nearest(s.at - room.start, room.end - room.start);
-                (s.line.clone(), place)
-            })
+            (side >= self.gaps.tight).then(|| (s.line.clone(), s.place(edge, has)))
         });
         still.collect()
+    }
+}
+
+impl<P> Still<P> {
+    /// The place at which it stands where it does now, when its room ends at `edge` and the page
+    /// beside the moved line has `has` of the `Place::PARTS` of that line's room.
+    fn place(&self, edge: Px, has: u16) -> Place {
+        match &self.divides {
+            Divides::Split(room) => {
+                let room = match self.moves {
+                    Side::First => edge..room.end,
+                    Side::Second => room.start..edge,
+                };
+                Place::nearest(self.at - room.start, room.end - room.start)
+            }
+            Divides::Pages { parts, had } => {
+                let [first, second] = [parts.0, parts.1].map(u64::from);
+                let now = u64::from(has) * u64::from(had.1);
+                let before = u64::from(Place::PARTS) * u64::from(had.0);
+                let (first, second) = match self.moves {
+                    Side::First => (first * now, second * before),
+                    Side::Second => (first * before, second * now),
+                };
+                Place::of(first, first + second)
+            }
+        }
     }
 }
