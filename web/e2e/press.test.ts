@@ -254,6 +254,8 @@ scene("beside another finger, sliding off, a disabled button and a cancel press 
   for (const id of ["off", "link", "box"]) {
     const finger = await on(2, id);
     await touch("Start", held, finger);
+    // A disabled button does not look pressed either.
+    assert.ok(!(await marked()).includes("off"));
     await touch("End", finger);
   }
   await settled();

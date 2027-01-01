@@ -25,8 +25,9 @@ const spent: { click: boolean; key: { readonly name: string; readonly chord: boo
 // The landings that a button acted at: such a finger presses nothing more.
 const acted = new WeakSet<PointerEvent>()
 
-/** Where a finger is: CSS px from the corner that its region's box had as it landed, and in the window, and when. */
-export type Place = { readonly x: number; readonly y: number; readonly clientX: number; readonly clientY: number; readonly moment: number }
+/** Where a finger is: CSS px from the corner that its region's box had as it landed, and in the window, and when: by the
+ *  wall clock, and by the page's own, which tells the time between two to a fraction of a ms. */
+export type Place = { readonly x: number; readonly y: number; readonly clientX: number; readonly clientY: number; readonly moment: number; readonly stamp: number }
 /** A finger that lifted, or one that was lost: the browser took it, its region left the page, or the window lost the focus. */
 export type Ended = "Lifted" | "Lost"
 /** What hears a finger after its landing: where it is while it is down, and once how it ended. */
@@ -56,7 +57,7 @@ function contacts(of: (target: Element) => Element | null, land: (finger: Landin
     down.get(first.pointerId)?.end("Lost")
     const box = region.getBoundingClientRect()
     const place = (ev: PointerEvent): Place =>
-      ({ x: Math.round(ev.clientX - box.left), y: Math.round(ev.clientY - box.top), clientX: ev.clientX, clientY: ev.clientY, moment: moment(ev.timeStamp) })
+      ({ x: Math.round(ev.clientX - box.left), y: Math.round(ev.clientY - box.top), clientX: ev.clientX, clientY: ev.clientY, moment: moment(ev.timeStamp), stamp: ev.timeStamp })
     let last = place(first)
     let drag: Drag | null = null
     let ended: Ended | null = null
@@ -69,7 +70,7 @@ function contacts(of: (target: Element) => Element | null, land: (finger: Landin
         down.delete(first.pointerId)
         heard.abort()
         if (down.size === 0) left.disconnect()
-        last = ev === undefined ? { ...last, moment: Date.now() } : place(ev)
+        last = ev === undefined ? { ...last, moment: Date.now(), stamp: performance.now() } : place(ev)
         ended = how
         drag?.end(how, last)
       },
@@ -78,8 +79,10 @@ function contacts(of: (target: Element) => Element | null, land: (finger: Landin
       const p = ev as PointerEvent
       if (p.pointerId !== first.pointerId || p === seen) return
       seen = p
-      if (p.type !== "pointermove") finger.end(p.type === "pointerup" ? "Lifted" : "Lost", p)
-      else drag?.move?.((last = place(p)))
+      // A mouse's main button let go while it holds another is said as a move.
+      if (p.type === "pointerup" || (p.type === "pointermove" && p.button === 0 && (p.buttons & 1) === 0)) finger.end("Lifted", p)
+      else if (p.type === "pointermove") drag?.move?.((last = place(p)))
+      else finger.end("Lost", p)
     }
     // Also on what it landed on: the browser goes on telling a touch there when that has left the page.
     for (const name of ["pointermove", "pointerup", "pointercancel"]) {
@@ -122,22 +125,20 @@ function presses(): void {
   type Press = { readonly at: Element; shared: boolean }
   const down = new Set<Press>()
   // A control looks pressed while any finger is on it; `:active` is one finger's.
-  const look = (at: Element): void => void at.toggleAttribute("data-held", [...down].some(p => p.shared && p.at === at))
+  const look = (at: Element): void => void at.toggleAttribute("data-held", !at.matches(":disabled") && [...down].some(p => p.shared && p.at === at))
   contacts(control.takes, finger => {
     const { region: at, event } = finger
     const press: Press = { at, shared: !event.isPrimary || down.size > 0 }
     for (const other of down) (other.shared = true), look(other.at)
     down.add(press)
     look(at)
-    // A press on what is new was aimed at what stood there before.
-    const fresh = stay.fresh(at, event.timeStamp)
     return {
       end: (how, { clientX, clientY }) => {
         down.delete(press)
         if (!press.shared) return
         look(at)
         // A link is the browser's, and a field is not pressed.
-        if (how === "Lost" || fresh || acted.has(event) || at.closest("a[href]") !== null || at.matches(":read-write, select")) return
+        if (how === "Lost" || acted.has(event) || at.closest("a[href]") !== null || at.matches(":read-write, select")) return
         if (!at.contains(document.elementFromPoint(clientX, clientY))) return
         // A click that the browser makes of it all the same is dropped.
         if (event.isPrimary) spent.click = true
@@ -159,6 +160,8 @@ let listening = false
 export function listen(): void {
   if (listening) return
   listening = true
+  // First, so that a finger on what has only just come to stand there is dropped before it is heard here.
+  stay.listen()
   const drop = (ev: Event): void => (ev.preventDefault(), ev.stopPropagation())
   // The next press is a new one, also where this one ended with no click: a scroll, or a finger that slid off.
   addEventListener("pointerdown", ev => void (ev.isPrimary && (spent.click = false)), true)
@@ -248,21 +251,27 @@ function hear(): void {
   listen()
   // A finger's focus and a keyboard's differ only as the focus comes: a key that follows makes either one visible.
   let reached: Element | null = null
-  addEventListener("focusin", ev => {
-    const at = ev.target instanceof Element ? ev.target : null
+  const came = (at: Element | null): void => {
     reached = at?.matches(":focus-visible") === true ? at : null
     // Such a control's Space is the page's (`theirs`), but the browser would ring it at the next key: the mark takes the
     // ring off.
     if (at !== reached && at?.matches(control.CONTROL) === true && !at.matches(":read-write, select, input[type=range], input[type=radio]"))
       at.setAttribute("data-quiet", "")
-  }, true)
+  }
+  // What had the focus before the page heard strokes came too.
+  came(document.activeElement)
+  addEventListener("focusin", ev => came(ev.target instanceof Element ? ev.target : null), true)
   addEventListener("focusout", ev => void (ev.target instanceof Element && ev.target.removeAttribute("data-quiet")), true)
   // A key held since before this page heard it means nothing.
   const meant = (ev: KeyboardEvent): boolean => !ev.repeat && !browsers(ev)
   const give = (ev: KeyboardEvent): void => {
     const words = struck(ev)
     const took = asked().find(e => hearers.get(e)?.(words))
-    if (took === undefined) return
+    if (took === undefined) {
+      // The browser presses the focused control with it after all, so the ring says which.
+      if (activates(ev)) document.activeElement?.removeAttribute("data-quiet")
+      return
+    }
     ev.preventDefault()
     ev.stopPropagation()
     spent.key = { name: ev.key, chord: chord(ev), to: took }
@@ -293,12 +302,12 @@ export function strike(name: string, ctrl: boolean): boolean {
 }
 
 /** Says each finger that lands on `e` to `say` as `Finger::read` reads it, until the returned function is called. A
- *  control inside `e` keeps its own fingers. */
+ *  control inside `e` keeps its own fingers, and so does a region inside it that hears its own. */
 export function touched(e: Element, say: (words: string) => void): () => void {
   e.setAttribute("data-fingers", "")
   const takes = (target: Element): boolean => {
     const taker = control.takes(target)
-    return e.contains(target) && (taker === e || taker === target || !e.contains(taker))
+    return target.closest("[data-fingers]") === e && (taker === e || taker === target || !e.contains(taker))
   }
   const stop = fingers(target => (takes(target) ? e : null), ({ id, wide, high, ...landed }) => {
     const tell = (phase: string, at: Place): void => say([id, phase, at.x, at.y, wide, high, at.moment].join("\0"))

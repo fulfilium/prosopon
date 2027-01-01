@@ -29,15 +29,17 @@ export namespace pull {
     // Whether a pull is under way.
     let pulling = false
 
-    fingers(target => target.closest(GRABBER), ({ region: grabber, event, clientY: from_, moment }) => {
+    fingers(target => target.closest(GRABBER), ({ region: grabber, event, clientY: from_, stamp }) => {
       const sheet = grabber.parentElement
       const layer = grabber.closest<HTMLElement>(names.at(".sheet-layer"))
       // A second finger ends nothing that the first began.
-      if (!event.isPrimary || pulling || !(sheet instanceof HTMLElement) || !layer) return null
-      pulling = true
+      if (pulling || !(sheet instanceof HTMLElement) || !layer) return null
+      // A new press, whose click is a tap until it has pulled; only the first finger pulls.
       was = false
+      if (!event.isPrimary) return null
+      pulling = true
       const until = new AbortController()
-      let [y, ms, speed] = [from_, moment, 0]
+      let [y, ms, speed] = [from_, stamp, 0]
       // A sheet that still enters is caught where it is.
       const from = new DOMMatrix(getComputedStyle(sheet).transform).f
       const stand = (by: number): void => {
@@ -59,8 +61,8 @@ export namespace pull {
           const by = at.clientY - from_
           if (Math.abs(by) > SLOP) was = true
           if (!was) return
-          if (at.moment > ms) speed = (at.clientY - y) / (at.moment - ms)
-          ;[y, ms] = [at.clientY, at.moment]
+          if (at.stamp > ms) speed = (at.clientY - y) / (at.stamp - ms)
+          ;[y, ms] = [at.clientY, at.stamp]
           stand(by)
         },
         end: (how, at) => {
@@ -69,7 +71,7 @@ export namespace pull {
           if (leaving()) return
           if (how === "Lost") return back()
           // A finger that stopped before it let go flicked nothing.
-          const still = at.moment - ms > 80
+          const still = at.stamp - ms > 80
           if (shuts({ by: at.clientY - from_, speed: still ? 0 : speed }, sheet.offsetHeight)) shut()
           // The page may keep the sheet; one that left goes on from where the finger left it.
           if (!leaving()) back()

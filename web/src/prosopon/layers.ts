@@ -135,8 +135,9 @@ export namespace layers {
     )
     // A press on what opens a layer from the head leaves the focus where it is, in a field too, so the layer gives it
     // back there.
+    // Not only a mouse's: a finger beside another makes no `mousedown`.
+    document.addEventListener("pointerdown", () => (hand = true), true)
     document.addEventListener("mousedown", event => {
-      hand = true
       if (event.target instanceof Element && event.target.closest("[data-head] [aria-controls]") !== null) event.preventDefault()
     })
     pull.install(() => step({ type: "Scrim" }))
