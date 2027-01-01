@@ -239,6 +239,33 @@ for (const [width, height] of [[412, 860], [1440, 860]] as const) {
   });
 }
 
+app.scene("a page out of view is not told, and reads what has changed when it comes back", async () => {
+  await app.page.viewport(412, 860);
+  await open("/todos/");
+  await app.page.evaluate(`window.list = document.querySelector("#view > .prosopon-tile"); window.said = window.list.textContent; true`);
+  await follow(TODO);
+  await shows(TODO);
+  await act("Done");
+  await app.page.waitFor(`document.querySelector('${line("Done")}') === null`);
+  // A page is told in a task of its own, after the press.
+  await app.page.evaluate(`new Promise((done) => setTimeout(() => done(true), 200))`);
+  assert.equal(await app.page.evaluate("window.list.textContent === window.said"), true, "the list, out of view, was written again");
+  await go("back");
+  await shows("Todos");
+  await app.page.waitFor(`window.list.isConnected && window.list.textContent !== window.said`);
+  await app.page.viewport(...WIDE);
+});
+
+app.scene("a name that has changed is written over its window, which keeps the keyboard", async () => {
+  await open("/todos/0");
+  const name = `.prosopon-names [aria-current]`;
+  await app.page.waitFor(`document.querySelector(${JSON.stringify(name)}) !== null`);
+  await app.page.evaluate(`window.stayed = true; document.querySelector(${JSON.stringify(name)}).focus(); globalThis.renamed = { "/todos/0": "Ferry booked" }; true`);
+  await app.page.press("d");
+  await app.page.waitFor(`document.querySelector(${JSON.stringify(name)}).textContent === "Ferry booked"`);
+  assert.equal(await app.page.evaluate(`window.stayed === true && document.activeElement === document.querySelector(${JSON.stringify(name)})`), true);
+});
+
 app.scene("a window that stays where it is is the same element and is not written to", async () => {
   await app.page.viewport(1440, 900);
   await open("/todos/0");

@@ -6,6 +6,7 @@ import desktop from "../prosopon/desktop"
 import names from "../prosopon/names"
 import device from "../prosopon/device"
 import toast from "../prosopon/toast"
+import type { Question } from "../wire/generated/tileshost"
 import init, { BarPage, CalendarPage, Desk, InboxPage, MailPage, SecretaryPage, SettingsPage, TodosPage, running_kept } from "./tiles.js"
 import type { Leaf } from "./tiles.js"
 
@@ -26,6 +27,22 @@ const unreachable = (address: string): boolean => {
   return Array.isArray(away) && away.includes(address)
 }
 
+// No name in the example changes while its page is open but one that a scene gives here, as if it came from data that
+// had just been fetched.
+class Renamable implements desktop.Door {
+  readonly #desk: Desk
+  constructor(kept: string | undefined, address: string) {
+    this.#desk = new Desk(kept, address)
+  }
+  ask(question: string): string {
+    const asked = JSON.parse(question) as Question<unknown, unknown>
+    const renamed: unknown = Reflect.get(globalThis, "renamed")
+    if (asked.type === "Name" && typeof renamed === "object" && renamed !== null && asked.address in renamed)
+      return JSON.stringify((renamed as Readonly<Record<string, string>>)[asked.address])
+    return this.#desk.ask(question)
+  }
+}
+
 // The program of each application's pages.
 const APPLICATIONS = {
   Todos: TodosPage,
@@ -38,7 +55,7 @@ const APPLICATIONS = {
 
 // The desktop is kept on this device with what its pages say, so a reload has both.
 await desktop.mount<Leaf>({
-  Door: Desk,
+  Door: Renamable,
   Bar: BarPage,
   running_kept,
   key: "prosopon-tiles",
