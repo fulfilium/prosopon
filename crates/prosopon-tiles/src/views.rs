@@ -5,8 +5,8 @@ use std::marker::PhantomData;
 use std::num::NonZeroU8;
 
 use components::{
-    Back, Body, Field, Go, Typed, Telling, Title, Unkeyed, Write, button, column, item, page, rows,
-    sentence,
+    Back, Body, Can, Field, Go, Keyboard, Pressed, Telling, Title, Typed, Unkeyed, Verb, Write,
+    button, column, item, offers, page, rows, sentence,
 };
 use prodrome_json::FromJson;
 use prosopon::{Device, Facts, Keeping, Never, Thing, ToastKind};
@@ -16,8 +16,9 @@ use tiles::{Address, Application, named};
 use viewtree::asks::Handle;
 use viewtree::gap::Mark;
 use viewtree::host::Hosted;
+use viewtree::node::el;
 use viewtree::subs::Subs;
-use viewtree::{Node, Program};
+use viewtree::{Node, Program, Stroke, Tag};
 
 use crate::apps::calendar::Calendar;
 use crate::apps::inbox::Inbox;
@@ -43,8 +44,13 @@ pub enum Asked {
     Say { about: About, words: String },
 }
 
+/// The key of a talk's page: the words begin.
+const WRITE: Verb = Verb::new("Write", &[Stroke::Char('w')]);
+
 #[derive(Debug, Clone)]
 pub enum Msg {
+    Write,
+    Keys(Pressed<Msg>),
     Around(Around),
     Wish(About, Wish),
     /// The words in the field of the page's talk.
@@ -74,6 +80,7 @@ pub struct Model<P> {
     page: P,
     around: Around,
     drafts: Drafts,
+    keyboard: Keyboard,
 }
 
 /// A page that the program [`Reader`] draws.
@@ -110,6 +117,7 @@ impl<P: Drawn> Program for Reader<P> {
             page,
             around,
             drafts,
+            keyboard: Keyboard::default(),
         };
         (model, Vec::new())
     }
@@ -118,6 +126,21 @@ impl<P: Drawn> Program for Reader<P> {
         let at = model.page.print();
         match msg {
             Msg::Around(around) => model.around = around,
+            Msg::Write => {
+                return model
+                    .page
+                    .talk()
+                    .map(|about| prosopon::Effect::Focus {
+                        field: field_of(about),
+                    })
+                    .into_iter()
+                    .collect();
+            }
+            Msg::Keys(pressed) => {
+                if let Some(msg) = model.keyboard.heard(pressed) {
+                    return Self::update(model, msg);
+                }
+            }
             Msg::Wish(about, wish) => return vec![post(Asked::Wish { about, wish })],
             Msg::Typed(typed) => return vec![keep(model.drafts.typed(&at, typed.0))],
             Msg::Send(about) => {
@@ -151,7 +174,14 @@ impl<P: Drawn> Program for Reader<P> {
 
     fn view(model: &Model<P>) -> Node<Msg> {
         let words = model.drafts.words(&model.page.print());
-        model.page.view(&model.around, words)
+        let page = model.page.view(&model.around, words);
+        if model.page.talk().is_none() {
+            return page;
+        }
+        let keys = model
+            .keyboard
+            .over(offers![WRITE => Can::now(Msg::Write)], Msg::Keys);
+        keys.hears(el(Tag::Div).child(page)).node()
     }
 }
 
@@ -193,11 +223,11 @@ impl<P: Drawn> Hosted for Reader<P> {
                 things,
                 ..
             } => Some(Msg::Changed(things)),
-            // A tile's program keeps no place in the address: the desktop does.
-            prosopon::Input::Moved { .. } => None,
             prosopon::Input::Held { ask, .. } => match ask {},
-            // The device is no stream of frames.
-            prosopon::Input::Heard {
+            // A tile's program keeps no place in the address, which the desktop does, and the device is no stream of
+            // frames.
+            prosopon::Input::Moved { .. }
+            | prosopon::Input::Heard {
                 ask: Sent::Sent, ..
             }
             | prosopon::Input::Opened { ask: Sent::Sent }
@@ -409,6 +439,11 @@ impl Drawn for Secretary {
     }
 }
 
+/// The id of the field of the talk about `about`: one for each talk in the document.
+fn field_of(about: About) -> String {
+    format!("words-{about}")
+}
+
 fn talk(story: &Story, about: About, words: &str) -> Node<Msg> {
     let heading = format!("About: {}", story.named(about));
     let subject = match about {
@@ -437,12 +472,7 @@ fn talk(story: &Story, about: About, words: &str) -> Node<Msg> {
     let lines = Unkeyed::Lines {
         most: NonZeroU8::new(5).unwrap_or(NonZeroU8::MIN),
     };
-    let field = Field::new(
-        format!("words-{about}"),
-        "Write to the secretary",
-        lines,
-        words,
-    );
+    let field = Field::new(field_of(about), "Write to the secretary", lines, words);
     let send = if words.trim().is_empty() {
         Err("Write something first".into())
     } else {
