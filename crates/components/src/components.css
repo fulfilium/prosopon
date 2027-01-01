@@ -1878,6 +1878,13 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
   position: relative;
 }
 
+/* The line's foot takes its room from here and not from the page, so that what stands over the line is as wide as the
+   foot. */
+[data-foot="bar"]:has(.bottom) {
+  --foot-room: var(--s-with);
+  padding: var(--foot-room);
+}
+
 .bottom-row {
   display: flex;
   align-items: center;
@@ -1979,10 +1986,12 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
   }
 }
 
-/* Why the last press did nothing, over the line, so that the line keeps its height. */
+/* Why the last press did nothing, over the line, so that the line keeps its height. It is as wide as the foot, and its
+   words begin where the words of the first button do. */
 .bottom > .keys-said {
   position: absolute;
-  inset: auto 0 100% 0;
+  inset: auto calc(-1 * var(--foot-room, 0px)) 100%;
+  padding-inline: calc(var(--foot-room, 0px) + var(--s-near));
   background: var(--sheet);
 }
 

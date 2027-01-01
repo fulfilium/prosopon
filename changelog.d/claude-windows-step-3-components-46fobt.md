@@ -10,3 +10,4 @@
 - Breaking: `tileshost::Press` has the cases `Home`, `Up`, `Turn` and `Fill`. A match over `Press` handles them, by passing each to `Stage::pressed`.
 - Breaking: Home and the line work in a host that has `components`' stylesheet, which says on `body` where Home stands (`--home-stands`), and whose element with Home and the line has `data-foot="bar"`, as in `web/tiles/index.html`.
 - Breaking: `web/src/prosopon/tiles.ts` does Home and Escape: it puts Home over the windows as an entry of the history, takes it away with Back or Escape, and shuts it when Home comes to stand beside the windows. A host takes its own handling of these out.
+- Breaking: the foot that holds the line (`data-foot="bar"`) takes its padding from `components`' stylesheet, so that why a press did nothing stands as wide as the foot. Remove your own padding from that element, as `web/tiles/index.html` did.
