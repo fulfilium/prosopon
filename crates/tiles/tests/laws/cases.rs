@@ -263,6 +263,53 @@ fn a_desktop_has_at_most_32_windows() {
     assert_eq!(more.around(&Ask), []);
 }
 
+/// Of eight windows the eighth lets go the one that a todo was taken out of. Its list remembers
+/// that the focus went up to it first, as in a window that stays.
+#[test]
+fn a_window_let_go_by_what_was_taken_out_of_it_leaves_its_list_in_focus() {
+    let after = |mentions: u8| {
+        let letters = (0..mentions).map(Letter);
+        let crowd = letters.fold(todo(), |d, to| go(&d, *d.focused(), to, PHONE));
+        let out = take_out(&crowd, Todo(0), PHONE);
+        let count = out.windows().count();
+        let closed = act(close(&out, Todo(0)), Act::Close(Todos));
+        (count, *open(&closed, Todos, PHONE).focused())
+    };
+    assert_eq!(after(6), (8, Todos));
+    assert_eq!(after(7), (8, Todos));
+}
+
+/// Law 8: of four pages, the line between the last two stands still while the first is dragged.
+#[test]
+fn a_drag_leaves_the_line_two_pages_away_where_it_is() {
+    let wide = size(2429, 200);
+    let d = Desktop::new(&Step(0));
+    let at = |d: &Desk| {
+        let lines = picture(d, wide, &M).lines;
+        lines.iter().map(|l| l.at.0).collect::<Vec<_>>()
+    };
+    let before = at(&d);
+    let after = at(&pulled(&d, wide, 0, Pull::End));
+    assert_ne!(after[0], before[0]);
+    assert!(before[1].abs_diff(after[1]) <= 1 && before[2].abs_diff(after[2]) <= 1);
+}
+
+/// Law 8: three pages at their least length, of which rounding takes a pixel. The line beside the
+/// one that is dragged stands still.
+#[test]
+fn a_drag_leaves_a_page_a_pixel_under_its_least_length() {
+    let wide = size(1921, 200);
+    let lines = |d: &Desk| {
+        let lines = picture(d, wide, &M).lines;
+        lines.iter().map(|l| l.at.0).collect::<Vec<_>>()
+    };
+    let d = pulled(&Desktop::new(&Step(0)), wide, 1, Pull::End);
+    let d = pulled(&d, wide, 0, Pull::End);
+    let before = lines(&d);
+    let after = lines(&pulled(&d, wide, 1, Pull::Start));
+    assert!(before[0].abs_diff(after[0]) <= 1, "{before:?} {after:?}");
+}
+
 /// Law 8: the line between two kinds of page moves in every window that shows them.
 #[test]
 fn a_line_between_pages_moves_wherever_its_kinds_stand() {

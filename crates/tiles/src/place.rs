@@ -44,8 +44,12 @@ impl Place {
 
     /// The place drawn nearest to `x` in a room of `len`.
     pub(crate) fn nearest(x: Px, len: Px) -> Place {
-        let len = u64::from(len.0.max(1));
-        let parts = (u64::from(x.0) * u64::from(Place::PARTS) + len / 2) / len;
+        Place::of(u64::from(x.0), u64::from(len.0.max(1)))
+    }
+
+    /// The place nearest to `part` of `whole`, which is not zero.
+    pub(crate) fn of(part: u64, whole: u64) -> Place {
+        let parts = (part * u64::from(Place::PARTS) + whole / 2) / whole;
         Place(u16::try_from(parts).map_or(Place::PARTS - 1, |p| p.clamp(1, Place::PARTS - 1)))
     }
 }
