@@ -99,22 +99,23 @@ impl Oklch {
 }
 
 impl Colour {
-    /// The contrasts below are those of colours that nothing shows through.
-    fn channels(self) -> [f64; 3] {
-        let [r, g, b, _] = self.0;
-        [r, g, b].map(|x| f64::from(x) / 255.0)
+    /// The light of each channel. What shows through is not counted, so it is for colours that nothing shows through.
+    fn linear(self) -> [f64; 3] {
+        let [red, green, blue, _] = self.0;
+        [red, green, blue].map(|byte| {
+            let x = f64::from(byte) / 255.0;
+            if x <= 0.040_45 {
+                x / 12.92
+            } else {
+                ((x + 0.055) / 1.055).powf(2.4)
+            }
+        })
     }
 
     /// The contrast of WCAG 2, from 1 to 21.
     fn wcag(self, on: Colour) -> f64 {
         let y = |colour: Colour| {
-            let [r, g, b] = colour.channels().map(|x| {
-                if x <= 0.040_45 {
-                    x / 12.92
-                } else {
-                    ((x + 0.055) / 1.055).powf(2.4)
-                }
-            });
+            let [r, g, b] = colour.linear();
             0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05
         };
         let (a, b) = (y(self), y(on));
@@ -124,7 +125,8 @@ impl Colour {
     /// The contrast of APCA 0.0.98G, without its sign.
     fn apca(self, on: Colour) -> f64 {
         let y = |colour: Colour| {
-            let [r, g, b] = colour.channels().map(|x| x.powf(2.4));
+            let [red, green, blue, _] = colour.0;
+            let [r, g, b] = [red, green, blue].map(|byte| (f64::from(byte) / 255.0).powf(2.4));
             let y = 0.212_672_9 * r + 0.715_152_2 * g + 0.072_175_0 * b;
             y + (0.022 - y).max(0.0).powf(1.414)
         };
@@ -682,7 +684,7 @@ impl Fixed {
     /// `stands` says whether a tone does on the grounds what its role asks.
     fn on(&self, theme: Theme, stands: impl Fn(Colour) -> bool) -> Colour {
         let tone = |l: f64| oklch(l, self.chroma, self.hue).shown();
-        // From the far side of the grounds towards them.
+        // From white by day and black by night, until it stands off them.
         let (mut l, step, far) = theme.pick((1.0, -0.005, 0.36), (0.0, 0.005, 0.93));
         while !stands(tone(l)) && (0.0..=1.0).contains(&l) {
             l += step;
@@ -1193,9 +1195,7 @@ mod tests {
             ] {
                 assert!(
                     need.met(words, ground),
-                    "{role} {} on {} {theme:?} {look:?}",
-                    words,
-                    ground
+                    "{role} {words} on {ground} {theme:?} {look:?}"
                 );
             }
         }
@@ -1211,7 +1211,7 @@ mod tests {
         }
     }
 
-    /// The least distance between two colours that tell two things apart, in OKLab.
+    /// The least distance between two colours that tell two things apart, in `OKLab`.
     const APART: f64 = 0.10;
 
     /// Severity 1.0 of Machado, Oliveira and Fernandes (2009), on linear sRGB: as each of the four eyes sees.
@@ -1243,15 +1243,9 @@ mod tests {
         ),
     ];
 
-    /// The OKLab place of `colour` as the eye of `sees` has it.
+    /// The `OKLab` place of `colour` as the eye of `sees` has it.
     fn seen(colour: Colour, sees: [[f64; 3]; 3]) -> [f64; 3] {
-        let linear = colour.channels().map(|x| {
-            if x <= 0.040_45 {
-                x / 12.92
-            } else {
-                ((x + 0.055) / 1.055).powf(2.4)
-            }
-        });
+        let linear = colour.linear();
         let [r, g, b] = sees.map(|row| {
             (0..3)
                 .map(|n| row[n] * linear[n])
