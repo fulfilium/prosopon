@@ -302,7 +302,7 @@ A `Stage` is a desktop on a screen of some size, with the desktop of the history
 | **Mention** | The words, the page, and what is behind it | `components::mention` |
 | **The line at the bottom** | An `Offers` for the page in focus | `components::Offers` gives the button, the key and the help. The desktop adds `‹`, ↑, ↓, Take out and Fill with `Offers::then` |
 
-Home is a column where the screen is wider than high, else a bar whose first button shows the same column over the screen. An application shows as many things as it gives, the open ones before the others, so a name below moves only where more of its pages are open than that. In the line at the bottom, the name goes first when room is short, then "1 of 7", then the line scrolls.
+Home is a column where the screen is wider than high, else a bar whose first button shows the same column over the screen. An application shows as many things as it gives, in the order it gives them. An open page that is not among them takes the place of the last one that is shut, so the others stay where they are, and a name below moves only where more of its pages are open than that. In the line at the bottom, the name goes first when room is short, then "1 of 7", then the line scrolls.
 
 ## What becomes of what is there
 

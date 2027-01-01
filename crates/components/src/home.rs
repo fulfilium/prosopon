@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use partnames::Attr::{AriaExpanded, AriaLabel, Class, Data, Href, Role, Type};
 use partnames::node::{el, text};
@@ -115,10 +115,10 @@ fn link<A>(
         .node()
 }
 
-/// An application's name and count, and as many of its things as it gives few of, the open ones before the others.
+/// An application's name and count, and its things: the few it gives, in their order.
 ///
-/// So a name below moves only where more of one application's pages are open than it gives things. An open page that is
-/// not among the few takes the place of the last of them that is shut.
+/// An open page that is not among them takes the place of the last of them that is shut, and the others stay where they
+/// are. So a list below moves only where more of one application's pages are open than it gives things.
 fn section<A>(a: &Application, opened: &[Opened], pages: &BTreeSet<&str>, open: bool) -> Node<A> {
     let (count, few): (Option<&Count>, &[Listed]) = match &a.panel {
         Panel::None => (None, &[]),
@@ -133,20 +133,15 @@ fn section<A>(a: &Application, opened: &[Opened], pages: &BTreeSet<&str>, open: 
         .filter(|p| p.href != a.href && !few.iter().any(|t| t.href == p.href))
         .collect();
     more.sort_by(|x, y| x.href.cmp(&y.href));
-    let open_few = few
+    // The places the others take: the last shut ones, one each.
+    let shut = few.iter().filter(|t| !pages.contains(t.href.as_str()));
+    let mut places: Vec<&str> = shut.rev().take(more.len()).map(|t| t.href.as_str()).collect();
+    places.reverse();
+    let takes: BTreeMap<&str, &Listed> = places.into_iter().zip(more.iter().copied()).collect();
+    let things: Vec<Node<A>> = few
         .iter()
-        .filter(|t| pages.contains(t.href.as_str()))
-        .count();
-    let mut shut = few.len().saturating_sub(open_few + more.len());
-    let kept = few.iter().filter(|t| {
-        let stays = pages.contains(t.href.as_str()) || shut > 0;
-        if !pages.contains(t.href.as_str()) {
-            shut = shut.saturating_sub(1);
-        }
-        stays
-    });
-    let things: Vec<Node<A>> = kept
-        .chain(more)
+        .map(|t| takes.get(t.href.as_str()).copied().unwrap_or(t))
+        .chain(more.iter().skip(takes.len()).copied())
         .map(|t| {
             let here = pages.contains(t.href.as_str());
             link("home-thing", &t.href, here, [words(&t.name)])
