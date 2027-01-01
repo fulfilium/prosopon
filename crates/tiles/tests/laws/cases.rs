@@ -294,6 +294,22 @@ fn a_drag_leaves_the_line_two_pages_away_where_it_is() {
     assert!(before[1].abs_diff(after[1]) <= 1 && before[2].abs_diff(after[2]) <= 1);
 }
 
+/// Law 8: three pages at their least length, of which rounding takes a pixel. The line beside the
+/// one that is dragged stands still.
+#[test]
+fn a_drag_leaves_a_page_a_pixel_under_its_least_length() {
+    let wide = size(1921, 200);
+    let lines = |d: &Desk| {
+        let lines = picture(d, wide, &M).lines;
+        lines.iter().map(|l| l.at.0).collect::<Vec<_>>()
+    };
+    let d = pulled(&Desktop::new(&Step(0)), wide, 1, Pull::End);
+    let d = pulled(&d, wide, 0, Pull::End);
+    let before = lines(&d);
+    let after = lines(&pulled(&d, wide, 1, Pull::Start));
+    assert!(before[0].abs_diff(after[0]) <= 1, "{before:?} {after:?}");
+}
+
 /// Law 8: the line between two kinds of page moves in every window that shows them.
 #[test]
 fn a_line_between_pages_moves_wherever_its_kinds_stand() {

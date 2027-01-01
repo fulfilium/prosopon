@@ -33,6 +33,10 @@ pub enum Drawn {
     Waits(Side),
 }
 
+/// What a page may have less than its least length: the parts of three pages are rounded one after
+/// another, which can take a pixel.
+pub(crate) const ROUNDED: Px = Px(1);
+
 /// A line that runs the same way inside a side, whose room ends at the moved line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Still<P> {
@@ -45,7 +49,7 @@ pub(crate) struct Still<P> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Divides {
-    /// This room, which ends at the gap of the moved line.
+    /// The rectangle of a split.
     Split(Range<Px>),
     /// Two pages, which have these parts. The one beside the moved line has `had.0` of the `had.1`
     /// parts of that line's room. No pixels: each line of the window stands where all the parts put
@@ -192,9 +196,19 @@ impl<P: Clone> Divider<P> {
                 Side::First => s.at - before - edge,
                 Side::Second => edge - (s.at + after),
             };
-            (side >= self.gaps.tight).then(|| (s.line.clone(), s.place(edge, has)))
+            (side >= s.divides.least(self.gaps.tight)).then(|| (s.line.clone(), s.place(edge, has)))
         });
         still.collect()
+    }
+}
+
+impl Divides {
+    /// The least length of a side of the line, where `tight` is that of a window.
+    fn least(&self, tight: Px) -> Px {
+        match self {
+            Divides::Split(_) => tight,
+            Divides::Pages { .. } => tight - ROUNDED,
+        }
     }
 }
 

@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use super::act::Between;
 use super::desktop::{Desktop, Habit};
-use super::divider::{Divider, Divides, Drawn, Still};
+use super::divider::{Divider, Divides, Drawn, ROUNDED, Still};
 use super::layout::has_room;
 use super::measures::Measures;
 use super::once::About;
@@ -153,8 +153,7 @@ impl<P: Home> Stretch<'_, P> {
         let have = |least: &dyn Fn(usize) -> Px| {
             [i - 1, i].into_iter().all(|i| {
                 let page = run.page(i, self.m.divider);
-                // The parts of three pages are rounded one after another, which can take a pixel.
-                page.end - page.start + Px(1) >= least(run.first + i)
+                page.end - page.start + ROUNDED >= least(run.first + i)
             })
         };
         match self.between(run.first + i - 1) {
