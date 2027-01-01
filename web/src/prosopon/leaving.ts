@@ -17,6 +17,8 @@ export namespace leaving {
     if (at instanceof HTMLElement && layer.contains(at)) at.blur()
     for (const e of [layer, ...layer.querySelectorAll("*")]) for (const name of NAMES) e.removeAttribute(name)
     layer.setAttribute("inert", "")
+    // A press under way can still submit a form here, which has stopped hearing: the browser would leave the page.
+    layer.addEventListener("submit", e => e.preventDefault())
     layer.classList.add(names.of("leaving"))
     const last = layer.getAnimations({ subtree: true }).filter(a => a instanceof CSSTransition)
     if (last.length === 0) return layer.remove()
