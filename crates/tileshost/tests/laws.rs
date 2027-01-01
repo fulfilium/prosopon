@@ -171,6 +171,7 @@ fn dids() -> impl Strategy<Value = Vec<Did>> {
 }
 
 /// The things of a list, in order.
+#[allow(clippy::trivially_copy_pass_by_ref)] // the shape `Stage::standing` asks
 fn among(list: &Pg) -> Vec<Pg> {
     let todos = (0..4).flat_map(|n| [Pg::Todo(n), Pg::Part(n), Pg::Step(n)]);
     let all = todos.chain((0..12).map(Pg::Letter));

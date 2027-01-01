@@ -27,7 +27,7 @@ pub struct Model {
 
 #[derive(Debug, Clone)]
 pub enum Msg {
-    Beside(Beside),
+    Beside(Box<Beside>),
     Done(u8),
     Ask,
     Press(Press),
@@ -86,7 +86,7 @@ impl Program for Bar {
 
     fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {
         match msg {
-            Msg::Beside(beside) => model.beside = beside,
+            Msg::Beside(beside) => model.beside = *beside,
             Msg::Done(todo) => return post(Does::Done { todo }),
             Msg::Ask => return post(Does::Ask),
             Msg::Press(press) => return post(Does::Press { press }),
@@ -144,7 +144,7 @@ impl Hosted for Bar {
         slot: impl FnOnce(Handle) -> Option<prosopon::Slot<Never, Sent, Never>>,
     ) -> Option<Msg> {
         match input.resolve(slot)? {
-            prosopon::Input::Context(beside) => Some(Msg::Beside(beside)),
+            prosopon::Input::Context(beside) => Some(Msg::Beside(Box::new(beside))),
             prosopon::Input::Answered {
                 ask: Sent::Sent, ..
             } => Some(Msg::Sent),
