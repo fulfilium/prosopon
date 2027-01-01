@@ -1904,6 +1904,11 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
   white-space: nowrap;
 }
 
+/* The row scrolls and so clips: the ring of a button the keyboard is on is drawn inside it. */
+.bottom-row > .button:focus-visible {
+  outline-offset: -3px;
+}
+
 /* "Show more" takes the place of "Fill", so the button is as wide as the longer of the two with its key, and what
    stands beside it stays. */
 .bottom-row > .button:has(> .bottom-fill) {
