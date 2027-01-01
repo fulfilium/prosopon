@@ -153,8 +153,8 @@ fn expand(input: &DeriveInput) -> Result<Tokens> {
 
         #[allow(missing_docs)]
         #[derive(Clone, ::tileshost::derived::ts_rs::TS)]
-        #[ts(crate = "::tileshost::derived::ts_rs", tag = "type", content = "leaf")]
-        #vis enum #leaf { #(#case(<#page as ::tileshost::Dressed>::Leaf),)* }
+        #[ts(crate = "::tileshost::derived::ts_rs", tag = "type")]
+        #vis enum #leaf { #(#case { #[ts(inline)] leaf: <#page as ::tileshost::Dressed>::Leaf },)* }
 
         // Serde's derive would need `serde(crate = ..)`, at which the derive of `TS` warns.
         #[automatically_derived]
@@ -166,7 +166,7 @@ fn expand(input: &DeriveInput) -> Result<Tokens> {
                 use ::tileshost::derived::serde::ser::SerializeStruct as _;
                 let mut object = to.serialize_struct(::core::stringify!(#leaf), 2)?;
                 match self {
-                    #(Self::#case(leaf) => {
+                    #(Self::#case { leaf } => {
                         object.serialize_field("type", #tag)?;
                         object.serialize_field("leaf", leaf)?;
                     })*
@@ -217,7 +217,7 @@ fn expand(input: &DeriveInput) -> Result<Tokens> {
         impl ::tileshost::Dressed for #screen {
             type Leaf = #leaf;
             fn leaf(&self) -> #leaf {
-                match self { #(Self::#case(page) => #leaf::#case(<#page as ::tileshost::Dressed>::leaf(page)),)* }
+                match self { #(Self::#case(page) => #leaf::#case { leaf: <#page as ::tileshost::Dressed>::leaf(page) },)* }
             }
         }
 

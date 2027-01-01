@@ -2321,7 +2321,9 @@ version = "0.0.0"
 dependencies = [
  "components",
  "prodrome-json",
+ "proptest",
  "prosopon",
+ "prosopon-todos",
  "serde",
  "serde_json",
  "tiles",
@@ -2329,6 +2331,20 @@ dependencies = [
  "ts-rs",
  "viewtree",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "prosopon-todos"
+version = "0.0.0"
+dependencies = [
+ "components",
+ "prodrome-json",
+ "prosopon",
+ "serde",
+ "tiles",
+ "tileshost",
+ "ts-rs",
+ "viewtree",
 ]
 
 [[package]]

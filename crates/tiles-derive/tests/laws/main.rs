@@ -140,10 +140,11 @@ fn a_leaf_says_its_application() {
     assert_eq!(leaf(Clock.into()), json!({ "type": "Clock", "leaf": null }));
     assert_eq!(
         leaf(Shelf::Book(3).into()),
-        json!({ "type": "Shelf", "leaf": "Book(3)" })
+        json!({ "type": "Shelf", "leaf": { "book": "Book(3)" } })
     );
+    // Each leaf is written where it stands, so two that have one name do not meet.
     assert_eq!(
         ScreenLeaf::inline(),
-        r#"{ "type": "Notes", "leaf": string } | { "type": "Shelf", "leaf": string } | { "type": "Clock", "leaf": null }"#
+        r#"{ "type": "Notes", leaf: { note: string, }, } | { "type": "Shelf", leaf: { book: string, }, } | { "type": "Clock", leaf: null, }"#
     );
 }

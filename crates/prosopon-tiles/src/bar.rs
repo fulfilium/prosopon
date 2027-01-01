@@ -1,77 +1,131 @@
-//! The window's bar: a button for each application.
+//! The window's bar: a button for each application, and what can be done with the page in focus. It stands where the line
+//! at the bottom and Home will (`docs/windows.md`, step 3).
 
-use components::{Here, destinations};
-use prodrome_json::FromJson;
-use tiles::application;
-use tileshost::{At, Name};
+use components::{Go, button, destinations, row};
+use prosopon::Never;
+use serde::Serialize;
 use viewtree::asks::Handle;
 use viewtree::host::Hosted;
-use viewtree::node::Never;
 use viewtree::{Node, Program};
 
-use crate::pane::{APPS, Leaf, Pane};
-use crate::told::{Asked, Effect, Told, around, asked};
-
-/// Every page that is open, as the desktop draws it.
-#[derive(Debug, Clone, PartialEq, Eq, FromJson)]
-pub struct Around {
-    pub open: Vec<Name<Leaf>>,
-}
+use crate::desk::{Act, Beside};
+use crate::views::Sent;
 
 pub struct Bar;
 
+#[derive(Debug, Clone)]
+pub enum Msg {
+    Beside(Beside),
+    Done(u8),
+    TakeOut,
+    Sent,
+}
+
+/// What a press on the bar asks of the desk.
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "type")]
+pub enum Does {
+    Done { todo: u8 },
+    TakeOut,
+}
+
+type Effect = prosopon::Effect<Sent, Does, Never>;
+
+fn post(body: Does) -> Vec<Effect> {
+    vec![prosopon::Effect::Post {
+        ask: Sent::Sent,
+        path: "/bar".into(),
+        body,
+    }]
+}
+
 impl Program for Bar {
-    type Model = Around;
-    type Msg = Around;
+    type Model = Beside;
+    type Msg = Msg;
     type Effect = Effect;
     type Flags = ();
-    type Slot = Never;
-    type Sub = Never;
+    type Slot = prosopon::Slot<Never, Sent, Never>;
+    type Sub = viewtree::node::Never;
 
-    fn init((): ()) -> (Around, Vec<Effect>) {
-        (Around { open: Vec::new() }, Vec::new())
+    fn init((): ()) -> (Beside, Vec<Effect>) {
+        let none = Beside {
+            places: Vec::new(),
+            acts: Vec::new(),
+        };
+        (none, Vec::new())
     }
 
-    fn update(model: &mut Around, around: Around) -> Vec<Effect> {
-        *model = around;
+    fn update(model: &mut Beside, msg: Msg) -> Vec<Effect> {
+        match msg {
+            Msg::Beside(beside) => *model = beside,
+            Msg::Done(todo) => return post(Does::Done { todo }),
+            Msg::TakeOut => return post(Does::TakeOut),
+            Msg::Sent => {}
+        }
         Vec::new()
     }
 
-    fn view(model: &Around) -> Node<Around> {
-        let places = APPS.iter().map(|app| {
-            let here = here(&model.open, *app);
-            (here, app.name().into(), app.link())
+    fn view(model: &Beside) -> Node<Msg> {
+        let places = model.places.iter().map(|p| {
+            (
+                p.at.into(),
+                p.name.clone().into(),
+                format!("#{}", p.address),
+            )
         });
-        destinations("Applications", places)
-    }
-}
-
-/// Where the pages of `app` are.
-fn here(open: &[Name<Leaf>], app: Pane) -> Here {
-    let its = |name: &&Name<Leaf>| application(&name.leaf.address) == app;
-    let stands: Vec<At> = open.iter().filter(its).map(|name| name.at).collect();
-    if stands.contains(&At::Focus) {
-        Here::Focused
-    } else if stands.contains(&At::Drawn) {
-        Here::Shown
-    } else {
-        Here::Away
+        let acts = model.acts.iter().map(|act| match act {
+            Act::Done { todo, done } => {
+                let words = if *done { "Not done" } else { "Done" };
+                ("done", button(words, Go::Act(Msg::Done(*todo))))
+            }
+            Act::Ask { href } => ("ask", button("Ask", Go::Link(href.clone()))),
+            Act::TakeOut => ("out", button("Take out", Go::Act(Msg::TakeOut))),
+        });
+        components::column([
+            ("acts", row(acts)),
+            ("places", destinations("Applications", places)),
+        ])
     }
 }
 
 impl Hosted for Bar {
-    type Told = Asked;
-    fn told(effect: Effect, _: impl FnMut(Never) -> Handle) -> Asked {
-        asked(effect)
+    type Told = prosopon::Effect<Handle, Does, Never>;
+
+    fn told(
+        effect: Effect,
+        ask: impl FnMut(prosopon::Slot<Never, Sent, Never>) -> Handle,
+    ) -> Self::Told {
+        prosopon::told(effect, ask)
     }
 
-    type Input = Told<Around>;
-    fn input(input: Told<Around>, _: impl FnOnce(Handle) -> Option<Never>) -> Option<Around> {
-        around(input)
+    type Input = prosopon::Input<Beside, Handle, Handle, Handle, viewtree::Beside>;
+    fn input(
+        input: Self::Input,
+        slot: impl FnOnce(Handle) -> Option<prosopon::Slot<Never, Sent, Never>>,
+    ) -> Option<Msg> {
+        match input.resolve(slot)? {
+            prosopon::Input::Context(beside) => Some(Msg::Beside(beside)),
+            prosopon::Input::Answered {
+                ask: Sent::Sent, ..
+            } => Some(Msg::Sent),
+            prosopon::Input::Moved { .. }
+            | prosopon::Input::Kept {
+                ask: Sent::Sent, ..
+            } => None,
+            prosopon::Input::Held { ask, .. }
+            | prosopon::Input::Changed { ask, .. }
+            | prosopon::Input::Heard { ask, .. }
+            | prosopon::Input::Opened { ask }
+            | prosopon::Input::Lost { ask } => match ask {},
+        }
     }
 
-    type Reply = Never;
-    fn reply(reply: Never, _: Vec<u8>, _: impl FnOnce(Handle) -> Option<Never>) -> Option<Around> {
-        match reply {}
+    type Reply = prosopon::Reply<Handle, Handle>;
+    fn reply(
+        reply: Self::Reply,
+        _: Vec<u8>,
+        slot: impl FnOnce(Handle) -> Option<prosopon::Slot<Never, Sent, Never>>,
+    ) -> Option<Msg> {
+        reply.resolve(slot).map(|_| Msg::Sent)
     }
 }
