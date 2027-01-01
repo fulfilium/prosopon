@@ -522,9 +522,10 @@ export namespace tiles {
         on.addEventListener("click", e => pressedLink(t, e))
         new MutationObserver(() => address(t, on)).observe(on, { subtree: true, childList: true, attributes: true, attributeFilter: ["href"] })
       }
-      // A press in a page gives it the focus, and so does the keyboard entering the page by Tab. A click that led elsewhere
-      // or selected words in the page does not. A press that acts as the finger comes down makes no click, and gives the
-      // focus before it acts.
+      // A press in a page asks for its focus before the page hears the press, so that what the press leads to, asked for
+      // after, keeps it: a click in the capture phase, and `prosopon:taken` of a press that acts as the finger comes down.
+      // The keyboard entering the page by Tab asks too. A click while words of the page are selected, as the one that ends
+      // a drag over them, does not.
       // Asked of the circuit: the drawing on the screen is behind it while pages load.
       const take = (): void => {
         const open = state.type === "Tiles" ? state.circuit.drawing().open : []
@@ -534,7 +535,7 @@ export namespace tiles {
         const s = getSelection()
         return s !== null && !s.isCollapsed && t.root.contains(s.anchorNode)
       }
-      t.root.addEventListener("click", e => void (!e.defaultPrevented && !selects() && take()))
+      t.root.addEventListener("click", () => void (!selects() && take()), true)
       t.root.addEventListener("prosopon:taken", take)
       t.root.addEventListener("focusin", () => void (tabbing && take()))
       layers.appendChild(t.layer)

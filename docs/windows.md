@@ -354,7 +354,7 @@ Everything happens on the device. Nothing is sent, so nothing is on its way, is 
 
 A page whose code cannot be loaded says so in its own tile, in the application's words (`Spec.unloaded`), and the other windows stay as they are. Such a page is not running. The next drawing that wants it anew loads it again: its link or button pressed, Back and Forward, or the page coming back into sight. A circuit that cannot start at all is the application's to say, because there is no desktop to draw.
 
-The keys are the page's in focus. A press in a page, or Tab into it, gives it the focus; selecting words does not.
+The keys are the page's in focus. A press in a page gives it the focus, and then does what it does: where a link or a button leads has the focus after it, and a button that leads nowhere leaves the focus on its page. Tab into a page gives it the focus too. A click while words of the page are selected, as the one that ends a drag over them, gives none. A page that leads later, after an answer, moves the focus then.
 
 A page that a held line has come to is loaded while the line is held, and is drawn as soon as it has come. A line held while the windows drawn are still loading shows that once they have come. No running page is let go while a line is held. When the line is let go, or Escape puts it back, the rule for running pages says what keeps running (`tiles::kept`).
 
