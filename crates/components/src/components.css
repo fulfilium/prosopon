@@ -1251,10 +1251,10 @@ textarea.field-input {
 }
 
 /* --- tiles ------------------------------------------------------------------
-   The host (`web/src/prosopon/tiles.ts`) places each tile, crumb row and divider by its rectangle. A tile is a
-   query container: a page asks its tile's width, never the window's. One tile alone flows and the document
-   scrolls; tiles drawn together stand in what the window's chrome leaves of it, each scrolling itself. It reads
-   --rule, --edge, --act, --tap and --s-near from the page, besides the properties above. */
+   The host (`web/src/prosopon/tiles.ts`) places each page, each window's names and each line by its rectangle. A page's
+   tile is a query container: a page asks its tile's width, never the window's. One page alone flows and the document
+   scrolls; pages drawn together stand in what the window's chrome leaves of it, each scrolling itself. It reads
+   --rule, --edge, --act, --note, --tap and --s-near from the page, besides the properties above. */
 
 .tile {
   container: tile / inline-size;
@@ -1266,6 +1266,12 @@ body:has(#view.tiled) {
   display: flex;
   flex-direction: column;
   height: 100dvh;
+}
+
+/* The window's own bar ends the room of the windows, so the line at their lower edge stands over it. */
+body:has(#view.tiled) > [data-foot="bar"][data-foot] {
+  position: relative;
+  bottom: 0;
 }
 
 .tiled {
@@ -1287,9 +1293,15 @@ body:has(#view.tiled) {
   overscroll-behavior: contain;
 }
 
-/* With no crumb row and no divider, the layer holds no box at all. */
-.tilelines:empty {
-  display: none;
+/* A page that was open already and has come. */
+.tile.blinks {
+  animation: tile-blinks 700ms ease-out;
+}
+
+@keyframes tile-blinks {
+  from {
+    box-shadow: inset 0 0 0 3px var(--act);
+  }
 }
 
 .tiled > .tilelines {
@@ -1302,8 +1314,17 @@ body:has(#view.tiled) {
   pointer-events: auto;
 }
 
-/* A divider is a hairline down the middle of the gap. A mouse takes it anywhere in the gap; a finger, anywhere in a tap
-   target's width along it, which reaches over the edge of the page on each side. The drag is the divider's own, never the
+/* The layer has the pointer while a line is dragged. */
+.tilelines:has(> .dragged[data-axis="Across"]) {
+  cursor: col-resize;
+}
+
+.tilelines:has(> .dragged[data-axis="Down"]) {
+  cursor: row-resize;
+}
+
+/* A line is a hairline down the middle of the gap. A mouse takes it anywhere in the gap; a finger, anywhere in a tap
+   target's width along it, which reaches over the edge of the page on each side. The drag is the line's own, never the
    page's scroll. */
 .tileline {
   touch-action: none;
@@ -1311,20 +1332,11 @@ body:has(#view.tiled) {
   cursor: col-resize;
 }
 
-/* A divider that has nowhere to go: a hairline, no handle. */
-.tileline[data-fixed][data-axis] {
-  cursor: default;
-}
-
-.tileline[data-fixed]::after {
-  content: none;
-}
-
 .tileline[data-axis="Down"] {
   cursor: row-resize;
 }
 
-/* The rule between the tiles, and the handle on it. */
+/* The rule between the pages, and the handle on it. */
 .tileline::before {
   content: "";
   position: absolute;
@@ -1343,22 +1355,48 @@ body:has(#view.tiled) {
   height: 1px;
 }
 
-/* For a finger, the rule has padding on both sides, which takes the press and shows nothing. */
+/* At its end it is a grey bar, behind which something waits. */
+.tileline:not([data-stands="Between"]) {
+  background-color: var(--rule);
+}
+
+/* For a finger, the rule has padding on both sides, which takes the press and shows nothing. A bar at an edge has it on
+   the page's side alone: on the other are the names, or the window's end. */
 @media (pointer: coarse) {
-  .tileline:not([data-fixed])::before {
+  .tileline::before {
     background-clip: content-box;
   }
 
-  .tileline[data-axis="Across"]:not([data-fixed])::before {
+  .tileline[data-axis="Across"]::before {
     inset-inline: calc(50% - var(--tap) / 2);
     padding-inline: calc(var(--tap) / 2 - 0.5px);
     width: auto;
   }
 
-  .tileline[data-axis="Down"]:not([data-fixed])::before {
+  .tileline[data-axis="Down"]::before {
     inset-block: calc(50% - var(--tap) / 2);
     padding-block: calc(var(--tap) / 2 - 0.5px);
     height: auto;
+  }
+
+  .tileline[data-stands="AtStart"][data-axis="Across"]::before {
+    inset-inline: 0 calc(100% - var(--tap));
+  }
+
+  .tileline[data-stands="AtEnd"][data-axis="Across"]::before {
+    inset-inline: calc(100% - var(--tap)) 0;
+  }
+
+  .tileline[data-stands="AtStart"][data-axis="Down"]::before {
+    inset-block: 0 calc(100% - var(--tap));
+  }
+
+  .tileline[data-stands="AtEnd"][data-axis="Down"]::before {
+    inset-block: calc(100% - var(--tap)) 0;
+  }
+
+  .tileline:not([data-stands="Between"])::before {
+    background-color: transparent;
   }
 }
 
@@ -1384,26 +1422,76 @@ body:has(#view.tiled) {
   background-color: var(--act);
 }
 
-/* The row of crumbs at the top of a tile: the page gives the links, each a thumb's height. */
-.crumbs {
+/* The names over a window, from its application to its deepest page, each a thumb's height, and what closes it. */
+.names {
   display: flex;
   align-items: center;
-  gap: var(--s-apart);
-  padding: 0 var(--s-apart);
 }
 
-.crumbs a {
-  display: inline-flex;
-  align-items: center;
+/* The page in focus has its whole name as long as that fits; the others are cut first, and then the row scrolls. */
+.names-way {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-inline: calc(var(--s-apart) + var(--s-near));
+}
+
+.names a {
+  flex: 0 1 auto;
+  min-width: 2.5rem;
+  max-width: 100%;
   min-height: var(--tap);
-  color: var(--act);
+  line-height: var(--tap);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: inherit;
   text-decoration: none;
 }
 
-/* The crumb of the page on screen is the one place the row does not lead to. */
-.crumbs [aria-current] {
-  color: inherit;
+.names a:not(:first-child)::before {
+  content: "›";
+  display: inline-block;
+  padding-inline: var(--s-near);
+  color: var(--note);
+}
+
+/* Not open in this window. */
+.names a[data-at="Over"] {
+  color: var(--note);
+}
+
+.names a[data-at="Drawn"] {
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+
+.names a[data-at="Focus"] {
+  flex-shrink: 0;
+  color: var(--act);
   font-weight: 600;
+}
+
+.names button {
+  /* Over the lines' layer: a line's room for a finger reaches over the edge of its window, where × stands. */
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--note);
+  font: inherit;
+}
+
+.names button::before {
+  content: "×";
+  font-size: 1.4em;
+  line-height: 1;
 }
 
 /* What stands at the foot of the window: `data-foot` names its layer, and `floor.ts` says where its bottom edge is

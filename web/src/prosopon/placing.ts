@@ -5,8 +5,8 @@
 export namespace placing {
   export type Rect = { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
   export type Room = { readonly w: number; readonly h: number }
-  // A tile of the arrangement: the leaf's key, its rectangle in the room, and where its page stands inside the rectangle.
-  export type Tile = { readonly id: number; readonly rect: Rect; readonly fill: Rect }
+  // A tile of the arrangement: the page it draws, its rectangle in the room, and where its page stands inside the rectangle.
+  export type Tile = { readonly id: string; readonly rect: Rect; readonly fill: Rect }
 
   const pct = (n: number, of: number): string => `${((100 * n) / Math.max(1, of)).toFixed(3)}%`
 
@@ -48,7 +48,7 @@ export namespace placing {
   // before where no element that stays follows it (a layer of the host's, or null for the container's end). An element
   // drawn before and still drawn is never moved, so it keeps what its page holds; one drawn newly goes right before the
   // next that stays, which puts the container in the arrangement's order wherever those that stay already stand in it.
-  export const place = <E extends object>(tiles: readonly Tile[], elements: ReadonlyMap<number, E>, attached: readonly E[], end: E | null): Placed<E> => {
+  export const place = <E extends object>(tiles: readonly Tile[], elements: ReadonlyMap<string, E>, attached: readonly E[], end: E | null): Placed<E> => {
     const drawn = tiles.flatMap(t => elements.get(t.id) ?? [])
     const shown = new Set(drawn)
     const there = new Set(attached)

@@ -1,6 +1,6 @@
 [package]
 name = "tileshost"
-description = "What a browser host draws of `tiles`: the drawing, what a pull at a divider does, and its TypeScript contract"
+description = "A desktop of `tiles` on a screen: what a host draws, what each press, touch and address does, and its TypeScript contract"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,6 +15,7 @@ path = "src/lib.rs"
 prodrome_json.workspace = true
 serde.workspace = true
 tiles = { path = "../tiles" }
+tiles-derive = { path = "../tiles-derive" }
 ts-rs.workspace = true
 viewtree = { path = "../viewtree", features = ["host"] }
 

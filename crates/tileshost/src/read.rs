@@ -1,41 +1,34 @@
-//! What an application's own programs read of a drawing: who can open what, and what closes a pane. `#[derive(FromJson)]`
-//! refuses a generic type, so these are read here as it would read them.
+//! What an application's own programs read of a drawing: where each open page stands. `#[derive(FromJson)]` refuses a
+//! generic type, so it is read here as it would read it.
 
 use prodrome_json::{At, Claimed, FromJson, Refused, Unknown, View};
+use tiles::Address;
 
-use crate::{App, Closes};
+use crate::Name;
 
-/// The members `names` of the object `at` holds, and nothing else of it.
-fn record<'t, const N: usize>(
-    at: At<'t>,
-    names: &'static [&'static str; N],
-) -> Result<[Option<At<'t>>; N], Refused> {
-    let mut slots = [None; N];
-    let whole = View::Whole(Claimed::Empty);
-    at.object()?
-        .slots(names, &mut slots, Unknown::Pass, whole)?;
-    Ok(slots)
-}
+/// A page as a program's flags say it: its address, which is read here, so a page type needs no serde of its own.
+pub struct Written<P>(pub P);
 
-impl<L: FromJson> FromJson for App<L> {
+impl<P: Address> FromJson for Written<P> {
     fn read(at: At<'_>) -> Result<Self, Refused> {
-        let object = at.object()?;
-        let [leaf, to, stands] = record(at, &["leaf", "to", "stands"])?;
-        Ok(App {
-            leaf: object.get(leaf, "leaf")?,
-            to: object.get(to, "to")?,
-            stands: object.get(stands, "stands")?,
-        })
+        let address = at.str()?;
+        P::parse(address)
+            .map(Written)
+            .ok_or_else(|| Refused::message(&format_args!("{address:?} names no page")))
     }
 }
 
-impl<L: FromJson> FromJson for Closes<L> {
+impl<L: FromJson> FromJson for Name<L> {
     fn read(at: At<'_>) -> Result<Self, Refused> {
         let object = at.object()?;
-        let [app, to] = record(at, &["app", "to"])?;
-        Ok(Closes {
-            app: object.get(app, "app")?,
-            to: object.get(to, "to")?,
+        let mut slots = [None; 3];
+        let whole = View::Whole(Claimed::Empty);
+        object.slots(&["page", "leaf", "at"], &mut slots, Unknown::Pass, whole)?;
+        let [page, leaf, stands] = slots;
+        Ok(Name {
+            page: object.get(page, "page")?,
+            leaf: object.get(leaf, "leaf")?,
+            at: object.get(stands, "at")?,
         })
     }
 }

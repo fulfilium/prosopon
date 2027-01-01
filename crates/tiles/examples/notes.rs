@@ -1,15 +1,14 @@
-//! A notes reader on one desk: the list of notes with the note opened from it in one pane, and an
-//! outline, which is another application, in a pane beside. It has no address, so it implements
-//! `Page` and `Home` alone. Run it with `cargo run -p tiles --example notes`; `cargo test -p tiles`
-//! runs it too.
+//! A notes reader on one desktop: the list of notes with the note opened from it, and an outline,
+//! which is another application, in a window beside. It has no address, so it implements `Page` and
+//! `Home` alone. Run it with `cargo run -p tiles --example notes`; `cargo test -p tiles` runs it too.
 
 use tiles::{
-    Act, Arranged, At, Desk, Dir, Home, Measures, Page, Policy, Px, Shape, Share, Viewport, act,
-    arrange, load, open, save,
+    Act, At, Desktop, Home, Measures, Page, Picture, Px, Shape, Share, Side, Size, act, load,
+    picture, save, spot,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Pane {
+enum Screen {
     Notes,
     Note(u32),
     Outline,
@@ -22,141 +21,144 @@ enum Kind {
     Outline,
 }
 
-impl Page for Pane {
+impl Page for Screen {
     type Kind = Kind;
 
     fn kind(&self) -> Kind {
         match self {
-            Pane::Notes => Kind::Notes,
-            Pane::Note(_) => Kind::Note,
-            Pane::Outline => Kind::Outline,
+            Screen::Notes => Kind::Notes,
+            Screen::Note(_) => Kind::Note,
+            Screen::Outline => Kind::Outline,
         }
     }
 
     fn shape(&self) -> Shape {
         let least = match self {
-            Pane::Notes => 280,
-            Pane::Note(_) => 560,
-            Pane::Outline => 240,
+            Screen::Notes | Screen::Outline => 240,
+            Screen::Note(_) => 420,
         };
         Shape::Flows { least: Px(least) }
     }
 
     fn share(&self) -> Share {
         match self {
-            Pane::Note(_) => Share::TWO,
-            Pane::Notes | Pane::Outline => Share::ONE,
+            Screen::Note(_) => Share::TWO,
+            Screen::Notes | Screen::Outline => Share::ONE,
         }
-    }
-
-    fn opens(&self) -> Shape {
-        Pane::Note(0).shape()
     }
 }
 
-impl Home for Pane {
+impl Home for Screen {
     /// A note is opened from the list, and nothing opens the list or the outline, so each of those
     /// two is an application.
-    fn home(&self) -> Pane {
+    fn home(&self) -> Screen {
         match self {
-            Pane::Note(_) => Pane::Notes,
-            Pane::Notes | Pane::Outline => self.clone(),
+            Screen::Note(_) => Screen::Notes,
+            Screen::Notes | Screen::Outline => self.clone(),
         }
     }
 }
 
+const WIDE: Size = Size {
+    w: Px(1600),
+    h: Px(800),
+};
+const NARROW: Size = Size {
+    w: Px(390),
+    h: Px(700),
+};
+
+const M: Measures = Measures {
+    divider: Px(16),
+    bar: Px(24),
+    names: Px(44),
+    easy: Size {
+        w: Px(340),
+        h: Px(380),
+    },
+    tight: Size {
+        w: Px(210),
+        h: Px(150),
+    },
+    tall: Px(230),
+};
+
 fn main() {
-    let start = Desk::new(&Pane::Notes, Policy::default());
-    let desk = act(start.clone(), Act::Link(Pane::Note(1)));
-    let desk = act(desk, Act::Beside(Pane::Outline));
-    // The note's own application is on a pane, so opening it moves the focus there, to the note.
-    let desk = open(desk, &Pane::Notes);
-    // A note opened from a note replaces it: pages of one kind open in place.
-    let desk = act(desk, Act::Link(Pane::Note(2)));
-    let m = Measures {
-        divider: Px(16),
-        row: Px(40),
-        crumb: Px(0),
-        tall: Px(320),
-    };
-    let wide = arrange(&desk, viewport(1280, 800), &m);
-    let narrow = arrange(&desk, viewport(390, 844), &m);
+    let desktop = Desktop::new(&Screen::Notes);
+    // A note pressed in the list opens around it, in the same window.
+    let desktop = go(desktop, Screen::Notes, Screen::Note(1));
+    // Nothing leads from the note to the outline, so that is a mention and gets a window.
+    let desktop = go(desktop, Screen::Note(1), Screen::Outline);
+    // A name over the note leads to its window, and the next note takes its place there.
+    let desktop = go(desktop, Screen::Note(1), Screen::Notes);
+    let desktop = go(desktop, Screen::Notes, Screen::Note(2));
+
+    let wide = picture(&desktop, WIDE, &M);
+    let narrow = picture(&desktop, NARROW, &M);
     show(&wide);
     show(&narrow);
-
-    // Wide: the list, the note and the outline side by side, with no crumb row.
-    let pages: Vec<&Pane> = wide.tiles.iter().map(|t| &t.page).collect();
-    assert_eq!(pages, [&Pane::Notes, &Pane::Note(2), &Pane::Outline]);
-    assert_eq!(wide.rows.len(), 0);
-    // Narrow: the focused note alone, with the list before it and the outline after it as crumbs.
-    let pages: Vec<&Pane> = narrow.tiles.iter().map(|t| &t.page).collect();
-    assert_eq!(pages, [&Pane::Note(2)]);
-    let crumbs: Vec<(&Pane, At)> = narrow
-        .rows
-        .iter()
-        .flat_map(|r| r.shown.iter().chain(&r.more))
-        .map(|c| (&c.page, c.at))
-        .collect();
     assert_eq!(
-        crumbs,
-        [
-            (&Pane::Notes, At::Before),
-            (&Pane::Note(2), At::Drawn),
-            (&Pane::Outline, At::After)
-        ]
+        drawn(&wide),
+        [&Screen::Notes, &Screen::Note(2), &Screen::Outline]
     );
-    // The outline put left of the notes stands there. The desk kept as plain data loads back as the
-    // same pages, into a fresh start.
-    let id = |pane: &Pane| {
-        let tile = wide.tiles.iter().find(|t| t.page == *pane);
-        tile.map(|t| t.id)
-            .expect("the wide arrangement draws every pane")
+    // Narrow: the note in focus alone. The names over it say where the list is.
+    assert_eq!(drawn(&narrow), [&Screen::Note(2)]);
+    let names: Vec<At> = narrow.windows[0].names.iter().map(|n| n.at).collect();
+    assert_eq!(names, [At::Waits, At::Focus]);
+    assert_eq!(narrow.out, [Screen::Notes, Screen::Outline]);
+
+    // The outline put at the left of the notes stands there.
+    let put = Act::Put {
+        page: Screen::Outline,
+        beside: Screen::Notes,
+        side: Side::First,
     };
-    let (list, outline) = (id(&Pane::Notes), id(&Pane::Outline));
-    let desk = act(
-        desk,
-        Act::Put {
-            leaf: outline,
-            beside: list,
-            edge: Dir::Left,
-        },
+    let desktop = act(desktop, put);
+    let left = picture(&desktop, WIDE, &M);
+    assert_eq!(
+        drawn(&left),
+        [&Screen::Outline, &Screen::Notes, &Screen::Note(2)]
     );
-    let put = arrange(&desk, viewport(1280, 800), &m);
-    let pages: Vec<&Pane> = put.tiles.iter().map(|t| &t.page).collect();
-    assert_eq!(pages, [&Pane::Outline, &Pane::Notes, &Pane::Note(2)]);
-    let kept = save(&desk);
-    let back = load(&kept, &start).expect("a saved desk is well formed");
-    assert_eq!(save(&back), kept);
+    // Kept as plain data, it loads back as itself.
+    assert_eq!(load(save(&desktop)), Ok(desktop));
 }
 
-fn viewport(w: u32, h: u32) -> Viewport {
-    Viewport { w: Px(w), h: Px(h) }
+/// `to`, pressed in `from` on the wide desktop.
+fn go(desktop: Desktop<Screen>, from: Screen, to: Screen) -> Desktop<Screen> {
+    let spot = spot(&desktop, &from, WIDE, &M);
+    act(desktop, Act::Go { from, to, spot })
+}
+
+fn drawn(picture: &Picture<Screen>) -> Vec<&Screen> {
+    let pages = picture.windows.iter().flat_map(|w| &w.pages);
+    pages.map(|p| &p.page).collect()
 }
 
 #[test]
-fn the_three_panes_arrange_as_main_says() {
+fn the_desktop_is_drawn_as_main_says() {
     main();
 }
 
-fn show(a: &Arranged<Pane>) {
-    println!("{} tile(s), {} crumb row(s):", a.tiles.len(), a.rows.len());
-    for t in &a.tiles {
-        let r = t.rect;
-        println!(
-            "  {:?} at ({}, {}), {} by {}, opens {:?}",
-            t.page, r.x.0, r.y.0, r.w.0, r.h.0, t.opens
-        );
-    }
-    for d in &a.dividers {
-        println!("  a divider at x {}, {} wide", d.rect.x.0, d.rect.w.0);
-    }
-    for row in &a.rows {
-        let crumbs: Vec<String> = row
-            .shown
+fn show(picture: &Picture<Screen>) {
+    println!("{} window(s):", picture.windows.len());
+    for window in &picture.windows {
+        let names = window
+            .names
             .iter()
-            .chain(&row.more)
-            .map(|c| format!("{:?} {:?}", c.page, c.at))
-            .collect();
-        println!("  crumbs: {}", crumbs.join(", "));
+            .map(|n| format!("{:?} {:?}", n.page, n.at));
+        println!("  names: {}", names.collect::<Vec<_>>().join(", "));
+        for page in &window.pages {
+            let r = page.rect;
+            println!(
+                "  {:?} at ({}, {}), {} by {}",
+                page.page, r.x.0, r.y.0, r.w.0, r.h.0
+            );
+        }
+    }
+    for line in &picture.lines {
+        println!(
+            "  a line {:?} at {}, {:?}",
+            line.axis, line.at.0, line.drawn
+        );
     }
 }

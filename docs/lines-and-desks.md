@@ -1,6 +1,6 @@
 # A line is a thing you move, and an application is not a desk
 
-A design note for `crates/tiles`, `crates/tileshost` and the host in `web/src/prosopon/tiles.ts`. Part 1 is about the line between two panes. Part 2 is about applications and the desk, and builds on part 1. Both are built. The pictures of part 1 are taken from the page of `crates/prosopon-tiles`, except the last one. That one and the pictures of part 2 are drawn: [`lines-and-desks/drawings.typ`](lines-and-desks/drawings.typ) makes them.
+A design note for `crates/tiles`, `crates/tileshost` and the host in `web/src/prosopon/tiles.ts`. Part 1 is about the line between two panes. Part 2 is about applications and the desk, and builds on part 1. Both were built. `crates/tiles` has since taken the form of [`windows.md`](windows.md), which says there what of this note stays, and the page and its host draw that form. The pictures of part 1 were taken from the page of `crates/prosopon-tiles` as it was then, except the last one. That one and the pictures of part 2 are drawn: [`lines-and-desks/drawings.typ`](lines-and-desks/drawings.typ) makes them.
 
 ## The answer in short
 
@@ -133,7 +133,7 @@ A drag starts from the picture in front of the person. If the window is so small
 | Another window size and back is the same layout | A window size writes nothing |
 | One layout has one spelling | Rows are flat, the axis alternates, and a row's places are in order |
 
-The laws are tests in `crates/tiles/tests/laws/`, over random trees that are nested, turned and squeezed. Four things to know about them:
+The laws were tests in `crates/tiles/tests/laws/`, over random trees that are nested, turned and squeezed, until the desktop of [`windows.md`](windows.md) took their place. Four things to know about them:
 
 - **Commuting has a condition.** In 1440 px with a least size of 200, move the first of the lines at 480 and 960 to 900, then the second to 1200: the first stops at 760. In the other order it reaches 900. "It stops and does not push" makes this so.
 - **A drag in a small window can cost the wide layout something.** Lines that the small window displaced are kept where the drag found them. The other choice is to leave their old places in the state; then a line nobody touched can jump during the drag, and the dragged line can miss the pointer. I tried that first, and it did both.
@@ -238,7 +238,7 @@ A line inside a path comes back where it was. If the pane is narrower now and th
 - `open(b)` then `open(a)` gives the desk with `a` where you were in it, if `a` had the focus and `b` was on no pane.
 - With one desk, nothing on the screen speaks of desks.
 
-They are tests over random desks and random acts in `crates/tiles/tests/laws/`. The last is not one of them: no type has a name for a desk, so nothing can draw it.
+They were tests over random desks and random acts in `crates/tiles/tests/laws/`, until the desktop of [`windows.md`](windows.md) took their place. The last is not one of them: no type has a name for a desk, so nothing can draw it.
 
 That `open(a)` twice is `open(a)` once costs a behaviour. A press on the application you are in went to its first page. Then the same button meant two things, and a double press lost your place. The crumb at the left of the row goes to the first page.
 

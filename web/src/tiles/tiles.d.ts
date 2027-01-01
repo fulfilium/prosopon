@@ -5,40 +5,62 @@ import type { Program } from "../prosopon/program"
 
 export default function init(input: { readonly module_or_path: URL | string }): Promise<unknown>
 
-/** `pane::Leaf`: a page's address and what a crumb calls it. */
-export type Leaf = { readonly address: string; readonly name: string }
+/** `ScreenLeaf`: the application whose page it is. */
+export type Leaf = { readonly type: "Todos" | "Inbox" | "Mail" | "Calendar" | "Secretary" | "Settings"; readonly leaf: null }
+
+/** `bar::Does`: what a press on the bar asks. */
+export type Does = { readonly type: "Done"; readonly todo: number } | { readonly type: "Ask" } | { readonly type: "TakeOut" }
 
 /** `tiles::running_kept`, in and out as JSON. */
 export function running_kept(asked: string): string
 
-/** The desk, as the host's `tiles.Circuit` reads it; `drawing` and `pulling` are JSON of a `Drawing<Leaf>`, and
- * `by` is JSON of a `Pull`. */
-export class Desk {
+/**
+ * The desktop of the todos alone (`prosopon_todos::Desk`), as the host's `tiles.Circuit` reads it. What is JSON is JSON of
+ * the types of `tileshost.ts`.
+ */
+export class TodosDesk {
   /** `kept` is what `kept()` answered on this device before, if it did. */
   constructor(kept: string | undefined)
   kept(): string
-  changed(address: string): void
+  arrives(address: string, before: string | undefined): string
   room(w: number, h: number): void
-  pull(before: number, after: number, by: string): void
-  pulling(before: number, after: number, by: string): string
-  /** The address of the desk with that page, or `undefined` where the address names no page. */
-  requested(from: number | undefined, address: string): string | undefined
-  /** The page the outline is about, by its address. */
-  about(): string | undefined
+  /** A `Press` in, a `Step | null` out. */
+  pressed(press: string): string
+  /** A `Followed` out. */
+  followed(from: string, written: string): string
+  /** A `Touch` in, an `Answer` out. */
+  touched(touch: string): string
+  /** What the page at `address` is called over its window. */
+  name(address: string): string
+  /** `prosopon_todos::Around`, what the todos' page at `address` is told. */
+  around_todo(address: string): string
+  /** The `Drawing<Leaf>`. */
   drawing(): string
   free(): void
 }
 
-/** A page of the desk; its flags are JSON of `reader::Flags`. */
-export class ReaderPage extends Program {}
+/** The desktop of the six applications: what `TodosDesk` has, and what they have among them. */
+export class Desk extends TodosDesk {
+  /** `views::Around`, what the pages of five applications are told. */
+  around(): string
+  /** `desk::Beside`, what the bar is told. */
+  beside(): string
+  /** A talk page's `views::Asked` in. */
+  asked(body: string): void
+  done(todo: number): void
+  /** A `Step | null` out. */
+  ask(): string
+  /** A `Step | null` out. */
+  take_out(): string
+}
+
+/** The pages of the applications. The flags of `TodosPage` are JSON of the page's own address, of the others `[address, Device]`. */
+export class TodosPage extends Program {}
+export class InboxPage extends Program {}
+export class MailPage extends Program {}
+export class CalendarPage extends Program {}
+export class SecretaryPage extends Program {}
+export class SettingsPage extends Program {}
 
 /** The window's bar. */
 export class BarPage extends Program {}
-
-/** The sheet over the bar, as `plain.mount` takes it. */
-export class TilesSheets {
-  constructor()
-  reading(): string
-  step(event: string): string
-  free(): void
-}

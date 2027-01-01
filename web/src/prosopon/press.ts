@@ -76,27 +76,23 @@ const theirs = (ev: KeyboardEvent, at: Element, reached: Element | null): boolea
     (ev.key.length > 1 && at.matches("input[type=range], input[type=radio], [role=separator]")) ||
     (at === reached && activates(ev) && at.matches(control.CONTROL)))
 
-// The tile of what the person last touched or focused: a tap focuses nothing in some browsers. The tile, since a redraw
-// may take away what was touched.
-let last: Element | null = null
-
 // Whether an element is on the screen. One with `display: contents` has no box, and shows where its parent does.
 const shows = (e: Element): boolean =>
   getComputedStyle(e).display === "contents" ? e.parentElement !== null && shows(e.parentElement) : e.checkVisibility({ visibilityProperty: true })
 
+// Whether an element stands in a tile of a desktop whose page is not in focus, which the desktop marks (`tiles.ts`).
+const behind = (e: Element): boolean => scroll.tileOf(e)?.hasAttribute("data-focus") === false
+
 // Who hears a stroke, in the order they are asked: what the focus is in, from the inside out, and then the others in the
-// document's order. Nothing under the layer on top hears it, and nothing in another tile.
+// document's order. Nothing under the layer on top hears it, and nothing in a tile whose page is not in focus.
 const asked = (): readonly Element[] => {
-  const tile = last?.isConnected ? last : null
   // The last layer that shows is the one on top: a tile that is behind keeps its sheet, hidden.
   const over = [...document.querySelectorAll<HTMLElement>("[data-layer]")].filter(e => e.checkVisibility()).at(-1)
   const parts = over === undefined ? [document.documentElement] : layers.free(over)
   const all = [...hearers.keys()]
     .filter(e => parts.some(part => part.contains(e)) && shows(e) && e.closest("[inert]") === null)
     .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
-  // With no tile touched, the first that hears keys is asked.
-  const its = tile ?? all.map(scroll.tileOf).find(t => t !== null) ?? null
-  const open = all.filter(e => [null, its].includes(scroll.tileOf(e)))
+  const open = all.filter(e => !behind(e))
   const holds = (e: Element): boolean => e.contains(document.activeElement)
   return [...open.filter(holds).reverse(), ...open.filter(e => !holds(e))]
 }
@@ -112,12 +108,7 @@ function hear(): void {
   spend()
   // A finger's focus and a keyboard's differ only as the focus comes: a key that follows makes either one visible.
   let reached: Element | null = null
-  const touched = (ev: Event): void => {
-    if (ev.target instanceof Element) last = scroll.tileOf(ev.target) ?? last
-  }
-  addEventListener("pointerdown", touched, true)
   addEventListener("focusin", ev => {
-    touched(ev)
     reached = ev.target instanceof Element && ev.target.matches(":focus-visible") ? ev.target : null
   }, true)
   // A key held since before this page heard it means nothing.

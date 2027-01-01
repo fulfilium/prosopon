@@ -1,0 +1,28 @@
+[package]
+name = "tiles-derive"
+description = "#[derive(Applications)]: an enum with one application's pages in each case, as the pages of one desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+proc-macro = true
+
+[dependencies]
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full"] }
+
+[dev-dependencies]
+proptest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tiles = { path = "../tiles" }
+tileshost = { path = "../tileshost" }
+trybuild = "1"
+ts-rs.workspace = true
+
+[lints]
+workspace = true

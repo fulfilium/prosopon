@@ -1,62 +1,47 @@
-//! The order a drawing keeps running pages in: each page once, the drawn first, the hidden
-//! bounded and drawn last, a page never mounted let go.
+//! Which running pages a drawing keeps: each page once, those drawn first, those held out of sight
+//! bounded and the latest, a page never mounted let go.
 
 use proptest::prelude::*;
 use tiles::{Fate, Running, Wanted, kept};
 
-fn mounted(key: u64, page: u8, seen: u64) -> Running<u8> {
-    Running::Mounted { key, page, seen }
+/// Pages of one text have the same number of tens.
+fn text(page: u8) -> u8 {
+    page / 10
 }
 
-fn want(key: u64, page: u8) -> Wanted<u8> {
-    Wanted { key, page }
+fn mounted(page: u8, seen: u64) -> Running<u8> {
+    Running::Mounted {
+        page,
+        text: text(page),
+        seen,
+    }
 }
 
-/// The pages running, the leaves drawn, those behind, and how many of those a host keeps.
+fn want(page: u8) -> Wanted<u8> {
+    Wanted {
+        page,
+        text: text(page),
+    }
+}
+
+/// The pages running, those drawn, those open out of sight, and how many of those a host keeps.
 type Drawing = (Vec<Running<u8>>, Vec<Wanted<u8>>, Vec<Wanted<u8>>, usize);
 
-/// Distinct pages running, as a tree holds a page once, and leaves of fresh keys over the same
-/// pages.
 fn drawing() -> impl Strategy<Value = Drawing> {
-    let running = prop::collection::btree_set(0..16u8, 0..12).prop_flat_map(|pages| {
-        let n = pages.len();
-        (
-            Just(pages),
-            prop::collection::vec((0..100u64, 0..1000u64, prop::bool::weighted(0.9)), n),
-        )
-            .prop_map(|(pages, each)| {
-                pages
-                    .into_iter()
-                    .zip(each)
-                    .map(|(page, (key, seen, up))| {
-                        if up {
-                            mounted(key, page, seen)
-                        } else {
-                            Running::Waiting
-                        }
-                    })
-                    .collect::<Vec<_>>()
-            })
+    let running =
+        prop::collection::btree_map(0..60u8, prop::option::weighted(0.9, 0..1000u64), 0..12)
+            .prop_map(|pages| {
+                let each = pages.into_iter();
+                each.map(|(page, seen)| seen.map_or(Running::Waiting, |seen| mounted(page, seen)))
+                    .collect()
+            });
+    let open = prop::collection::btree_set(0..60u8, 1..20).prop_flat_map(|pages| {
+        Just(pages.into_iter().map(want).collect::<Vec<_>>()).prop_shuffle()
     });
-    (
-        running,
-        prop::collection::vec(0..16u8, 1..4),
-        prop::collection::vec(0..16u8, 0..30),
-        0..12usize,
-    )
-        .prop_map(|(running, tiles, behind, keep)| {
-            let tiles: Vec<_> = tiles
-                .into_iter()
-                .enumerate()
-                .map(|(i, p)| want(100 + i as u64, p))
-                .collect();
-            let behind = behind
-                .into_iter()
-                .enumerate()
-                .map(|(i, p)| want(200 + i as u64, p))
-                .collect();
-            (running, tiles, behind, keep)
-        })
+    (running, open, 1..4usize, 0..12usize).prop_map(|(running, mut drawn, sight, keep)| {
+        let out = drawn.split_off(sight.min(drawn.len()));
+        (running, drawn, out, keep)
+    })
 }
 
 fn page(r: &Running<u8>) -> Option<(u8, u64)> {
@@ -68,36 +53,36 @@ fn page(r: &Running<u8>) -> Option<(u8, u64)> {
 
 proptest! {
     #[test]
-    fn each_page_is_drawn_hidden_or_let_go_once((running, tiles, behind, keep) in drawing()) {
-        let fates = kept(&running, &tiles, &behind, keep);
+    fn each_page_is_drawn_hidden_or_let_go_once((running, drawn, out, keep) in drawing()) {
+        let fates = kept(&running, &drawn, &out, keep);
         prop_assert_eq!(fates.len(), running.len());
-        let mut leaves: Vec<Fate> = fates.iter().copied().filter(|f| *f != Fate::Gone).collect();
-        leaves.sort_by_key(|f| format!("{f:?}"));
-        leaves.dedup();
-        prop_assert_eq!(leaves.len(), fates.iter().filter(|f| **f != Fate::Gone).count(), "a leaf keeps one page");
+        let stay: Vec<Fate> = fates.iter().copied().filter(|f| *f != Fate::Gone).collect();
+        for (i, fate) in stay.iter().enumerate() {
+            prop_assert!(!stay[i + 1..].contains(fate), "an open page keeps one running page");
+        }
         prop_assert!(fates.iter().filter(|f| matches!(f, Fate::Hidden(_))).count() <= keep);
         for (r, f) in running.iter().zip(&fates) {
             match (*f, page(r)) {
                 (Fate::Gone, _) => {}
                 (_, None) => prop_assert!(false, "a page never mounted is kept"),
-                (Fate::Drawn(j), Some((p, _))) => prop_assert_eq!(tiles[j].page, p),
-                (Fate::Hidden(j), Some((p, _))) => prop_assert_eq!(behind[j].page, p),
+                (Fate::Drawn(j), Some((p, _))) => prop_assert_eq!(drawn[j].text, text(p)),
+                (Fate::Hidden(j), Some((p, _))) => prop_assert_eq!(out[j].text, text(p)),
             }
         }
-        // A drawn leaf whose page runs, mounted, takes it.
-        for (j, w) in tiles.iter().enumerate() {
-            if !fates.contains(&Fate::Drawn(j)) {
-                let others = running.iter().zip(&fates).filter(|(_, f)| !matches!(f, Fate::Drawn(_)));
-                prop_assert!(!others.into_iter().any(|(r, _)| page(r).is_some_and(|(p, _)| p == w.page)), "{} runs but is not drawn", w.page);
+        // A page in sight that runs goes on.
+        for (j, w) in drawn.iter().enumerate() {
+            if let Some(i) = running.iter().position(|r| page(r).is_some_and(|(p, _)| p == w.page)) {
+                prop_assert_eq!(fates[i], Fate::Drawn(j));
             }
         }
-        // A mounted page let go that a leaf behind would hold was drawn no later than each hidden.
-        let hidden: Vec<u64> = running.iter().zip(&fates).filter(|(_, f)| matches!(f, Fate::Hidden(_))).filter_map(|(r, _)| page(r).map(|(_, s)| s)).collect();
+        // One let go that a page out of sight would hold was drawn no later than each hidden.
+        let hidden = running.iter().zip(&fates).filter(|(_, f)| matches!(f, Fate::Hidden(_)));
+        let hidden: Vec<u64> = hidden.filter_map(|(r, _)| page(r).map(|(_, seen)| seen)).collect();
         if hidden.len() == keep {
             let least = hidden.iter().copied().min().unwrap_or(u64::MAX);
             for (r, f) in running.iter().zip(&fates) {
                 if let (Fate::Gone, Some((p, seen))) = (*f, page(r))
-                    && behind.iter().any(|w| w.page == p)
+                    && out.iter().any(|w| w.page == p)
                 {
                     prop_assert!(seen <= least, "{seen} let go before {least}");
                 }
@@ -107,33 +92,23 @@ proptest! {
 }
 
 #[test]
-fn a_page_drawn_is_never_let_go_for_a_page_held_behind() {
-    let fates = kept(&[mounted(1, 0, 1)], &[want(7, 0)], &[want(8, 0)], 10);
+fn another_day_of_one_text_goes_on_in_the_page_that_runs() {
+    let fates = kept(&[mounted(11, 1)], &[want(12)], &[], 10);
     assert_eq!(fates, [Fate::Drawn(0)]);
 }
 
 #[test]
-fn of_two_leaves_of_one_page_each_running_page_goes_to_the_leaf_it_drew_last() {
-    let fates = kept(
-        &[mounted(3, 0, 1), mounted(4, 0, 2)],
-        &[want(4, 0)],
-        &[want(3, 0)],
-        10,
-    );
-    assert_eq!(fates, [Fate::Hidden(0), Fate::Drawn(0)]);
-}
-
-#[test]
-fn a_new_leaf_takes_no_page_from_the_leaf_that_drew_it_last() {
-    let fates = kept(&[mounted(3, 0, 1)], &[want(4, 0), want(3, 0)], &[], 10);
+fn a_day_that_was_taken_out_is_its_own_page() {
+    // The text goes on with the day that is open in its window, and the other is made.
+    let fates = kept(&[mounted(11, 1)], &[want(12), want(11)], &[], 10);
     assert_eq!(fates, [Fate::Drawn(1)]);
-    let fates = kept(&[mounted(3, 0, 1)], &[want(4, 0)], &[want(3, 0)], 10);
+    let fates = kept(&[mounted(11, 1)], &[want(12)], &[want(11)], 10);
     assert_eq!(fates, [Fate::Hidden(0)]);
 }
 
 #[test]
 fn a_page_never_mounted_is_let_go_so_it_is_made_again() {
     let waiting = [Running::Waiting];
-    assert_eq!(kept(&waiting, &[], &[want(1, 0)], 10), [Fate::Gone]);
-    assert_eq!(kept(&waiting, &[want(1, 0)], &[], 10), [Fate::Gone]);
+    assert_eq!(kept(&waiting, &[], &[want(1)], 10), [Fate::Gone]);
+    assert_eq!(kept(&waiting, &[want(1)], &[], 10), [Fate::Gone]);
 }

@@ -129,7 +129,8 @@ Write a `Program`, and write a `viewtree::page::Page` only for a page that write
 
 - `crates/viewtree`: the view tree, the keyed diff, the patch format and the runtime
 - `crates/partnames`: `viewtree` for the crates that draw the library's parts; it puts the library's name before each class, so no rule of a page reaches a part by a plain word
-- `crates/tiles`: one desk of panes, each with the pages a person came through, arranged for a viewport ([why a line keeps a place and an application is not a desk](docs/lines-and-desks.md))
+- `crates/tiles`: one desktop of windows, each a place in one application, drawn as a function of a rectangle ([what a window and a desktop are](docs/windows.md))
+- `crates/tiles-derive`: `#[derive(Applications)]`, which `crates/tileshost` exports: an enum with one application's pages in each case, as the pages of one desktop ([how to write it](crates/tiles/README.md#applications-of-different-crates))
 - `crates/prosopon`: the effects a page asks of its host and the inputs the host answers with
 - `crates/prosopon-counter`, `web/src/counter`: the counter, the smallest page
 - `crates/prosopon-balancingpole`, `web/src/balancingpole`: a pole that keeps itself up on a cart: a toy with four clocks, readings that come late and an exact replay ([what it means](docs/balancingpole.md); the state that late readings correct is `clocked::log`: [what comes in late](docs/late-values.md))
@@ -145,7 +146,7 @@ Write a `Program`, and write a `viewtree::page::Page` only for a page that write
   open todos the library reads from them. It has no page and no module of its own, so an application that lists or prices a
   store takes it and not the viewer
 - `crates/sourcefield`, `crates/prosopon-source`, `web/src/source`: a field of Typst source with highlighting, completions, hover text and a preview of the last page that compiled; the circuit is `sourcefield`, the page is the demo
-- `crates/tileshost`, `crates/prosopon-tiles`, `web/src/prosopon/tiles.ts`, `web/src/tiles`: the browser host of `tiles` (what the page draws for an arrangement, and the DOM that equals it), and four small applications on one desk, whose pages link to each other
+- `crates/tileshost`, `crates/prosopon-tiles`, `web/src/prosopon/tiles.ts`, `web/src/tiles`: the browser host of `tiles` (the drawing of a desktop, what a press or a touch does, and the DOM that equals it), and six small applications on one desktop, whose pages link to each other, with the todos also alone on a page of their own
 - `crates/prosopon-viewer`, `web/src/viewer`, `web/viewer/list.typ`: the open todos of one or several stores in the order of
   their price under their groups, read from the address's stores with the Prodrome library and typeset from the rows ([plan](docs/viewer-plan.md))
 - `crates/clocked`, `crates/scene`: circuits written in Rust, on clocks, and what a frame draws ([docs/design-circuits.md](docs/design-circuits.md), and [docs/circuit-language.md](docs/circuit-language.md) for the language of `circuits`); a page with sound, a game or a moving drawing starts at [how a page and a sound meet](docs/design-circuits.md#14-how-a-page-and-a-sound-meet), and an audio looper built on them is in [fulfilium/flooper](https://github.com/fulfilium/flooper)

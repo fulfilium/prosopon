@@ -1,162 +1,184 @@
 # tiles
 
-`tiles` lays the pages of a person's applications out on one desk, as a tiling window manager lays
-out windows. A pane holds the pages you came through, in order, and panes stand side by side or one
-above the other. A host changes the desk only by acts, and no act reads the screen. `arrange` is a
-function of the desk and a viewport: it answers which pages are drawn, where, and which are a name in
-a row of crumbs. On a wide viewport a page stands beside the one it came from; on a narrow one the
-same desk draws it alone, with the names of the others above it. The crate depends on `serde`
-alone and draws nothing itself.
+`tiles` lays out the pages of a person's applications as windows on one desktop. A window is a place
+in one application: a stretch of the way from a page up to the application's first page, with a page
+in focus. A host changes the desktop only by acts, and no act reads the screen. `picture` is a
+function of the desktop and a rectangle: it answers which pages are drawn, where, and what waits. On a
+wide desktop a list stands beside the thing opened from it; on a narrow one the same desktop draws
+the thing alone, with the names above it. The crate depends on `serde`, and in a browser's build on
+`wasm-bindgen` and `serde_json`, and draws nothing itself. [`docs/windows.md`](../../docs/windows.md) says why each part is as it is, with pictures.
 
-Run `cargo run -p tiles --example notes` to see three pages at a wide and a narrow viewport.
+Run `cargo run -p tiles --example notes` to see two windows on a wide and a narrow desktop.
 
 ## Start
 
-```rust
-let desk = Desk::new(&Pane::Notes, Policy::default());
-let desk = act(desk, Act::Link(Pane::Note(1)));
-let desk = open(desk, &Pane::Outline);
-let drawn = arrange(&desk, Viewport { w: Px(1280), h: Px(800) }, &measures);
+```rust,ignore
+let desktop = Desktop::new(&Screen::Notes);
+let (from, to) = (Screen::Notes, Screen::Note(1));
+let spot = spot(&desktop, &from, size, &measures);
+let desktop = act(desktop, Act::Go { from, to, spot });
+let drawn = picture(&desktop, size, &measures);
 ```
 
-`Pane` is the host's type and implements `Page` and `Home`.
+`Screen` is the host's type and implements `Page` and `Home`.
 
 ## The model
 
-- **A page** implements `Page`: its kind, its `Shape` (a least width, and a ratio for a page typeset
-  to a fixed size), the `Share` that says how a new line divides the room of two pages, and the
-  shape of the pages it opens. `Home` adds the page it is opened from.
+- **A page** implements `Page`: its kind, its `Shape` (a least width, and a ratio for a page typeset to
+  a fixed size), the `Share` it has of the room beside another page, and the text it is a part of.
+  `Home` adds the page it is opened from, its list.
 - **An application** is a page that nothing opens, and every page opened from it: `application(page)`
   is the end of the page's `home` chain. The crate holds no list of applications.
-- **A path** (`Path`) is one page, or a row of the pages you came through with one in focus. A page
-  is in a path once. The pages of a path may be of any application; the path is that of its first
-  page.
-- **A tree** (`Tree`) is a path, or a row of panes. A row (`Panes`) has two panes or more and a line
-  between each two. It is a zipper: one pane has the focus and the others stand before it and after
-  it, so a focus that names no pane cannot be written. A row inside a row runs along the other `Axis`
-  (`Across` or `Down`), so its type names none.
-- **A line** has a `Place`: a fraction of the width, or height, of the whole desk, and not of its
-  row. A pane has no size of its own; it has the room between the line before it and the line after
-  it. So a line that moves changes the two panes at it, and every other line stays where it is.
-- **`Desk`** holds the tree of panes, the paths you left (`left`), the `Policy`, where a person last
-  put a line between two kinds of page (`Habit`), and the counter that gives each opened page a fresh
-  `Id`. A host keeps a page's running state by that `Id`. An application has one path at most, on a
-  pane or in `left`.
-- **`Policy`** bounds the pages of a path after its first (`more`), and the panes of the desk by the
-  same number. It says what a link does with the pages after the one in focus: `Beside::Replace`
-  closes them, as Miller columns do, and `Beside::Insert` keeps them. In a full
-  path the page takes the place of the one after the page in focus, or of that one at the end.
+- **A window** is the page in focus and how many of the pages above it are open here. What is open
+  below the focus is what each list points at, up to a page that stands in another window.
+- **A page stands once.** So a page is the name of its place, and no window has a name outside.
+- **A `Desktop`** is the windows in the order in which they had the focus, a binary tree that says
+  which stands beside which, what each list points at, and where a person put the line between two
+  kinds of page. Two desktops that mean the same are equal. `Desktop::check` says what the types leave
+  open.
+- **A line** (`Line`) is free, put at a `Place` by a drag, or at its end. A place is a part of what the
+  line divides. The tree names no axis: that comes from the rectangle.
 
 ## The acts
 
-An application is opened with `open(desk, page)`. Where a pane shows it, that pane takes the focus.
-Else the focused pane shows it as you left it, or its first page, and what that pane showed goes to
-`left`. No line between panes moves, and twice is once.
+`act(desktop, Act) -> Desktop` is total and keeps the desktop well formed. An act names pages. One
+that is not open changes nothing, but for the page that `Go` or `Open` leads to, a line between two
+kinds of page, and `Gone`, which also closes what is open below the page.
 
-`act(desk, Act) -> Desk` is total and keeps the desk well formed (`Desk::check`):
+- `Go { from, to, spot }`: `to` was pressed in `from`, or is a name over it. Where it is open, it
+  takes the focus. Where one of the two is on the way to the other, that window goes there. Anything
+  else is a mention, and gets a window that begins at it.
+- `Open { page, spot }`: from Home, or from outside: the page with the lists around it.
+- `TakeOut { page, spot }`: a window of its own for a page that stands below another in its window.
+- `Turn { from, to }`: the next page of the same list takes the place of this one.
+- `Close(page)`: the window goes. The page is then under its list again. The only window stays.
+- `Gone(page)`: the page is no more.
+- `Slide`: a line goes to a place or to the edge. A host makes no `Slide` itself; it asks a line of
+  the picture for one (`Divider::pulled`), for a drag, a key or a tap.
+- `Swap`, and `Put { page, beside, side }`, which move a window.
 
-- `Link(page)`: a page the path in focus holds takes the focus; one of the kind and the application
-  of the page in focus replaces it; any other goes right after it, by the policy. No other path
-  changes, and the page may stand in another pane too. The new line stands where the person last put
-  one between two pages of these kinds, if that is inside the page it divides, else by the two
-  pages' shares.
-- `Open(page)` is `open`. `Beside(page)` puts the application in a new pane right after the focused
-  one; one that a pane shows takes the focus.
-- `Leave(id)` takes a pane away. Its path goes to `left`, so its application's next `open` gives the
-  pages and the focus back. The pane before it takes its room. The only pane stays.
-- `Close` takes the page in focus out of its path. The page before it takes its room and the focus,
-  so a close right after a link that added a page leaves the path as it was. The first page stays.
-- `Focus(id)`, and `Move(dir)`, which swaps two panes and leaves the line between them.
-- `Slide { before, after, to, others }`: the line between two pages goes to a place. A host makes no
-  `Slide` itself; it asks a divider for one (`Divider::pulled`).
-- `Put { leaf, beside, edge }`: the pane of one page goes next to the pane of another, on `edge`
-  (`Dir`). It keeps its path, and the page in focus stays in focus.
+`up(&desktop)` says what one level up does and which page it shows, or that Home comes.
 
-A path that comes to a pane of another size keeps each line that is inside it, and the rest open
-again as new ones do.
+A `Spot` says where a new window would stand, and which waiting window goes when seven wait. It is
+what the person saw at the press, so `spot(&desktop, &from, size, &measures)` makes it, and the act
+stays free of the rectangle.
 
-## The arrangement
+## The picture
 
-```text
-arrange(desk, viewport, measures) = place(walk(desk.panes, viewport, measures), viewport)
-```
+`picture(desktop, size, measures)` answers the windows in sight (`Shown`: its rectangle, its names and
+its pages), the lines (`Divider`), and the pages that are open and not in sight.
 
-`walk` is one recursion from the outermost row. A row has one list of arrangements, the runs of its
-panes that hold the focused one: a longer run first; of one length, the row's own axis first, then
-the other; then the run that reaches further past the focused pane; and the focused pane alone at
-the end. The row takes the first whose panes are all drawn whole in its rectangle. A path is a row of
-pages and is arranged by the same rule in the pane it has. A pane is drawn whole where its page in
-focus is, so the panes come first and then the pages in each. A larger viewport never draws fewer
-panes. Where the lines stand has no part in which panes are drawn. `Measures::tall` is the least
-height of a flowing page in a stack; pages side by side ask no height, since leaving one out would
-give no page more.
+A split runs along the longer side of the rectangle that it would have with every line in the middle,
+so a drag turns nothing. A free line stands in the middle where both sides then have a comfortable
+length (`Measures::easy`); one that was put stands where both sides have the least a person can pull to
+(`Measures::tight`). Any other line shows one side, the one with the window that had the focus
+later, so the focus is always drawn. A grey bar at the edge stands for the side that waits.
 
-What a row leaves out is a name in its row of crumbs. A pane drawn alone gives that row to the path
-inside it, so in a narrow window one row names every page and every other pane, in order.
+In a window the longest run of neighbouring pages is drawn that holds the focus and whose lines may
+stand by the same rule, with each page's own `Shape` as the comfortable length.
 
-A line is drawn at its place, the gap half on each side of it. Where a pane would be under its least
-size there, the line is drawn as near its place as that pane lets it, and its place stays as it is:
-in a larger viewport it is back. A row drawn along the other axis than its own is turned. Its lines
-are then fractions of the pane it fills, so they move with that pane, and it has as many positions
-as its panes have parts of the whole (`Place::PARTS`): in a pane that is longer in pixels than in
-parts, a dragged line can stop up to half a part and half a pixel from the pointer.
-
-The answer (`Arranged`) holds the drawn tiles (`Placed`: a rectangle, a page, its `Opens`, and at the
-head of each pane the application that `Leave` would take away), the crumb rows, and the dividers.
-Together they cover the viewport exactly. A `Divider` says where its line is and the range it can be
-dragged in with every other line where it is and every pane at its least size or more.
-`Divider::pulled(Pull)` answers the `Slide` for a drag to a pixel, for the arrow keys, for the two
-ends, or for a press that walks through the notches. The notches are the quarters, the thirds and the
-half; a drag that ends within half the gap of one ends on it. `Measures` holds the lengths a host
-chooses.
-
-`stands(desk, page, viewport, measures)` says what a press of an application's name would do:
-`Focused`, `Drawn`, `Behind`, or for one on no pane `Fits` (it can stand beside) or `Away`.
+`Divider::pulled(Pull)` answers the act for a drag to a pixel, for the arrow keys, for the two ends, and
+for a tap. A dragged line settles on the quarters, the thirds and the half when it is let go within
+half the gap of one. The lines inside a side that run the same way stand still for the eye.
 
 ## An address
 
-`Address: Home` adds a printed form of a page; `print` and `parse` then keep the panes in a string:
-which pages are in which pane, and the focus of each. Two things are not in it: the lines, and the
-paths you left. `parse` takes them from the desk it is given, so an address opened on another device
-shows the same pages with that person's own lines. A page
-keeps the id it has in the path of the same application, so a host leaves it running.
-`parse(&print(&t), &t)` is `t`.
+`Address: Home` adds a printed form of a page. `print(&desktop)` is the page in focus and, after `~`,
+the tree of windows. `parse(address, &desktop)` answers a page, which is a request to `Open` it, or a
+desktop to take the place of this one. Where lines stand is not in an address: they come from the
+desktop it is read on. A tree that does not read leaves its page.
 
-A bare page is an address too. `parse` reads it as the page's `home` chain in one pane, and `print`
-writes it where that is the desk. `go(address, desk)` is a press outside every page: a page that is an
-application is `open`, any other is a link from the page in focus, and a tree is read as `parse`
-reads it. A string that names no page leaves the desk as it is.
+## Applications of different crates
 
-An application that an address takes off the panes goes to `left`, so its button brings it back.
+Each application's crate implements `Application` for its page type, which gives it a name. The
+author of the desktop writes an enum with one application in each case and derives `Applications`,
+which `tileshost` exports. Its crate depends on `tiles` and on `tileshost`. The enum is then the
+page type of the desktop: each case keeps what its pages declare, and a page prints as `/`, the
+application's name, and its own print. Two applications do not compile together where they have one
+name or the name of one begins the other's.
 
-## A history of desks
+An application writes a link to its own pages as its own print, and never learns what stands beside
+it: `href="#/todo/1"`. The host asks the `Stage` what that link is (`Stage::followed`, with the page
+it is in), writes the desktop's address into the `href`, so that a new tab opens the page, and sends
+`Press::Link` for a press, which that page's application reads (`Address::follow`). To mention a page
+of another application, write `tileshost::mention(&page)` as the link: the desktop's address after a
+`~`, which no print holds. A press on it is `Press::Go`. Where the desktop has no such application
+the words stand without a link.
 
-`entry(&from, &to, viewport, &measures)` says how a host's history takes a move: `Entry::Replace`
-where nothing new comes into view, that is, `to` holds the pages of `from` in the same shapes and
-its focused page is one `from` draws on the viewport; `Entry::Push` where a page comes or goes, or
-the focus moves to a page that was behind. A host keeps one printed desk for each entry, so Back
-reads it with `parse`.
+```rust
+use tiles::{Address, Application, Home, Page, Px, Shape, Share, named};
+use tileshost::{Applications, Dressed};
+
+/// What a crate writes for an application of one page.
+macro_rules! application {
+    ($page:ident, $name:literal) => {
+        #[derive(Debug, Clone, PartialEq, Eq)]
+        pub struct $page;
+        impl Page for $page {
+            type Kind = ();
+            fn kind(&self) {}
+            fn shape(&self) -> Shape { Shape::Flows { least: Px(280) } }
+            fn share(&self) -> Share { Share::ONE }
+        }
+        impl Home for $page {
+            fn home(&self) -> Self { $page }
+        }
+        impl Address for $page {
+            fn print(&self) -> String { "/".into() }
+            fn parse(s: &str) -> Option<Self> { (s == "/").then_some($page) }
+        }
+        impl Application for $page {
+            const NAME: &'static str = $name;
+        }
+        impl Dressed for $page {
+            type Leaf = String;
+            fn leaf(&self) -> String { $name.into() }
+        }
+    };
+}
+application!(Todos, "todos");
+application!(Mail, "mail");
+
+#[derive(Debug, Clone, PartialEq, Eq, Applications)]
+enum Screen { Todos(Todos), Mail(Mail) }
+
+let mail = Screen::from(Mail);
+assert_eq!(mail.print(), "/mail/");
+assert_eq!(Screen::parse(&named(&Todos)), Some(Screen::Todos(Todos)));
+// Both print "/", and each reads its own.
+assert_eq!(mail.follow("/"), Some(mail.clone()));
+```
+
+A desktop that is kept needs its kinds as data: write `#[applications(derive(Serialize, Deserialize))]`
+on the enum. A page needs no serde, since a kept desktop holds it as its address prints it. A program
+whose flags are a page's address says `tileshost::Written<P>`.
+
+## A history of desktops
+
+`entry(&act, before, &from, &to, size, &measures)` says how a host's history takes a move:
+`Entry::Push` where another window or page is in sight, `Entry::Replace` where not, and `Entry::Back`
+where a window closed, or a way up, leads to what the entry before shows.
 
 ## Kept as data
 
-`save(&desk)` answers plain values of this crate's types (`Saved<P>`), with no id: the panes with
-their lines, the paths you left, and the habits that say where a new line opens. `load(&saved, &desk)`
-reads them under the policy of `desk`, with fresh ids, or answers why they are not a desk
-(`Unfit`). `Saved` has serde's `Serialize` and `Deserialize` where
-the page and its kind have them, so a host writes the one value in any format of serde.
+`save(&desktop)` answers a plain value with serde's `Serialize` and `Deserialize`, where each page is the
+address it prints. `load(saved)` answers the desktop, or why it is none (`Unfit`). `kept` says which running pages a host keeps: a page goes on
+where it runs, another page of the same text takes its place, and of those out of sight a number that
+the host chooses stay.
 
 ## The laws
 
-The laws are properties over generated desks, policies, acts and viewports, in `tests/laws/`. Each
-law holds for every policy and every measures. One states where it applies: a `Close` undoes the link
-before it where that link added a page and closed none.
+`tests/laws/laws.rs` holds the laws of `docs/windows.md` over desktops that random presses make, at
+random sizes. Law 6 has no test, because `picture` takes the desktop by reference. `cases.rs` has the
+note's pictures, and each case that a law names as an exception, but for two lines between the same
+kinds in one window. Laws 12 to 14, of several applications, are in `crates/tiles-derive/tests/laws`.
 
 ## What it does not do
 
-No floating point, no floating windows, no drag targets, and no drawing of its own: a host draws
-what `arrange` answers. There is one desk, and no act names another.
+No floating point, no floating windows, no desktops beside each other, and no drawing of its own.
 
 ## Develop
 
-`cargo test -p tiles` runs the laws and the example. The laws run over sequences of acts; after a
-change, run them once with `PROPTEST_CASES=20000`.
+`cargo test -p tiles` runs the laws and the example. After a change, run them once with
+`PROPTEST_CASES=20000`. `cargo test -p tiles-derive` runs laws 12 to 14 and the example above of two
+applications.

@@ -1,0 +1,21 @@
+[package]
+name = "prosopon-todos"
+description = "Todos: one application, which depends on no other, beside others on a desktop or alone on it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+components = { path = "../components" }
+prodrome_json.workspace = true
+prosopon = { path = "../prosopon" }
+serde.workspace = true
+serde_json.workspace = true
+tiles = { path = "../tiles" }
+tileshost = { path = "../tileshost" }
+viewtree = { path = "../viewtree", features = ["host"] }
+
+[lints]
+workspace = true

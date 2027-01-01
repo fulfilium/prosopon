@@ -1,160 +1,131 @@
-//! The window's bar: a button for each application, and "Beside…", which opens one in a pane of its own.
+//! The window's bar: a button for each application, and what can be done with the page in focus. It stands where the line
+//! at the bottom and Home will (`docs/windows.md`, step 3).
 
-use components::layers::LayerId;
-use components::stack::Named;
-use components::{
-    Action, Actions, Edge, Fold, Go, Here, Inset, Opener, Sheet, Tone, action_sheet, button,
-    destinations, row,
-};
-use prodrome_json::FromJson;
-use serde::{Deserialize, Serialize};
-use tileshost::{App, Stands};
+use components::{Go, button, destinations, row};
+use prosopon::Never;
+use serde::Serialize;
 use viewtree::asks::Handle;
 use viewtree::host::Hosted;
-use viewtree::node::Never;
 use viewtree::{Node, Program};
 
-use crate::pane::Leaf;
-use crate::told::{Asked, Effect, Told, around, asked};
-
-const BESIDE: &str = "Beside…";
-
-/// The one sheet the bar lifts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Lifted {
-    Beside,
-}
-
-impl Named for Lifted {
-    const ALL: &'static [Lifted] = &[Lifted::Beside];
-
-    fn id(self) -> LayerId {
-        match self {
-            Lifted::Beside => LayerId("beside"),
-        }
-    }
-}
-
-/// Every application, as the desk draws it.
-#[derive(Debug, Clone, PartialEq, Eq, FromJson)]
-pub struct Around {
-    pub apps: Vec<App<Leaf>>,
-}
-
-#[derive(Debug, Clone)]
-pub struct Model {
-    apps: Vec<App<Leaf>>,
-    beside: Fold,
-}
-
-#[derive(Debug, Clone)]
-pub enum Msg {
-    Around(Around),
-    Beside(Fold),
-    Picked(String),
-}
+use crate::desk::{Act, Beside};
+use crate::views::Sent;
 
 pub struct Bar;
 
+#[derive(Debug, Clone)]
+pub enum Msg {
+    Beside(Beside),
+    Done(u8),
+    Ask,
+    TakeOut,
+    Sent,
+}
+
+/// What a press on the bar asks of the desk.
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "type")]
+pub enum Does {
+    Done { todo: u8 },
+    Ask,
+    TakeOut,
+}
+
+type Effect = prosopon::Effect<Sent, Does, Never>;
+
+fn post(body: Does) -> Vec<Effect> {
+    vec![prosopon::Effect::Post {
+        ask: Sent::Sent,
+        path: "/bar".into(),
+        body,
+    }]
+}
+
 impl Program for Bar {
-    type Model = Model;
+    type Model = Beside;
     type Msg = Msg;
     type Effect = Effect;
-    type Flags = ();
-    type Slot = Never;
-    type Sub = Never;
+    /// What it is told first, so it has its height before the windows are given their room.
+    type Flags = Beside;
+    type Slot = prosopon::Slot<Never, Sent, Never>;
+    type Sub = viewtree::node::Never;
 
-    fn init((): ()) -> (Model, Vec<Effect>) {
-        let beside = Fold::Shut;
-        (
-            Model {
-                apps: Vec::new(),
-                beside,
-            },
-            Vec::new(),
-        )
+    fn init(beside: Beside) -> (Beside, Vec<Effect>) {
+        (beside, Vec::new())
     }
 
-    fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {
+    fn update(model: &mut Beside, msg: Msg) -> Vec<Effect> {
         match msg {
-            Msg::Around(Around { apps }) => {
-                // The sheet goes with its button, and does not open by itself when there is room again.
-                if fitting(&apps).is_none() {
-                    model.beside = Fold::Shut;
-                }
-                model.apps = apps;
-            }
-            Msg::Beside(fold) => model.beside = fold,
-            Msg::Picked(href) => {
-                model.beside = Fold::Shut;
-                return vec![Effect::Go { href }];
-            }
+            Msg::Beside(beside) => *model = beside,
+            Msg::Done(todo) => return post(Does::Done { todo }),
+            Msg::Ask => return post(Does::Ask),
+            Msg::TakeOut => return post(Does::TakeOut),
+            Msg::Sent => {}
         }
         Vec::new()
     }
 
-    fn view(model: &Model) -> Node<Msg> {
-        let places = model.apps.iter().map(|app| {
-            let here = match &app.stands {
-                Stands::Focused => Here::Focused,
-                Stands::Drawn => Here::Shown,
-                Stands::Behind | Stands::Fits { .. } | Stands::Away => Here::Away,
-            };
-            (here, app.leaf.name.as_str().into(), app.to.clone())
+    fn view(model: &Beside) -> Node<Msg> {
+        let places = model.places.iter().map(|p| {
+            (
+                p.at.into(),
+                p.name.clone().into(),
+                format!("#{}", p.address),
+            )
         });
-        let mut parts = vec![("applications", destinations("Applications", places))];
-        // Where no pane fits beside the one in focus there is nothing to pick, so there is no button.
-        if let Some(actions) = fitting(&model.apps) {
-            parts.push(("beside", button(BESIDE, Go::Act(Msg::Beside(Fold::Open)))));
-            parts.push((
-                "sheet",
-                action_sheet(
-                    &Sheet::new(
-                        Lifted::Beside.id(),
-                        BESIDE,
-                        model.beside,
-                        "beside-body",
-                        Edge::Foot(Inset::NONE),
-                        Opener::Page,
-                    ),
-                    &actions,
-                    |href: &String| Msg::Picked(href.clone()),
-                    Msg::Beside(Fold::Shut),
-                ),
-            ));
-        }
-        row(parts)
+        let acts = model.acts.iter().map(|act| match act {
+            Act::Done { todo, done } => {
+                let words = if *done { "Not done" } else { "Done" };
+                ("done", button(words, Go::Act(Msg::Done(*todo))))
+            }
+            Act::Ask => ("ask", button("Ask", Go::Act(Msg::Ask))),
+            Act::TakeOut => ("out", button("Take out", Go::Act(Msg::TakeOut))),
+        });
+        components::column([
+            ("acts", row(acts)),
+            ("places", destinations("Applications", places)),
+        ])
     }
-}
-
-/// The applications with room for a pane of their own, each with the address of the desk that has it.
-fn fitting(apps: &[App<Leaf>]) -> Option<Actions<String>> {
-    let mut fits = apps.iter().filter_map(|app| match &app.stands {
-        Stands::Fits { beside } => Some(Action::new(
-            app.leaf.name.as_str(),
-            Tone::Quiet,
-            beside.clone(),
-        )),
-        Stands::Focused | Stands::Drawn | Stands::Behind | Stands::Away => None,
-    });
-    let first = fits.next()?;
-    Actions::new(first, fits.collect()).ok()
 }
 
 impl Hosted for Bar {
-    type Told = Asked;
-    fn told(effect: Effect, _: impl FnMut(Never) -> Handle) -> Asked {
-        asked(effect)
+    type Told = prosopon::Effect<Handle, Does, Never>;
+
+    fn told(
+        effect: Effect,
+        ask: impl FnMut(prosopon::Slot<Never, Sent, Never>) -> Handle,
+    ) -> Self::Told {
+        prosopon::told(effect, ask)
     }
 
-    type Input = Told<Around>;
-    fn input(input: Told<Around>, _: impl FnOnce(Handle) -> Option<Never>) -> Option<Msg> {
-        around(input).map(Msg::Around)
+    type Input = prosopon::Input<Beside, Handle, Handle, Handle, viewtree::Beside>;
+    fn input(
+        input: Self::Input,
+        slot: impl FnOnce(Handle) -> Option<prosopon::Slot<Never, Sent, Never>>,
+    ) -> Option<Msg> {
+        match input.resolve(slot)? {
+            prosopon::Input::Context(beside) => Some(Msg::Beside(beside)),
+            prosopon::Input::Answered {
+                ask: Sent::Sent, ..
+            } => Some(Msg::Sent),
+            prosopon::Input::Moved { .. }
+            | prosopon::Input::Kept {
+                ask: Sent::Sent, ..
+            } => None,
+            prosopon::Input::Held { ask, .. }
+            | prosopon::Input::Changed { ask, .. }
+            | prosopon::Input::Heard { ask, .. }
+            | prosopon::Input::Opened { ask }
+            | prosopon::Input::Lost { ask } => match ask {},
+        }
     }
 
-    type Reply = Never;
-    fn reply(reply: Never, _: Vec<u8>, _: impl FnOnce(Handle) -> Option<Never>) -> Option<Msg> {
-        match reply {}
+    type Reply = prosopon::Reply<Handle, Handle>;
+    fn reply(
+        reply: Self::Reply,
+        _: Vec<u8>,
+        slot: impl FnOnce(Handle) -> Option<prosopon::Slot<Never, Sent, Never>>,
+    ) -> Option<Msg> {
+        reply.resolve(slot).map(|_| Msg::Sent)
     }
 }

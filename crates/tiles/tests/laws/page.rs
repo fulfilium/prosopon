@@ -1,125 +1,175 @@
-//! An invented page type: a list, a column, a side page and a paged slide. Its prints hold
-//! every character of the grammar, a leading digit, and the empty string, so the address must
-//! escape them all.
+//! The invented world of the design note's pictures: todos, mail and a talk. A todo has a part, and
+//! a part a step, so a chain is up to four pages long. The prints hold what a query needs and every
+//! mark of the address after the head.
 
+use std::fmt::Debug;
 use std::num::NonZeroU32;
 
+use proptest::prelude::*;
 use serde::{Deserialize, Serialize};
-use tiles::{Address, Home, Measures, Page, Px, Ratio, Shape, Share};
+use tiles::{Address, Home, Measures, Page, Px, Ratio, Shape, Share, Size};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Kind {
-    List,
-    Column,
-    Side,
-    Slide,
+    Todos,
+    Todo,
+    Part,
+    Step,
+    Mail,
+    Letter,
+    Ask,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Pg {
-    pub kind: Kind,
-    pub n: u8,
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Pg {
+    Todos,
+    Todo(u8),
+    Part(u8),
+    Step(u8),
+    Mail,
+    Letter(u8),
+    Ask,
 }
+use Pg::*;
 
-pub fn pg(kind: Kind, n: u8) -> Pg {
-    Pg { kind, n }
-}
-
-pub const SIXTEEN_NINE: Ratio = Ratio {
-    w: NonZeroU32::new(16).expect("a literal"),
-    h: NonZeroU32::new(9).expect("a literal"),
+pub const M: Measures = Measures {
+    divider: Px(16),
+    bar: Px(24),
+    names: Px(44),
+    easy: size(340, 380),
+    tight: size(210, 150),
+    tall: Px(230),
 };
 
-pub const MEASURES: Measures = Measures {
-    divider: Px(24),
-    row: Px(44),
-    crumb: Px(72),
-    tall: Px(320),
-};
+/// The desktop beside Home in a window 1440 px wide, and on a phone.
+pub const WIDE: Size = size(1228, 771);
+pub const PHONE: Size = size(412, 700);
 
-impl Pg {
-    /// A page this one opens: of another kind, and of the shape `opens` declares.
-    pub fn opened(&self) -> Pg {
-        match self.kind {
-            Kind::Column => pg(Kind::Slide, self.n.wrapping_add(1)),
-            Kind::List | Kind::Side | Kind::Slide => pg(Kind::Column, self.n),
-        }
+pub const fn size(w: u32, h: u32) -> Size {
+    Size { w: Px(w), h: Px(h) }
+}
+
+/// Pages that the walks go to.
+pub trait World: Home + Copy + Debug + 'static {
+    fn pages() -> BoxedStrategy<Self>;
+    /// The way from the application to the page, found apart from the library.
+    fn way(self) -> Vec<Self>;
+}
+
+impl World for Pg {
+    fn pages() -> BoxedStrategy<Pg> {
+        pages().boxed()
     }
+
+    fn way(self) -> Vec<Pg> {
+        way(self)
+    }
+}
+
+/// The way from the application to `page`, found apart from the library.
+pub fn way(page: Pg) -> Vec<Pg> {
+    match page {
+        Todos => vec![Todos],
+        Todo(n) => vec![Todos, Todo(n)],
+        Part(n) => vec![Todos, Todo(n), Part(n)],
+        Step(n) => vec![Todos, Todo(n), Part(n), Step(n)],
+        Mail => vec![Mail],
+        Letter(n) => vec![Mail, Letter(n)],
+        Ask => vec![Ask],
+    }
+}
+
+pub fn pages() -> impl Strategy<Value = Pg> {
+    prop_oneof![
+        1 => Just(Todos),
+        3 => (0u8..4).prop_map(Todo),
+        2 => (0u8..4).prop_map(Part),
+        2 => (0u8..4).prop_map(Step),
+        1 => Just(Mail),
+        4 => (0u8..12).prop_map(Letter),
+        1 => Just(Ask),
+    ]
 }
 
 impl Page for Pg {
     type Kind = Kind;
 
     fn kind(&self) -> Kind {
-        self.kind
+        match self {
+            Todos => Kind::Todos,
+            Todo(_) => Kind::Todo,
+            Part(_) => Kind::Part,
+            Step(_) => Kind::Step,
+            Mail => Kind::Mail,
+            Letter(_) => Kind::Letter,
+            Ask => Kind::Ask,
+        }
     }
 
     fn shape(&self) -> Shape {
-        match self.kind {
-            Kind::List => Shape::Flows { least: Px(320) },
-            Kind::Column => Shape::Flows { least: Px(640) },
-            Kind::Side => Shape::Flows { least: Px(352) },
-            Kind::Slide => Shape::Paged {
+        let least = |least| Shape::Flows { least: Px(least) };
+        match self {
+            Todos | Mail => least(280),
+            Todo(_) | Letter(_) | Ask => least(420),
+            Part(_) => least(340),
+            Step(_) => Shape::Paged {
                 least: Px(480),
-                ratio: SIXTEEN_NINE,
+                ratio: Ratio {
+                    w: NonZeroU32::new(16).expect("a literal"),
+                    h: NonZeroU32::new(9).expect("a literal"),
+                },
             },
         }
     }
 
     fn share(&self) -> Share {
-        match self.kind {
-            Kind::List | Kind::Side => Share::ONE,
-            Kind::Column | Kind::Slide => Share::TWO,
+        match self {
+            Todos | Mail | Part(_) => Share::ONE,
+            Todo(_) | Step(_) | Letter(_) | Ask => Share::TWO,
         }
-    }
-
-    fn opens(&self) -> Shape {
-        self.opened().shape()
     }
 }
 
 impl Home for Pg {
-    /// A slide and a side page are opened from their todo, which is opened from the first list:
-    /// a chain of two.
     fn home(&self) -> Pg {
-        match self.kind {
-            Kind::Column => pg(Kind::List, 0),
-            Kind::Side | Kind::Slide if self.n > 0 => pg(Kind::Column, self.n),
-            Kind::List | Kind::Side | Kind::Slide => self.clone(),
+        match *self {
+            Todos | Todo(_) => Todos,
+            Part(n) => Todo(n),
+            Step(n) => Part(n),
+            Mail | Letter(_) => Mail,
+            Ask => Ask,
         }
     }
 }
 
+const READING: &str = "?at=noon&by=a_b.c-d";
+
 impl Address for Pg {
     fn print(&self) -> String {
-        let n = self.n;
-        match self.kind {
-            Kind::List => format!("list/{n}"),
-            Kind::Column => format!("{n}todo-(~*)"),
-            Kind::Side => format!("side'{n},^|!:"),
-            Kind::Slide if n == 0 => String::new(),
-            Kind::Slide => format!("deck {n}%"),
+        match self {
+            Todos => "/todos".to_owned(),
+            Todo(n) => format!("/todo/{n}{READING}"),
+            Part(n) => format!("/part/{n}"),
+            Step(n) => format!("/step.{n}"),
+            Mail => "/".to_owned(),
+            Letter(n) => format!("/letter/m{n}"),
+            Ask => String::new(),
         }
     }
 
     fn parse(s: &str) -> Option<Pg> {
-        let num = |t: &str| t.parse::<u8>().ok();
-        if s.is_empty() {
-            return Some(pg(Kind::Slide, 0));
+        let read = |before: &str, after: &str| -> Option<u8> {
+            let n = s.strip_prefix(before)?.strip_suffix(after)?;
+            n.parse().ok().filter(|k: &u8| k.to_string() == n)
+        };
+        match s {
+            "/todos" => Some(Todos),
+            "/" => Some(Mail),
+            "" => Some(Ask),
+            _ => (read("/todo/", READING).map(Todo))
+                .or_else(|| read("/part/", "").map(Part))
+                .or_else(|| read("/step.", "").map(Step))
+                .or_else(|| read("/letter/m", "").map(Letter)),
         }
-        if let Some(n) = s.strip_prefix("list/") {
-            return Some(pg(Kind::List, num(n)?));
-        }
-        if let Some(n) = s.strip_suffix("todo-(~*)") {
-            return Some(pg(Kind::Column, num(n)?));
-        }
-        if let Some(n) = s
-            .strip_prefix("side'")
-            .and_then(|t| t.strip_suffix(",^|!:"))
-        {
-            return Some(pg(Kind::Side, num(n)?));
-        }
-        let n = num(s.strip_prefix("deck ")?.strip_suffix('%')?)?;
-        (n > 0).then(|| pg(Kind::Slide, n))
     }
 }

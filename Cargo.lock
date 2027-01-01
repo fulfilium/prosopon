@@ -2321,7 +2321,9 @@ version = "0.0.0"
 dependencies = [
  "components",
  "prodrome-json",
+ "proptest",
  "prosopon",
+ "prosopon-todos",
  "serde",
  "serde_json",
  "tiles",
@@ -2329,6 +2331,20 @@ dependencies = [
  "ts-rs",
  "viewtree",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "prosopon-todos"
+version = "0.0.0"
+dependencies = [
+ "components",
+ "prodrome-json",
+ "prosopon",
+ "serde",
+ "serde_json",
+ "tiles",
+ "tileshost",
+ "viewtree",
 ]
 
 [[package]]
@@ -3082,6 +3098,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "tiles-derive"
+version = "0.0.0"
+dependencies = [
+ "proc-macro2",
+ "proptest",
+ "quote",
+ "serde",
+ "serde_json",
+ "syn 2.0.119",
+ "tiles",
+ "tileshost",
+ "trybuild",
+ "ts-rs",
+]
+
+[[package]]
 name = "tileshost"
 version = "0.0.0"
 dependencies = [
@@ -3090,6 +3122,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tiles",
+ "tiles-derive",
  "ts-rs",
  "viewtree",
 ]

@@ -1,16 +1,11 @@
-//! The tiled layout: its laws over generated runs, and the design note's worked cases.
+//! The desktop: its laws over random presses, and the design note's pictures and exceptions.
 
 mod cases;
-mod check;
+mod kept;
 mod laws;
-mod lines;
-/// The example, whose test runs its `main` and the arrangement it asserts.
+/// The example, whose test runs its `main` and what it asserts.
 #[path = "../../examples/notes.rs"]
 mod notes;
 mod page;
-mod policy;
-mod put;
 mod running;
-mod runs;
-mod saved;
-mod words;
+mod walks;

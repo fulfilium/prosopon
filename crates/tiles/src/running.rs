@@ -1,30 +1,31 @@
 //! Which running pages a drawing keeps: each page it draws, and of those it holds behind, the
 //! `keep` drawn last. A host lets every other page go.
 
-/// A page a host runs. A page overtaken before it mounted draws nothing, so it is never kept.
+/// A page a host runs. A page that has not mounted, because its code is on the way or could not be had, draws nothing,
+/// so it is never kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(target_arch = "wasm32", derive(serde::Deserialize))]
 #[cfg_attr(target_arch = "wasm32", serde(tag = "type", deny_unknown_fields))]
 pub enum Running<P> {
     Waiting,
-    /// `key` is the leaf it drew last; `seen` counts the host's drawings when it was last drawn.
+    /// It was last drawn as `page`, a part of `text`; `seen` counts the host's drawings then.
     Mounted {
-        key: u64,
         page: P,
+        text: P,
         seen: u64,
     },
 }
 
-/// A leaf of a drawing: the key a host draws it under, and its page.
+/// An open page, and the text it is a part of (`Page::text`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(target_arch = "wasm32", derive(serde::Deserialize))]
 #[cfg_attr(target_arch = "wasm32", serde(deny_unknown_fields))]
 pub struct Wanted<P> {
-    pub key: u64,
     pub page: P,
+    pub text: P,
 }
 
-/// What becomes of one running page: drawn at `tiles[i]`, hidden at `behind[i]`, or let go.
+/// What becomes of one running page: drawn at `drawn[i]`, hidden at `out[i]`, or let go.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(target_arch = "wasm32", derive(serde::Serialize))]
 #[cfg_attr(target_arch = "wasm32", serde(tag = "type", content = "at"))]
@@ -34,25 +35,25 @@ pub enum Fate {
     Gone,
 }
 
-/// The fate of each of `running`, in its order. Each leaf takes the mounted page that drew it last.
-/// Then each of `tiles` that has none, and then of `behind`, takes the first free mounted page of
-/// its page, so a new leaf never takes the page of another leaf that is there. Of
-/// the pages taken behind, the `keep` drawn last are hidden and the rest are let go.
+/// The fate of each of `running`, in its order. Each open page goes on where it runs. Then each of
+/// `drawn` that runs nowhere, and then of `out`, takes the first running page of its text that is
+/// free, so a page of a text never takes the place of another part of it that is open. Of the pages
+/// taken by `out`, the `keep` drawn last are hidden and the rest are let go.
 #[must_use]
 pub fn kept<P: PartialEq>(
     running: &[Running<P>],
-    tiles: &[Wanted<P>],
-    behind: &[Wanted<P>],
+    drawn: &[Wanted<P>],
+    out: &[Wanted<P>],
     keep: usize,
 ) -> Vec<Fate> {
-    let wanted = || tiles.iter().chain(behind);
-    // The leaf each running page goes to, by its place in `wanted`, and when it was drawn last.
+    let wanted = || drawn.iter().chain(out);
+    // The open page each running page goes to, by its place in `wanted`, and when it was drawn last.
     let mut goes: Vec<Option<(usize, u64)>> = running
         .iter()
         .map(|r| match r {
             Running::Waiting => None,
-            Running::Mounted { key, page, seen } => wanted()
-                .position(|want| want.key == *key && want.page == *page)
+            Running::Mounted { page, seen, .. } => wanted()
+                .position(|want| want.page == *page)
                 .map(|j| (j, *seen)),
         })
         .collect();
@@ -61,7 +62,7 @@ pub fn kept<P: PartialEq>(
             continue;
         }
         let free = running.iter().zip(&mut goes).find_map(|(r, to)| match r {
-            Running::Mounted { page, seen, .. } if to.is_none() && *page == want.page => {
+            Running::Mounted { text, seen, .. } if to.is_none() && *text == want.text => {
                 Some((to, *seen))
             }
             Running::Mounted { .. } | Running::Waiting => None,
@@ -74,7 +75,7 @@ pub fn kept<P: PartialEq>(
     let mut held: Vec<(usize, u64, usize)> = Vec::new();
     for (i, to) in goes.into_iter().enumerate() {
         let Some((j, seen)) = to else { continue };
-        match j.checked_sub(tiles.len()) {
+        match j.checked_sub(drawn.len()) {
             None => fates[i] = Fate::Drawn(j),
             Some(j) => held.push((i, seen, j)),
         }
@@ -86,8 +87,7 @@ pub fn kept<P: PartialEq>(
     fates
 }
 
-/// `kept` over JSON, for the page's host (`web/src/prosopon/tiles.ts`): `{running, tiles, behind,
-/// keep}` in, the fates out, `[{type: "Drawn" | "Hidden", at} | {type: "Gone"}]`.
+/// `kept` over JSON, for the page's host (`web/src/prosopon/tiles.ts`): `{running, drawn, out, keep}` in, the fates out, `[{type: "Drawn" | "Hidden", at} | {type: "Gone"}]`.
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn running_kept(asked: &str) -> Result<String, wasm_bindgen::JsError> {
@@ -95,12 +95,12 @@ pub fn running_kept(asked: &str) -> Result<String, wasm_bindgen::JsError> {
     #[serde(deny_unknown_fields)]
     struct Asked {
         running: Vec<Running<String>>,
-        tiles: Vec<Wanted<String>>,
-        behind: Vec<Wanted<String>>,
+        drawn: Vec<Wanted<String>>,
+        out: Vec<Wanted<String>>,
         keep: usize,
     }
     let a: Asked = serde_json::from_str(asked)
         .map_err(|e| wasm_bindgen::JsError::new(&format!("running_kept: {e}")))?;
-    serde_json::to_string(&kept(&a.running, &a.tiles, &a.behind, a.keep))
+    serde_json::to_string(&kept(&a.running, &a.drawn, &a.out, a.keep))
         .map_err(|e| wasm_bindgen::JsError::new(&format!("running_kept: {e}")))
 }

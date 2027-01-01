@@ -1,6 +1,6 @@
 /**
- * The tiles host (`web/src/prosopon/tiles.ts`) in its own example (`web/run.sh tiles`), in a browser: the three laws of
- * the host, the journey across applications (`docs/lines-and-desks.md`), and the person's acts on the tiles it draws.
+ * The tiles host (`web/src/prosopon/tiles.ts`) in its own example (`web/run.sh tiles`), in a browser: what the host owes a
+ * desktop of windows (`docs/windows.md`) that no law of `tileshost` can see, as a person does it.
  *
  * Built by `nix build .#prosopon-tiles` (`serve`), so it needs nix.
  */
@@ -9,356 +9,457 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { SHOTS, suite } from "../harness/harness";
 import { serve } from "./apps";
+import { stands } from "./stands";
 
 const WIDE: readonly [number, number] = [1280, 800];
 const app = await suite("tiles", WIDE);
 const BASE = await serve("tiles");
 
-// A new document on a device that keeps no desk. The desk is forgotten while no document runs: one that still runs would
+// Every window drawn has its names, and every page its heading. The host writes its own address over the one asked for.
+const DRAWN = `location.href.startsWith(${JSON.stringify(BASE)}) && document.querySelector("#view .prosopon-names [aria-current]") !== null &&
+  [...document.querySelectorAll("#view > .prosopon-tile")].every((t) => t.querySelector("h1") !== null) && document.querySelector("#view > .prosopon-tile") !== null`;
+
+// A new document on a device that keeps no desktop. It is forgotten while no document runs: one that still runs would
 // keep it again.
 const open = async (address: string): Promise<void> => {
   await app.page.navigate("about:blank");
   await app.page.forget(new URL(BASE).origin);
-  await app.page.navigate(`${BASE}#${encodeURIComponent(address)}`);
-  await app.page.waitFor(`document.querySelector(".prosopon-tile h1") !== null`);
+  await app.page.navigate(`${BASE}#${encodeURIComponent(address)}`, DRAWN);
+  // The bar is drawn after the windows, and they are arranged again for the room it leaves within two frames. A press
+  // before that places a window as in the taller room.
+  await app.page.waitFor(`document.querySelector("#bar button, #bar a") !== null`);
+  await frame();
 };
-const tiles = `document.querySelectorAll("#view > .prosopon-tile")`;
-// What a person types in a note, and its paragraphs, which only the one note drawn has.
-const SCRATCH = "[id^=scratch]";
-const PARAGRAPHS = `[...document.querySelectorAll(".prosopon-tile p")].filter((p) => p.textContent.startsWith("Paragraph"))`;
-const width = (n: number): Promise<number> => app.page.evaluate<number>(`${tiles}[${n}].getBoundingClientRect().width`);
 
-app.scene("a tile whose place the tree did not move is the same element and is not written to", async () => {
-  await open("/note/1");
-  // The list is told apart from what is drawn after it, and every style written under the view is counted per element.
-  await app.page.evaluate(`(() => {
-    const list = ${tiles}[0];
-    window.__list = list;
-    window.__writes = [];
-    new MutationObserver((rs) => rs.forEach((r) => window.__writes.push(r.target === list ? "list" : "other")))
-      .observe(document.getElementById("view"), { attributes: true, attributeFilter: ["style"], subtree: true });
-    return true;
-  })()`);
-  // Another note opened from the note beside the list: a tree of the same two tiles, the second now another page.
-  await app.page.evaluate(`history.pushState(null, "", "#" + encodeURIComponent("/note/2")); dispatchEvent(new PopStateEvent("popstate")); true`);
-  await app.page.waitFor(`[...document.querySelectorAll("h1")].some((h) => h.textContent === "Ada's second note")`);
-  assert.equal(await app.page.evaluate(`${tiles}[0] === window.__list`), true, "the list's element is the one drawn before");
-  assert.deepEqual(await app.page.evaluate(`window.__writes.filter((w) => w === "list")`), [], "no style of the list tile was written");
-});
-
-app.scene("a page hidden keeps what was typed in it, and has it again when it is drawn again", async () => {
-  await open("/note/1");
-  await app.page.type(SCRATCH, "Ada was here");
-  await app.page.viewport(390, 844);
-  await app.page.waitFor(`document.querySelector("#view").dataset.running === "2" && ${tiles}.length === 1`);
-  // At phone width the focused page stands alone; the list goes behind it and the note is kept running beside it.
-  await app.page.click(`.prosopon-crumbs a:first-child`);
-  await app.page.waitFor(`[...document.querySelectorAll("h1")].some((h) => h.textContent === "Notes")`);
-  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll("${SCRATCH}").length`), 0, "the hidden note is out of the document");
-  assert.equal(await app.page.evaluate<string>(`document.getElementById("view").dataset.running`), "2", "and still running");
-  await app.page.click(`.prosopon-crumbs a:nth-child(2)`);
-  await app.page.waitFor(`document.querySelector("${SCRATCH}") !== null`);
-  assert.equal(await app.page.evaluate<string>(`document.querySelector("${SCRATCH}").value`), "Ada was here");
-
-  // A notice of the application's own, above the page, comes and goes while the note is hidden: the line read stays where
-  // it was, and a note left at its top comes back with the notice in view.
-  const line = `${PARAGRAPHS}[20].getBoundingClientRect().top`;
-  const notice = (shown: boolean): Promise<unknown> =>
-    app.page.evaluate(shown
-      ? `document.body.prepend(Object.assign(document.createElement("div"), { id: "gone", textContent: "The connection is gone.", style: "height: 120px" })); true`
-      : `document.getElementById("gone").remove(); true`);
-  // Followed where it stands: a driven click first scrolls the crumb into view, and the note would be left at its top.
-  const follow = (crumb: string): Promise<unknown> => app.page.evaluate(`document.querySelector(".prosopon-crumbs a:${crumb}").click(); true`);
-  const away = async (meanwhile: () => Promise<unknown>): Promise<void> => {
-    await follow("first-child");
-    await app.page.waitFor(`document.querySelector("${SCRATCH}") === null`);
-    await meanwhile();
-    await follow("nth-child(2)");
-    await app.page.waitFor(`document.querySelector("${SCRATCH}") !== null`);
-  };
-  await app.page.evaluate(`scrollTo(0, 500); true`);
-  for (const shown of [true, false]) {
-    const at = await app.page.evaluate<number>(line);
-    await away(() => notice(shown));
-    assert.ok(Math.abs((await app.page.evaluate<number>(line)) - at) < 1, `the line moved as the notice ${shown ? "came" : "went"}`);
-  }
-  await app.page.evaluate(`scrollTo(0, 0); true`);
-  await away(() => notice(true));
-  assert.equal(await app.page.evaluate(`scrollY`), 0, "the note read at the top is at the top, under the notice");
-  await notice(false);
-  await app.page.viewport(...WIDE);
-});
-
-app.scene("the first of three lines moves as far as the pointer, and the tiles past the next line keep their width", async () => {
-  await app.page.viewport(2560, 800);
-  await open("/note/1~>(%2F,*,%2Fmail%2F1,%2Ftalk%2F1)");
-  assert.equal(await app.page.evaluate<number>(`${tiles}.length`), 4);
-  const widths = (): Promise<number[]> => app.page.evaluate<number[]>(`[...${tiles}].map((t) => Math.round(t.getBoundingClientRect().width))`);
-  const line = (): Promise<[number, number]> =>
-    app.page.evaluate<[number, number]>(`(() => { const r = document.querySelector(".prosopon-tileline").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 4] })()`);
-  // A finger's move reaches the page with the next frame.
-  const reads = async (expected: readonly number[], when: string): Promise<void> => {
-    await app.page.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`);
-    assert.deepEqual(await widths(), expected, when);
-  };
-  const address = await app.page.evaluate<string>(`location.hash`);
-  try {
-    for (const { by, off, move } of [
-      { by: "Mouse", off: 0, move: -90 },
-      { by: "Finger", off: 18, move: 60 },
-    ] as const) {
-      await app.page.touchscreen(by === "Finger");
-      const [x, y] = await line();
-      const before = await widths();
-      const [first = 0, second = 0, ...others] = before;
-      const moved = [first + move, second - move, ...others];
-      await app.page.pointer("Down", [x + off, y], by);
-      for (const part of [0.5, 1]) await app.page.pointer("Move", [x + off + move * part, y], by);
-      await reads(moved, `while the ${by} holds the line`);
-      await app.page.press("Escape");
-      await reads(before, "Escape puts the line back");
-      await app.page.pointer("Up", [x + off + move, y], by);
-      await reads(before, "and letting go then keeps nothing");
-      await app.page.drag([0, 0.5, 1].map((part) => [x + off + move * part, y] as const), by);
-      await reads(moved, `after the ${by} let the line go`);
-    }
-  } finally {
-    await app.page.touchscreen(false);
-  }
-  assert.equal(await app.page.evaluate<string>(`location.hash`), address, "no address holds a line");
-  await app.page.viewport(...WIDE);
-});
-
-app.scene("a divider's keys take its line to the ends of where it may stand, and to the notches between them", async () => {
-  await open("/note/2");
-  const now = (name: string): Promise<number> => app.page.evaluate<number>(`Number(document.querySelector(".prosopon-tileline").getAttribute("aria-value${name}"))`);
-  await app.page.evaluate(`document.querySelector(".prosopon-tileline").focus(); true`);
-  await app.page.press("Home");
-  assert.equal(await now("now"), await now("min"));
-  const least = await width(0);
-  await app.page.press("ArrowRight");
-  assert.ok((await width(0)) > least, "the arrow takes the line on");
-  await app.page.press("End");
-  assert.equal(await now("now"), await now("max"));
-});
-
-// The press of a person on the link or button that reads `words`, once the page takes it. It is looked for by its words at
-// each try: a page draws its links again when the desk tells it of its new place, a task after the titles are right.
-const press = (words: string): Promise<void> => app.page.clickText("a[href], button", words);
-const back = (): Promise<unknown> => app.page.evaluate(`history.back(); true`);
-// The titles on the screen, from left to right, become `titles`.
+// A todo, the letter it came from, that letter's event, and the talk about the todo.
+const [TODO, LETTER, EVENT] = ["Book the ferry to the island", "Winter ferry times", "First ferry"];
+const TALK = `About: ${TODO}`;
+const ASKED = "/secretary/talk/todo-0";
+// The field of a talk, and the lines a person wrote there.
+const FIELD = ".prosopon-tile textarea";
+const LINES = `[...document.querySelectorAll(".prosopon-tile *")].filter((p) => p.childElementCount === 0 && p.textContent.startsWith("You: Line"))`;
+const focused = `document.querySelector("#view [aria-current]").textContent`;
+// The pages on the screen, in the order of the document.
 const shows = (...titles: readonly string[]): Promise<void> =>
   app.page.waitFor(`JSON.stringify([...document.querySelectorAll("#view h1")].map((h) => h.textContent)) === ${JSON.stringify(JSON.stringify(titles))}`);
-const crumbs = (): Promise<string[]> => app.page.evaluate<string[]>(`[...document.querySelectorAll(".prosopon-crumbs a")].map((a) => a.textContent)`);
+const press = (words: string): Promise<void> => app.page.clickText("a[href], button", words);
+// A press on the row of a list, or on a mention, which begins with `words` and may end in a mark.
+const follow = (words: string): Promise<unknown> =>
+  app.page.evaluate(`[...document.querySelectorAll(".prosopon-tile a")].find((a) => a.textContent.startsWith(${JSON.stringify(words)})).click(); true`);
+// The talk about the first todo, made longer than the window holds by what a person writes in it.
+const talk = async (): Promise<void> => {
+  await open(ASKED);
+  for (let i = 1; i <= 12; i++) {
+    await app.page.type(FIELD, `Line ${i}`);
+    await press("Send");
+    await app.page.waitFor(`${LINES}.length === ${i}`);
+  }
+};
+// × over the window that ends in the page named `name`.
+const close = (name: string): Promise<void> => app.page.click(`.prosopon-names button[aria-label="Close ${name}"]`);
+const go = (way: "back" | "forward"): Promise<unknown> => app.page.evaluate(`history.${way}(); true`);
 const at = (): Promise<string> => app.page.evaluate<string>(`decodeURIComponent(location.hash.slice(1))`);
-// Which buttons of the bar are filled, and which have an outline.
-const bar = (): Promise<{ filled: string[]; outlined: string[] }> =>
-  app.page.evaluate(`(() => {
-    const names = (s) => [...document.querySelectorAll("#bar " + s)].map((a) => a.firstChild.textContent);
-    return { filled: names("[aria-current]"), outlined: names("[data-shown]") };
-  })()`);
-const shot = (name: string): Promise<unknown> => app.page.screenshot(join(SHOTS, `desk-${name}.png`));
+const entries = (): Promise<number> => app.page.evaluate<number>("history.length");
+const rect = (selector: string): Promise<{ left: number; right: number; top: number; bottom: number; width: number; height: number }> =>
+  app.page.evaluate(`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().toJSON()`);
+// The line between the two windows, whose middle is its handle.
+const LINE = `.prosopon-tileline[data-stands="Between"]`;
+const handle = async (): Promise<[number, number]> => {
+  const r = await rect(LINE);
+  return [r.left + r.width / 2, r.top + r.height / 2];
+};
+const widths = (): Promise<number[]> =>
+  app.page.evaluate<number[]>(`[...document.querySelectorAll("#view > .prosopon-tile")].map((t) => Math.round(t.getBoundingClientRect().width))`);
+// A finger's move reaches the page with the next frame.
+const frame = (): Promise<unknown> => app.page.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`);
 
-const [NOTE, LETTER, TALK] = ["Ada's first note", "Grace's first letter", "The talk about the first letter"];
-
-for (const [size, alone] of [
-  [[412, 892], true],
-  [[1440, 900], false],
+for (const [size, pages] of [
+  [[412, 860], [["Todos"], [TODO], [LETTER], [EVENT]]],
+  [[1440, 900], [["Todos"], ["Todos", TODO], [TODO, LETTER], [EVENT, LETTER]]],
 ] as const) {
-  app.scene(`at ${size[0]} px the letter and the talk stand in the path of the note, and Back twice leads to the note`, async () => {
+  app.scene(`at ${size[0]} px Back and Forward walk the windows as they were opened, × goes back one, and a reload keeps them`, async () => {
+    const [list, todo, letter, event] = pages;
     await app.page.viewport(size[0], size[1]);
-    await open("/note/1");
-    await shows(...(alone ? [NOTE] : ["Notes", NOTE]));
-    await shot(`${size[0]}-1-note`);
-    await press("The letter it came from");
-    await shows(...(alone ? [LETTER] : ["Notes", NOTE, LETTER]));
-    await shot(`${size[0]}-2-letter`);
-    await press("The talk about it");
-    await shows(...(alone ? [TALK] : [NOTE, LETTER, TALK]));
-    assert.deepEqual(await crumbs(), ["Notes", "Note 1", "Letter 1", "Talk 1"]);
-    assert.deepEqual(await bar(), { filled: ["Notes"], outlined: [] }, "the letter and the talk are in the path of Notes");
-    await shot(`${size[0]}-3-talk`);
-    await back();
-    await shows(...(alone ? [LETTER] : ["Notes", NOTE, LETTER]));
-    await back();
-    await shows(...(alone ? [NOTE] : ["Notes", NOTE]));
-    assert.equal(await at(), "/note/1");
-    await shot(`${size[0]}-4-back`);
+    await open("/todos/");
+    await shows(...list);
+    // A link of a page is the desktop's address, which a new tab can read.
+    await app.page.waitFor(`document.querySelector('.prosopon-tile a[href="#%2Ftodos%2F0"]') !== null`);
+    await follow(TODO);
+    await shows(...todo);
+    await follow("The mail it came from");
+    await shows(...letter);
+    const [length, two] = [await entries(), await at()];
+    await follow("Where it is in your calendar");
+    await shows(...event);
+    // × after a mention goes back to the entry before, whose desktop it is: no new entry.
+    await close(EVENT);
+    await shows(...letter);
+    assert.deepEqual([await at(), await entries()], [two, length + 1]);
+    await go("back");
+    await shows(...todo);
+    await go("back");
+    await shows(...list);
+    await go("forward");
+    await shows(...todo);
+    await go("forward");
+    await shows(...letter);
+    // A link to no page, which the letter being read is given here, leaves the windows and the history as they are.
+    await app.page.evaluate(`(async () => {
+      const a = [...document.querySelectorAll(".prosopon-tile")].find((t) => t.textContent.includes("Dear passengers")).querySelector('a[href^="#%2F"]');
+      a.setAttribute("href", "#/nowhere");
+      // The host reads the link, which leads nowhere, and it is words from then on.
+      await new Promise((done) => requestAnimationFrame(done));
+      a.click();
+      return true;
+    })()`);
+    await app.page.reload();
+    await app.page.waitFor(DRAWN);
+    await shows(...letter);
+    assert.deepEqual([await at(), await entries()], [two, length + 1]);
+    await app.page.screenshot(join(SHOTS, `tiles-journey-${size[0]}.png`));
     await app.page.viewport(...WIDE);
   });
 }
 
-app.scene("at 412 px the journey leaves the letter open in a pane of its own as it was", async () => {
-  await app.page.viewport(412, 892);
-  await open("/note/1~|(>(%2F,*),>(%2Fmail,'%2Fmail%2F1))");
-  await shows(NOTE);
-  await press("The letter it came from");
-  await shows(LETTER);
-  await press("The talk about it");
-  await shows(TALK);
-  assert.deepEqual(await crumbs(), ["Notes", "Note 1", "Letter 1", "Talk 1", "Letters"], "the other pane goes by its application");
-  await back();
-  await shows(LETTER);
-  await back();
-  await shows(NOTE);
-  assert.equal(await at(), "/note/1~|(>(%2F,*),>(%2Fmail,'%2Fmail%2F1))");
-  await app.page.viewport(...WIDE);
-});
+// How many windows the desktop that the device keeps has.
+const windows = (): Promise<number> => app.page.evaluate<number>(`JSON.parse(localStorage.getItem("prosopon-tiles")).desktop.left.length + 1`);
+// The words of the page headed `title`.
+const words = (title: string): Promise<string> =>
+  app.page.evaluate<string>(`[...document.querySelectorAll("#view > .prosopon-tile")].find((t) => t.querySelector("h1")?.textContent === ${JSON.stringify(title)}).textContent`);
 
-app.scene("an application opened beside the note has a pane of its own, which closes and comes back at the page it was at", async () => {
+for (const [width, height] of [[412, 860], [1440, 860]] as const) {
+  // What the page shows at each width, of one window at 412 px and of two at 1440 px.
+  const seen = (narrow: string, ...wide: readonly string[]): Promise<void> => shows(...(width > 860 ? wide : [narrow]));
+  app.scene(`at ${width} px a todo leads to its letter and back, to a talk that changes it, out of its list, and away`, async () => {
+    await app.page.viewport(width, height);
+    await open("/todos/");
+    await follow(TODO);
+    await seen(TODO, "Todos", TODO);
+    await follow("The mail it came from");
+    await seen(LETTER, TODO, LETTER);
+    await follow("The todo it became");
+    await seen(TODO, TODO, LETTER);
+    assert.equal(await windows(), 2, "the todo that was open is gone to, and nothing piles up");
+    await press("Ask");
+    await seen(TALK, TODO, TALK);
+    assert.equal(await windows(), 3, "a window that begins at the talk, without the secretary's list");
+    await press("Move it to next week");
+    await app.page.waitFor(`document.getElementById("view").textContent.includes("Done. It is on next week now.")`);
+    if (width > 860) assert.match(await words(TODO), /Next week/, "the todo in the other window has changed");
+    await follow(TODO);
+    await seen(TODO, TODO, TALK);
+    assert.match(await words(TODO), /Next week/);
+    await press("Take out");
+    await seen(TODO, "Todos", TODO);
+    assert.equal(await windows(), 4, "the list and the todo each have a window");
+    await close(TODO);
+    await seen("Todos", "Todos", TALK);
+    await press("Settings");
+    await seen("Settings", "Todos", "Settings");
+    await go("back");
+    await seen("Todos", "Todos", TALK);
+    await app.page.screenshot(join(SHOTS, `tiles-whole-${width}.png`));
+    await app.page.viewport(...WIDE);
+  });
+}
+
+for (const [width, height] of [[412, 860], [1440, 860]] as const) {
+  app.scene(`at ${width} px one application alone has no bar, and its list leads to a todo and back`, async () => {
+    await app.page.viewport(width, height);
+    await app.page.navigate("about:blank");
+    await app.page.forget(new URL(BASE).origin);
+    await app.page.navigate(`${BASE}alone.html`, DRAWN);
+    await shows("Todos");
+    assert.equal(await app.page.evaluate(`document.querySelector("#view .prosopon-names").textContent`), "Todos");
+    assert.equal(await app.page.evaluate(`document.getElementById("bar")`), null);
+    await follow(TODO);
+    await shows(...(width > 860 ? ["Todos", TODO] : [TODO]));
+    await go("back");
+    await shows("Todos");
+    await app.page.viewport(...WIDE);
+  });
+}
+
+app.scene("a window that stays where it is is the same element and is not written to", async () => {
   await app.page.viewport(1440, 900);
-  await open("/note/1");
-  await press("Beside…");
-  await app.page.waitFor(`document.querySelector(".prosopon-sheet") !== null`);
-  await shot("1440-5-beside");
-  // The bar has a link that reads the same, under the sheet.
-  await app.page.click(`[role="menuitem"]:first-child`);
-  await shows("Notes", NOTE, "Letters");
-  assert.deepEqual(await bar(), { filled: ["Letters"], outlined: ["Notes"] });
-  await press(LETTER);
-  await shows("Notes", NOTE, LETTER);
-  await shot("1440-6-two-panes");
-
-  // The journey again, with the letter in a pane of its own: that pane is not touched.
-  await press("The letter it came from");
-  await shows(NOTE, LETTER, LETTER);
-  assert.deepEqual(await bar(), { filled: ["Notes"], outlined: ["Letters"] });
-  await press("The talk about it");
-  await shows(LETTER, TALK, LETTER);
-  assert.deepEqual(await crumbs(), ["Notes", "Note 1", "Letter 1", "Talk 1", "Letters", "Letter 1"]);
-  await shot("1440-7-talk-two-panes");
-  await back();
-  await shows(NOTE, LETTER, LETTER);
-  await back();
-  await shows("Notes", NOTE, LETTER);
-
-  // Closed at the talk, Notes comes back at the talk, with the pages it came through.
-  await press("The letter it came from");
-  await shows(NOTE, LETTER, LETTER);
-  await press("Close Notes");
-  await shows("Letters", LETTER);
-  // One pane has no Close.
-  await app.page.waitFor(`![...document.querySelectorAll("button")].some((b) => b.textContent.startsWith("Close "))`);
-  await shot("1440-8-closed");
-  await press("Notes");
-  await shows("Notes", NOTE, LETTER);
-  assert.equal(await at(), "/mail/1~>(%2F,%2Fnote%2F1,*)");
-  await app.page.viewport(...WIDE);
-});
-
-app.scene("no line between panes moves when an application is opened", async () => {
-  await app.page.viewport(1440, 900);
-  const lines = (): Promise<number[]> =>
-    app.page.evaluate<number[]>(`[...document.querySelectorAll(".prosopon-tileline")].map((l) => l.getBoundingClientRect().left).sort((a, b) => a - b)`);
-  await open("/mail~|(>(%2F,'%2Fnote%2F1),*)");
-  await shows("Notes", NOTE, "Letters");
-  // The first line is inside the path of Notes, the second between the panes.
-  const [, opened] = await lines();
-  await app.page.evaluate(`[...document.querySelectorAll(".prosopon-tileline")].find((l) => l.getBoundingClientRect().left === ${opened}).focus(); true`);
-  await app.page.press("ArrowRight");
-  const [, between] = await lines();
-  assert.notEqual(between, opened);
-  await press("Talks");
-  await shows("Notes", NOTE, "Talks");
-  assert.equal((await lines())[1], between, "as the pane after it shows another application");
-  await press("Notes, also on the screen");
-  await app.page.waitFor(`document.querySelector("#bar [aria-current]").textContent === "Notes"`);
-  await press("Letters");
-  await shows("Letters", "Talks");
-  assert.deepEqual(await lines(), [between], "and as the pane before it does");
-  await app.page.viewport(...WIDE);
-});
-
-app.scene("a reload has the applications on no pane at the page they were at, and the lines", async () => {
-  await app.page.viewport(1440, 900);
-  const line = (): Promise<number> => app.page.evaluate<number>(`document.querySelector(".prosopon-tileline").getBoundingClientRect().left`);
-  await open("/note/1");
-  await shows("Notes", NOTE);
-  await app.page.evaluate(`document.querySelector(".prosopon-tileline").focus(); true`);
-  await app.page.press("ArrowRight");
-  const set = await line();
-  await press("Letters");
-  await shows("Letters");
-  await app.page.evaluate(`window.__before = true; location.reload(); true`);
-  await app.page.waitFor(`window.__before === undefined && document.querySelector(".prosopon-tile h1") !== null`);
-  await shows("Letters");
-  await press("Notes");
-  await shows("Notes", NOTE);
-  assert.equal(await line(), set);
-  await app.page.viewport(...WIDE);
-});
-
-app.scene("a note that stands twice has the words typed in each", async () => {
-  await app.page.viewport(1920, 900);
-  await open("/note/1~|(*,>(%2Ftalks,'%2Ftalk%2F1))");
-  await shows(NOTE, TALK);
-  await app.page.type(SCRATCH, "Ada was here");
-  await press("The note it led to");
-  await shows(NOTE, NOTE);
-  const notes = `[...document.querySelectorAll("${SCRATCH}")]`;
-  assert.deepEqual(await app.page.evaluate(`${notes}.map((n) => n.value)`), ["Ada was here", ""]);
-  assert.equal(await app.page.evaluate(`new Set(${notes}.map((n) => n.id)).size`), 2, "each has an id of its own");
-  await app.page.viewport(...WIDE);
-});
-
-app.scene("a link to no page leaves the desk and the history as they are", async () => {
-  await app.page.viewport(1440, 900);
-  await open("/note/1");
-  await shows("Notes", NOTE);
-  const [before, length] = [await at(), await app.page.evaluate<number>("history.length")];
-  // In the list, which is not the page in focus.
+  await open("/todos/0");
+  await follow("The mail it came from");
+  await shows(TODO, LETTER);
   await app.page.evaluate(`(() => {
-    const a = ${tiles}[0].querySelector('a[href^="#/note/"]');
-    a.setAttribute("href", "#/note/9");
-    a.click();
+    const letter = [...document.querySelectorAll("#view > .prosopon-tile")].find((t) => t.textContent.includes("Dear passengers"));
+    window.__letter = letter;
+    window.__writes = 0;
+    new MutationObserver((rs) => rs.forEach((r) => void (r.target === letter && window.__writes++)))
+      .observe(document.getElementById("view"), { attributes: true, attributeFilter: ["style"], subtree: true });
     return true;
   })()`);
-  await press("The letter it came from");
-  await shows("Notes", NOTE, LETTER);
-  assert.equal(before, "/note/1");
-  assert.equal(await app.page.evaluate<number>("history.length"), length + 1, "one entry, of the letter");
+  // The event takes the place of the todo, and the letter, which was being read, stays.
+  await follow("Where it is in your calendar");
+  await shows(EVENT, LETTER);
+  assert.equal(await app.page.evaluate(`window.__letter.isConnected`), true);
+  assert.equal(await app.page.evaluate<number>("window.__writes"), 0, "no style of the letter's tile was written");
   await app.page.viewport(...WIDE);
 });
 
-app.scene("Beside… goes with the room for it, and is shut when the room is back", async () => {
-  await app.page.viewport(1440, 900);
-  await open("/note/1");
-  await press("Beside…");
-  await app.page.waitFor(`document.querySelector(".prosopon-sheet") !== null`);
-  await app.page.viewport(412, 892);
-  await app.page.waitFor(`document.querySelector(".prosopon-sheet") === null`);
-  await app.page.viewport(1440, 900);
-  await app.page.waitFor(`[...document.querySelectorAll("#bar button")].some((b) => b.textContent === "Beside…")`);
-  assert.equal(await app.page.evaluate(`document.querySelector(".prosopon-sheet") === null`), true);
+app.scene("a talk that is covered keeps the words typed in it and the line read", async () => {
+  await app.page.viewport(412, 860);
+  await talk();
+  await app.page.type(FIELD, "Ada was here");
+  await app.page.evaluate(`document.querySelector(".prosopon-tile").scrollTop = 200; true`);
+  const line = `${LINES}[4].getBoundingClientRect().top`;
+  const read = await app.page.evaluate<number>(line);
+  await mention();
+  await shows(TODO);
+  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll("${FIELD}").length`), 0, "the covered talk is out of the document");
+  await close(TODO);
+  await shows(TALK);
+  assert.equal(await typed(), "Ada was here");
+  assert.ok(Math.abs((await app.page.evaluate<number>(line)) - read) < 1, "the line read is where it was");
   await app.page.viewport(...WIDE);
 });
 
-app.scene("the outline is about the page the person came from", async () => {
-  await app.page.viewport(412, 892);
-  await open("/outline");
-  await app.page.waitFor(`document.querySelector("#view").textContent.includes("It is about no page yet.")`);
-  await open("/note/1");
-  await press("Outline");
-  await app.page.waitFor(`document.querySelector("#view").textContent.includes("About: Ada's first note")`);
-  await shot("412-5-outline");
-  await press("The letter it came from");
+app.scene("words typed and not sent are there after their page is let go, and after a reload", async () => {
+  await app.page.viewport(412, 860);
+  await open(ASKED);
+  await app.page.type(FIELD, "Ada was here");
+  await app.page.evaluate(`window.__talk = document.querySelector("#view > .prosopon-tile"); true`);
+  // Another page of its application takes the talk's place in the window, and the talk is let go.
+  await app.page.evaluate(`location.hash = "/secretary/talk/mail-1"; true`);
+  await shows("About: The telescope");
+  await app.page.evaluate(`location.hash = ${JSON.stringify(encodeURIComponent(ASKED))}; true`);
+  await shows(TALK);
+  assert.equal(await app.page.evaluate(`window.__talk.isConnected`), false, "the page was let go and mounted again");
+  await app.page.waitFor(`document.querySelector("${FIELD}").value === "Ada was here"`);
+  await app.page.reload();
+  await app.page.waitFor(`document.querySelector("${FIELD}")?.value === "Ada was here"`);
+  await app.page.viewport(...WIDE);
+});
+
+for (const by of ["Mouse", "Finger"] as const) {
+  app.scene(`a line follows the ${by === "Mouse" ? "mouse" : "finger"}, stays where it is let go, and Escape puts it back`, async () => {
+    await app.page.viewport(1440, 900);
+    await open("/todos/0");
+    await shows("Todos", TODO);
+    await app.page.touchscreen(by === "Finger");
+    try {
+      await stands();
+      const [x, y] = await handle();
+      // A finger takes the line at its padding, which shows nothing.
+      const off = by === "Finger" ? 18 : 0;
+      const [before, length] = [await widths(), await entries()];
+      const [list = 0, page = 0] = before;
+      const reads = async (expected: readonly number[], when: string): Promise<void> => {
+        await frame();
+        assert.deepEqual(await widths(), expected, when);
+      };
+      await app.page.pointer("Down", [x + off, y], by);
+      for (const part of [0.5, 1]) await app.page.pointer("Move", [x + off + 90 * part, y], by);
+      await reads([list + 90, page - 90], `while the ${by} holds the line`);
+      await app.page.press("Escape");
+      await reads(before, "Escape puts the line back");
+      await app.page.pointer("Up", [x + off + 90, y], by);
+      await reads(before, "and letting go then keeps nothing");
+      await app.page.drag([0, 0.5, 1].map((part) => [x + off + 90 * part, y] as const), by);
+      await reads([list + 90, page - 90], `after the ${by} let the line go`);
+      assert.equal(await entries(), length, "a line makes no new entry");
+    } finally {
+      await app.page.touchscreen(false);
+    }
+    await app.page.viewport(...WIDE);
+  });
+}
+
+app.scene("the keys of a line take it to its ends, the line read stays, and Back keeps where the line is", async () => {
+  await app.page.viewport(1440, 900);
+  await talk();
+  const now = (name: string): Promise<number> => app.page.evaluate<number>(`Number(document.querySelector(${JSON.stringify(LINE)}).getAttribute("aria-value${name}"))`);
+  await app.page.evaluate(`document.querySelector(${JSON.stringify(LINE)}).focus(); true`);
+  await app.page.press("Home");
+  await app.page.waitFor(`document.querySelector(${JSON.stringify(LINE)}).getAttribute("aria-valuenow") === document.querySelector(${JSON.stringify(LINE)}).getAttribute("aria-valuemin")`);
+  const least = await now("now");
+  await app.page.press("ArrowRight");
+  assert.ok((await now("now")) > least, "the arrow takes the line on");
+  // The talk is widest here. With the line at its far end the talk is narrow, its words wrap anew, and the line that
+  // was at the top still is.
+  const page = `[...document.querySelectorAll("#view > .prosopon-tile")].find((t) => t.querySelector("textarea") !== null)`;
+  const read = `(() => { const t = ${page}; return ${LINES}.find((p) => p.getBoundingClientRect().bottom > t.getBoundingClientRect().top + 1).textContent; })()`;
+  await app.page.evaluate(`(() => { const t = ${page}; t.scrollTop += ${LINES}[4].getBoundingClientRect().top - t.getBoundingClientRect().top + 3; return true; })()`);
+  const top = await app.page.evaluate<string>(read);
+  await app.page.press("End");
+  assert.equal(await now("now"), await now("max"), "End takes the line to its far end");
+  assert.equal(await app.page.evaluate<string>(read), top, "with the line at its end");
+  const set = await now("now");
+  await mention();
+  await shows(TODO, TALK);
+  await go("back");
+  await shows("Todos", TALK);
+  assert.equal(await now("now"), set, "the line is where it was put");
+  await app.page.viewport(...WIDE);
+});
+
+
+const typed = (): Promise<string> => app.page.evaluate<string>(`document.querySelector("${FIELD}").value`);
+// The mention of the todo in its talk is followed where it stands, as a driven click would first scroll it into view.
+const mention = (): Promise<unknown> =>
+  app.page.evaluate(`[...document.querySelectorAll(".prosopon-tile a")].find((a) => a.textContent.startsWith(${JSON.stringify(TODO)}) && a.closest(".prosopon-tile").querySelector("textarea") !== null).click(); true`);
+// The bar offers a todo's buttons once the desktop with that todo in focus is kept, which a reload at a bare address needs.
+const keptOnTodo = (): Promise<void> => app.page.waitFor(`[...document.querySelectorAll("#bar button")].some((b) => b.textContent === "Done")`);
+// The pages whose code the example is not to get, as with no connection.
+const unreachable = (...pages: readonly string[]): Promise<unknown> => app.page.evaluate(`globalThis.unreachable = ${JSON.stringify(pages)}; true`);
+const UNLOADED = "This page could not be loaded.";
+
+for (const [width, height] of [[412, 860], [1440, 900]] as const) {
+  app.scene(`at ${width} px a page that cannot load says so in its own window, and the same press loads it later`, async () => {
+    await app.page.viewport(width, height);
+    await open(ASKED);
+    await app.page.type(FIELD, "Ada was here");
+    await unreachable("/todos/0");
+    await mention();
+    await app.page.waitFor(`document.querySelector(".prosopon-tile .unloaded")?.textContent.includes(${JSON.stringify(UNLOADED)})`);
+    assert.equal(await app.page.evaluate(focused), TODO);
+    await app.page.screenshot(join(SHOTS, `tiles-unloaded-${width}.png`));
+    if (width > 860) {
+      // Beside the talk, the same link is pressed again with the message up: it changes no window, and loads again.
+      assert.equal(await typed(), "Ada was here");
+      await unreachable();
+      await mention();
+    } else {
+      await close(TODO);
+      await shows(TALK);
+      assert.equal(await typed(), "Ada was here");
+      await unreachable();
+      await mention();
+    }
+    await shows(...(width > 860 ? [TODO, TALK] : [TODO]));
+    await app.page.screenshot(join(SHOTS, `tiles-loaded-${width}.png`));
+    await app.page.viewport(...WIDE);
+  });
+}
+
+app.scene("a page that failed to load is loaded again by Forward, and by the link in its message", async () => {
+  await app.page.viewport(412, 860);
+  await open(ASKED);
+  await app.page.type(FIELD, "Ada was here");
+  await unreachable("/todos/0");
+  await mention();
+  // The message's heading is the page's name, so the unloaded page and the loaded one are told apart by its words.
+  await app.page.waitFor(`document.querySelector(".prosopon-tile .unloaded") !== null`);
+  await go("back");
+  await shows(TALK);
+  assert.equal(await typed(), "Ada was here");
+  await go("forward");
+  await app.page.waitFor(`document.querySelector(".prosopon-tile .unloaded") !== null`);
+  await unreachable();
+  await press("Try again");
+  await app.page.waitFor(`document.querySelector(".prosopon-tile .unloaded") === null`);
+  await shows(TODO);
+  await app.page.viewport(...WIDE);
+});
+
+app.scene("a bar pulled down after a reload shows the page behind it while it is held, and Escape hides it again", async () => {
+  await app.page.viewport(412, 860);
+  await open(ASKED);
+  await mention();
+  await shows(TODO);
+  await keptOnTodo();
+  await app.page.navigate("about:blank");
+  await app.page.navigate(`${BASE}#${encodeURIComponent("/todos/0")}`, DRAWN);
+  await shows(TODO);
+  await stands();
+  const bar = await rect(".prosopon-tileline");
+  const [x, y] = [bar.left + bar.width / 2, bar.top + bar.height / 2];
+  await app.page.pointer("Down", [x, y], "Mouse");
+  for (const part of [0.2, 0.5]) await app.page.pointer("Move", [x, y + 760 * part], "Mouse");
+  await shows("Todos", TODO);
+  await app.page.screenshot(join(SHOTS, "tiles-held-412.png"));
+  const running = (): Promise<string | undefined> => app.page.evaluate<string | undefined>(`document.getElementById("view").dataset.running`);
+  const held = await running();
+  await app.page.press("Escape");
+  await app.page.pointer("Up", [x, y + 380], "Mouse");
+  await shows(TODO);
+  // The list is kept, hidden, as a page that had been on the screen is.
+  assert.deepEqual([held, await running()], ["2", "2"]);
+  await app.page.viewport(...WIDE);
+});
+
+app.scene("a finger's tap on a grey bar presses nothing that comes under it", async () => {
+  await app.page.viewport(412, 860);
+  await open("/todos/0");
+  await follow("The mail it came from");
   await shows(LETTER);
-  assert.deepEqual(await crumbs(), ["Outline", "Letter 1"], "a link in it adds to its own path");
+  await app.page.touchscreen(true);
+  try {
+    await stands();
+    const bar = await rect(".prosopon-tileline");
+    const on: [number, number] = [bar.left + bar.width / 2, bar.top + bar.height / 2];
+    await app.page.pointer("Down", on, "Finger");
+    await app.page.pointer("Up", on, "Finger");
+    await shows(TODO, LETTER);
+    // The click of a tap comes after it, so the page is left a moment to hear one.
+    await app.page.evaluate(`new Promise((done) => setTimeout(() => done(true), 300))`);
+    assert.equal(await app.page.evaluate(focused), LETTER, "the focus stays with the letter");
+  } finally {
+    await app.page.touchscreen(false);
+  }
+  await app.page.viewport(...WIDE);
+});
+
+app.scene("a finger takes × up to its edge, though a line stands beside it", async () => {
+  await app.page.viewport(1440, 900);
+  await open("/todos/0");
+  await follow("The mail it came from");
+  await shows(TODO, LETTER);
+  await app.page.touchscreen(true);
+  try {
+    assert.equal(await app.page.evaluate(`(() => {
+      const x = document.querySelector('.prosopon-names button[aria-label="Close ${TODO}"]');
+      const r = x.getBoundingClientRect();
+      return document.elementFromPoint(r.right - 2, r.top + r.height / 2) === x;
+    })()`), true);
+  } finally {
+    await app.page.touchscreen(false);
+  }
+  await app.page.viewport(...WIDE);
+});
+
+app.scene("a line dragged over a page until it is out of sight, then left with Escape, leaves the line read", async () => {
+  await app.page.viewport(1440, 900);
+  await talk();
+  await mention();
+  await shows(TODO, TALK);
+  const page = `[...document.querySelectorAll("#view > .prosopon-tile")].find((t) => t.querySelector("textarea") !== null)`;
+  const read = `${LINES}.find((p) => p.getBoundingClientRect().bottom > ${page}.getBoundingClientRect().top + 40).textContent`;
+  await app.page.evaluate(`${page}.scrollTop = 300; true`);
+  const top = await app.page.evaluate<string>(read);
+  await stands();
+  const bar = await rect(".prosopon-tileline");
+  const [x, y] = [bar.left + bar.width / 2, bar.top + bar.height / 2];
+  await app.page.pointer("Down", [x, y], "Mouse");
+  // Step by step, as a hand goes, so the talk is drawn at each width before it is out of sight.
+  for (let step = 1; step <= 12; step++) {
+    await app.page.pointer("Move", [x + ((1430 - x) * step) / 12, y], "Mouse");
+    await frame();
+  }
+  await shows(TODO);
+  await app.page.press("Escape");
+  await app.page.pointer("Up", [1430, y], "Mouse");
+  await shows(TODO, TALK);
+  assert.equal(await app.page.evaluate<string>(read), top);
   await app.page.viewport(...WIDE);
 });
 
 app.scene("a line that leaves the page while it is held takes its Escape with it", async () => {
-  await open("/");
-  await shows("Notes");
-  await press(NOTE);
-  await shows("Notes", NOTE);
-  const [x, y] = await app.page.evaluate<[number, number]>(
-    `(() => { const r = document.querySelector(".prosopon-tileline").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 4] })()`,
-  );
+  await open("/todos/");
+  await shows("Todos");
+  await follow(TODO);
+  await shows("Todos", TODO);
+  await stands();
+  const bar = await rect(".prosopon-tileline");
+  const [x, y] = [bar.left + bar.width / 2, bar.top + bar.height / 2];
   await app.page.pointer("Down", [x, y], "Mouse");
   await app.page.pointer("Move", [x + 40, y], "Mouse");
-  await back();
-  await shows("Notes");
+  await go("back");
+  await shows("Todos");
   await app.page.pointer("Up", [x + 40, y], "Mouse");
   await app.page.evaluate(`document.addEventListener("keydown", (k) => { window.__heard = k.key }, { once: true }); true`);
   await app.page.press("Escape");
@@ -376,122 +477,91 @@ const covering = `(() => {
   }).map((b) => a.dataset.foot + " over " + b.dataset.foot));
 })()`;
 
+// The field of a talk and what stands under it, at the foot of its window.
+const FOOT = ".prosopon-tile .prosopon-write-foot";
+
 for (const size of [[390, 844], [360, 780], [1440, 900]] as const) {
   app.scene(`at ${size[0]} px nothing at the foot covers what it stands on`, async () => {
     await app.page.viewport(size[0], size[1]);
-    await open("/note/1");
-    // A comment posted leaves its notice up, and then the sheet opens again under it.
-    await app.page.click(".handle");
-    await app.page.evaluate(`document.querySelector(".composer textarea").value = "Ada's comment"`);
-    await app.page.click(".composer button:first-of-type");
-    await app.page.click(".handle");
-    await app.page.waitFor(`document.querySelector(".prosopon-sheet") !== null && !document.querySelector(".prosopon-toast").hidden`);
-    await app.page.waitFor(`${covering}.length === 0`);
+    await talk();
+    await app.page.evaluate(`dispatchEvent(new Event("online")); true`);
+    await app.page.waitFor(`!document.querySelector(".prosopon-toast").hidden && ${covering}.length === 0`);
     await app.page.waitFor(`document.getAnimations().length === 0`);
-    // The notice is up and the sheet's buttons take the press.
+    // The notice is up, and the field takes the press over it and over the window's bar.
     assert.equal(await app.page.evaluate(`(() => {
-      const b = document.querySelector(".prosopon-sheet button").getBoundingClientRect();
-      return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2).closest(".prosopon-sheet") !== null;
+      const b = document.querySelector("${FIELD}").getBoundingClientRect();
+      return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) === document.querySelector("${FIELD}") && b.bottom <= document.getElementById("bar").getBoundingClientRect().top + 0.5;
     })()`), true);
-    // A refusal is read over the open sheet, which stays.
-    await app.page.click(".composer button:first-of-type");
-    await app.page.waitFor(`document.querySelector(".prosopon-toast").textContent.startsWith("Refused") && document.querySelector(".prosopon-sheet") !== null`);
-    await app.page.waitFor(`${covering}.length === 0`);
-    await app.page.screenshot(join(SHOTS, `tiles-refused-${size[0]}.png`));
-    await app.page.click(".composer button:last-child");
-    await app.page.waitFor(`document.querySelector(".prosopon-sheet") === null`);
-    await app.page.waitFor(`${covering}.length === 0`);
-    await app.page.screenshot(join(SHOTS, `tiles-closed-${size[0]}.png`));
+    await app.page.screenshot(join(SHOTS, `tiles-foot-${size[0]}.png`));
     // The page's last words scroll clear of the foot.
-    const scroller = `(document.querySelector(".prosopon-tiled > .prosopon-tile:has(.handle)") ?? document.documentElement)`;
-    assert.equal(await app.page.evaluate(`${scroller}.scrollHeight > ${scroller}.clientHeight`), true, "the note is longer than what holds it");
+    const scroller = `(document.querySelector(".prosopon-tiled > .prosopon-tile:has(textarea)") ?? document.documentElement)`;
+    assert.equal(await app.page.evaluate(`${scroller}.scrollHeight > ${scroller}.clientHeight`), true, "the talk is longer than what holds it");
     await app.page.evaluate(`(() => { const s = ${scroller}; s.scrollTop = s.scrollHeight; return true; })()`);
-    await app.page.waitFor(`(() => {
-      const last = ${PARAGRAPHS}[39].getBoundingClientRect();
-      return [...document.querySelectorAll("[data-foot]")].filter((e) => e.offsetHeight > 0).every((e) => e.getBoundingClientRect().top >= last.bottom - 0.5);
-    })()`);
+    await app.page.waitFor(`${LINES}.at(-1).getBoundingClientRect().bottom <= document.querySelector("${FOOT}").getBoundingClientRect().top + 0.5`);
     await app.page.viewport(...WIDE);
   });
 }
 
-// Where an element is drawn.
-const rect = (selector: string): Promise<{ left: number; right: number; top: number; bottom: number }> =>
-  app.page.evaluate(`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().toJSON()`);
-
-app.scene("on a tiled page a notice stands in the tile it answers, and one that answers none covers no composer", async () => {
+app.scene("on a tiled page a notice stands in the tile it answers, and one that answers none covers no field", async () => {
   await app.page.viewport(1440, 900);
-  await open("/note/1");
-  // The tiles reach the window's bottom, so the composer is docked on the bar, and news still stands above it.
-  assert.ok((await rect(".prosopon-tiled > .prosopon-tile:has(.handle)")).bottom >= 900, "the tile reaches the window's bottom");
-  await app.page.waitFor(`document.querySelector(".prosopon-toast").hidden`);
-  await app.page.evaluate(`dispatchEvent(new Event("online")); true`);
-  // Asked in one reading, and of a notice that shows: one that has gone covers nothing.
+  await open(ASKED);
+  // A device that is full: what is typed cannot be kept, which the talk says.
+  await app.page.evaluate(`IDBObjectStore.prototype.put = () => { throw new DOMException("full", "QuotaExceededError") }; true`);
+  await app.page.type(FIELD, "Ada was here");
   await app.page.waitFor(`(() => {
-    const [n, l] = [".prosopon-toast", ".prosopon-pinned"].map((s) => document.querySelector(s).getBoundingClientRect());
-    return n.height > 0 && document.querySelector(".prosopon-toast").textContent === "Back online." && n.bottom <= l.top + 0.5 && ${covering}.length === 0;
-  })()`);
-  await app.page.screenshot(join(SHOTS, "tiles-notice-bottom.png"));
-  await app.page.waitFor(`document.querySelector(".prosopon-toast").hidden`);
-  // Tiles that end above the window's bottom, clear of the bar by 16 px.
-  await app.page.evaluate(`document.head.append(Object.assign(document.createElement("style"), {
-    textContent: ".prosopon-tiled > .prosopon-tile { max-height: " + (innerHeight - document.querySelector("#bar").offsetHeight - 16) + "px } body:has(#view.prosopon-tiled) { overflow: clip }",
-  })); true`);
-  await app.page.waitFor(`document.querySelector("#bar").getBoundingClientRect().top - document.querySelector(".prosopon-tiled > .prosopon-tile:has(.handle)").getBoundingClientRect().bottom >= 15`);
-  // A refusal answers the note.
-  await app.page.click(".handle");
-  await app.page.click(".composer button:first-of-type");
-  await app.page.click(".composer button:last-child");
-  await app.page.waitFor(`document.querySelector(".prosopon-sheet") === null && ${covering}.length === 0`);
-  await app.page.waitFor(`(() => {
-    const [n, t, l] = [".prosopon-toast", ".prosopon-tiled > .prosopon-tile:has(.handle)", ".prosopon-pinned"].map((s) => document.querySelector(s).getBoundingClientRect());
-    return n.height > 0 && n.left >= t.left - 0.5 && n.right <= t.right + 0.5 && n.bottom <= l.top + 0.5 && l.top - n.bottom < 32;
-  })()`);
+    const n = [...document.querySelectorAll(".prosopon-toast")].find((e) => e.textContent.startsWith("Not kept"));
+    if (n === undefined) return false;
+    const [at, t, f] = [n, document.querySelector(".prosopon-tiled > .prosopon-tile:has(textarea)"), document.querySelector("${FOOT}")].map((e) => e.getBoundingClientRect());
+    return at.height > 0 && at.left >= t.left - 0.5 && at.right <= t.right + 0.5 && at.bottom <= f.top + 0.5;
+  })() && ${covering}.length === 0`);
   await app.page.screenshot(join(SHOTS, "tiles-notice-answered.png"));
   // The refusal ends, and then news arrives that answers no act.
-  await app.page.waitFor(`document.querySelector(".prosopon-toast").hidden`);
+  await app.page.waitFor(`[...document.querySelectorAll(".prosopon-toast")].every((e) => e.hidden || e.getBoundingClientRect().height === 0)`, { timeout: 20_000 });
   await app.page.evaluate(`dispatchEvent(new Event("online")); true`);
-  await app.page.waitFor(`!document.querySelector(".prosopon-toast").hidden && ${covering}.length === 0`);
-  const [notice, handle] = [await rect(".prosopon-toast"), await rect(".handle")];
+  await app.page.waitFor(`[...document.querySelectorAll(".prosopon-toast")].some((e) => !e.hidden && e.textContent === "Back online.") && ${covering}.length === 0`);
+  const notice = await app.page.evaluate<{ left: number; right: number; bottom: number }>(
+    `[...document.querySelectorAll(".prosopon-toast")].find((e) => !e.hidden && e.textContent === "Back online.").getBoundingClientRect().toJSON()`,
+  );
+  const foot = await rect(FOOT);
   assert.ok(Math.abs((notice.left + notice.right) / 2 - 720) < 1, "it stands in the middle of the window, held to no tile");
-  assert.ok(handle.bottom <= (await rect("#bar")).top - 15, "the tiles end above the window's bottom");
-  assert.ok(notice.bottom <= handle.top + 0.5, `the notice ends at ${notice.bottom}, over the composer's handle at ${handle.top}`);
+  assert.ok(notice.bottom <= foot.top + 0.5, `the notice ends at ${notice.bottom}, over the field's foot at ${foot.top}`);
   await app.page.screenshot(join(SHOTS, "tiles-notice-window.png"));
   await app.page.viewport(...WIDE);
 });
 
-// At 720 px wide the list and the note stack in a window 900 px high, and the note stands alone in one 600 px high.
-app.scene("a note that stacks or unstacks stays at its top, and part way down keeps its place in its box", async () => {
-  const resize = async (height: number, stacked: boolean): Promise<void> => {
-    await app.page.viewport(720, height);
-    await app.page.waitFor(`${tiles}.length === ${stacked ? 2 : 1} && document.querySelector("#view").classList.contains("prosopon-tiled") === ${stacked}`);
-  };
-  const note = `document.querySelector(".prosopon-tile:has(.handle)")`;
-  const paragraph = `${PARAGRAPHS}[20].getBoundingClientRect().top`;
-  const top = (): Promise<number> => app.page.evaluate<number>(`${note}.getBoundingClientRect().top`);
-  const y = (): Promise<number> => app.page.evaluate<number>(paragraph);
-  const scrolled = (): Promise<readonly number[]> => app.page.evaluate<number[]>(`[scrollY, ${note}.scrollTop]`);
+// Last, since Chromium counts no more than 50 entries of history, which the journeys above count.
+// Whether the key `w` of a talk was heard: its field has the keyboard.
+const writing = (): Promise<boolean> => app.page.evaluate<boolean>(`document.activeElement instanceof HTMLTextAreaElement`);
+const leftOff = (): Promise<unknown> => app.page.evaluate(`document.activeElement.blur(); true`);
 
-  await app.page.viewport(720, 600);
-  await open("/note/1");
-  await app.page.evaluate(`scrollTo(0, 0); true`);
-  await resize(1000, true);
-  assert.deepEqual(await scrolled(), [0, 0], "stacked at its top");
-  await app.page.screenshot(join(SHOTS, "tiles-stacked-top.png"));
-  await resize(600, false);
-  assert.deepEqual(await scrolled(), [0, 0], "alone again at its top");
-
-  // A paragraph crosses the top, so it is what stands still: the last thing pressed is the composer's handle, which stands
-  // at the window's foot and not in the page.
-  await app.page.evaluate(`scrollTo(0, scrollY + ${PARAGRAPHS}[17].getBoundingClientRect().top + 4); document.querySelector(".handle").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); true`);
-  const alone = await y();
-  await resize(1000, true);
-  const stacked = await y();
-  assert.ok((await top()) > 0, "the note's tile starts below the list's");
-  assert.ok(Math.abs(stacked - (await top()) - alone) < 2, `as far from the box's top: ${stacked - (await top())} and ${alone}`);
-  await app.page.screenshot(join(SHOTS, "tiles-stacked-down.png"));
-  // A tile's place is a share of the window, so the box's top has moved with the window by the time it is drawn again.
-  const stood = ((await top()) * 600) / 1000 + alone;
-  await resize(600, false);
-  assert.ok(Math.abs((await y()) - stood) < 2, `where it stood on the screen: ${await y()} and ${stood}`);
+app.scene("a key is heard by the page in focus, which a press or Tab gives, also after a reload", async () => {
+  await app.page.viewport(1440, 900);
+  await open(ASKED);
+  await mention();
+  await shows(TODO, TALK);
+  await keptOnTodo();
+  await app.page.navigate("about:blank");
+  await app.page.navigate(`${BASE}#${encodeURIComponent("/todos/0")}`, DRAWN);
+  await shows(TODO, TALK);
+  assert.equal(await app.page.evaluate(focused), TODO);
+  // The todo is in focus, and it has no such key.
+  await app.page.press("w");
+  await frame();
+  assert.equal(await writing(), false);
+  await app.page.clickText("*", "Secretary: I have read this. What would you like to do?");
+  await app.page.press("w");
+  await app.page.waitFor(`document.activeElement instanceof HTMLTextAreaElement`);
+  assert.equal(await typed(), "", "the key that begins the words is not one of them");
+  await app.page.screenshot(join(SHOTS, "tiles-keys-1440.png"));
+  await leftOff();
+  // Back to the todo, and Tab walks on into the talk, which is then in focus.
+  await app.page.clickText("p, span, div", "Friday");
+  await app.page.waitFor(`${focused} === ${JSON.stringify(TODO)}`);
+  for (let i = 0; i < 60 && !(await app.page.evaluate<boolean>(`document.activeElement.closest(".prosopon-tile")?.querySelector("textarea") != null`)); i += 1)
+    await app.page.press("Tab", { shift: true });
+  await app.page.waitFor(`${focused} === ${JSON.stringify(TALK)}`);
+  if (await writing()) await leftOff();
+  await app.page.press("w");
+  await app.page.waitFor(`document.activeElement instanceof HTMLTextAreaElement`);
   await app.page.viewport(...WIDE);
 });

@@ -1,68 +1,69 @@
-//! How a move of the desk enters a history of desks.
+//! How a move of the desktop enters a history of desktops.
 
-use super::Desk;
-use super::arrange::arrange;
-use super::leaf::Leaf;
+use super::act::Act;
+use super::desktop::Desktop;
+use super::home::chain;
 use super::measures::Measures;
+use super::once::same_set;
 use super::page::Home;
-use super::px::Viewport;
+use super::picture::picture;
+use super::px::Size;
 
-/// A history takes a move as a new entry or reads its current entry again.
+/// What a history does with a move.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Entry {
+    /// A new entry.
     Push,
+    /// The entry takes the new desktop.
     Replace,
+    /// One step back in the history, to the entry before, which takes the new desktop.
+    Back,
 }
 
-/// `Replace` where nothing new comes into view: `to` holds the pages of `from` in the same shapes,
-/// and its focused leaf is one that `from` draws on `at`. A change of a line, of the place of a
-/// page, or of the focus among tiles that are all drawn is such a move. `Push` where a page comes
-/// or goes, and where the focus moves to a leaf that was not drawn, as a crumb's was.
+/// How `did`, which made `to` of `from`, enters the history. `before` is the desktop of the entry
+/// before, where there is one.
+///
+/// A step is a press after which another window is in sight, or other pages in one: a window is
+/// known by the page where it begins. Turning to another page and moving a line are no steps. A
+/// window closed, or a way up, that leads to what the entry before shows goes back there: the same
+/// windows, each with the same beginning and focus.
 #[must_use]
-pub fn entry<P: Home>(from: &Desk<P>, to: &Desk<P>, at: Viewport, m: &Measures) -> Entry {
-    let (before, after) = (from.panes.leaves(), to.panes.leaves());
-    let drawn = arrange(from, at, m).tiles;
-    let seen = counterpart(&before, &after, to.focused())
-        .is_some_and(|l| drawn.iter().any(|t| t.id == l.id()));
-    if seen && from.panes.shape() == to.panes.shape() && same_pages(&before, &after) {
+pub fn entry<P: Home>(
+    did: &Act<P>,
+    before: Option<&Desktop<P>>,
+    from: &Desktop<P>,
+    to: &Desktop<P>,
+    size: Size,
+    m: &Measures,
+) -> Entry {
+    let up = match did {
+        Act::Turn { .. } | Act::Slide(_) => return Entry::Replace,
+        Act::Close(_) | Act::Gone(_) => true,
+        Act::Go { from, to, .. } => from != to && chain(from).contains(to),
+        Act::Open { .. } | Act::TakeOut { .. } | Act::Swap(..) | Act::Put { .. } => false,
+    };
+    if from == to {
+        Entry::Replace
+    } else if up && before.is_some_and(|before| same(before, to)) {
+        Entry::Back
+    } else if same_set(&sight(from, size, m), &sight(to, size, m)) {
         Entry::Replace
     } else {
         Entry::Push
     }
 }
 
-/// The leaf of `before` that `focused` of `after` stands for: the one of its id, else the one that
-/// holds its page in the same order among the leaves of that page (a parsed tree has fresh ids).
-fn counterpart<'a, P: Home>(
-    before: &[&'a Leaf<P>],
-    after: &[&Leaf<P>],
-    focused: &Leaf<P>,
-) -> Option<&'a Leaf<P>> {
-    before
-        .iter()
-        .copied()
-        .find(|l| l.id() == focused.id())
-        .or_else(|| {
-            let nth = after
-                .iter()
-                .take_while(|l| l.id() != focused.id())
-                .filter(|l| l.page() == focused.page())
-                .count();
-            before
-                .iter()
-                .copied()
-                .filter(|l| l.page() == focused.page())
-                .nth(nth)
-        })
+fn same<P: Home>(a: &Desktop<P>, b: &Desktop<P>) -> bool {
+    a.here == b.here && same_set(&a.left, &b.left)
 }
 
-fn same_pages<P: Home>(a: &[&Leaf<P>], b: &[&Leaf<P>]) -> bool {
-    let mut rest: Vec<&P> = b.iter().map(|l| l.page()).collect();
-    a.len() == rest.len()
-        && a.iter().all(|l| {
-            rest.iter()
-                .position(|p| *p == l.page())
-                .map(|i| rest.swap_remove(i))
-                .is_some()
-        })
+/// Each window in sight: where it begins, and the pages of it that are drawn.
+fn sight<P: Home>(desktop: &Desktop<P>, size: Size, m: &Measures) -> Vec<(P, Vec<P>)> {
+    let windows = picture(desktop, size, m).windows.into_iter();
+    let each = windows.filter_map(|w| {
+        let pages: Vec<P> = w.pages.into_iter().map(|p| p.page).collect();
+        let begin = desktop.around(pages.first()?).into_iter().next()?;
+        Some((begin, pages))
+    });
+    each.collect()
 }
