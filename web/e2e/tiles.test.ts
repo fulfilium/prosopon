@@ -121,6 +121,23 @@ for (const [size, pages] of [
   });
 }
 
+for (const [width, height] of [[412, 860], [1440, 860]] as const) {
+  app.scene(`at ${width} px one application alone has no bar, and its list leads to a todo and back`, async () => {
+    await app.page.viewport(width, height);
+    await app.page.navigate("about:blank");
+    await app.page.forget(new URL(BASE).origin);
+    await app.page.navigate(`${BASE}alone.html`, DRAWN);
+    await shows("Todos");
+    assert.equal(await app.page.evaluate(`document.querySelector("#view .prosopon-names").textContent`), "Todos");
+    assert.equal(await app.page.evaluate(`document.getElementById("bar")`), null);
+    await follow(TODO);
+    await shows(...(width > 860 ? ["Todos", TODO] : [TODO]));
+    await go("back");
+    await shows("Todos");
+    await app.page.viewport(...WIDE);
+  });
+}
+
 app.scene("a window that stays where it is is the same element and is not written to", async () => {
   await app.page.viewport(1440, 900);
   await open("/todos/0");

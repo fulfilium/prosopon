@@ -48,6 +48,14 @@ build() {
   cp "$PROSOPON_TS"/*.ts "$scratch/web/src/wire/generated/"
   echo "==> esbuild web/src/$app/main.ts -> $out/main.js"
   esbuild "$scratch/web/src/$app/main.ts" --bundle --minify --format=esm --target=es2022 "--external:./$app.js" --outfile="$out/main.js"
+  # A further page of an application (`web/<app>/<name>.html`) has its script in `web/src/<app>/<name>.ts`.
+  local html name
+  for html in "web/$app"/*.html; do
+    name="$(basename "$html" .html)"
+    if [[ "$name" != index && -f "web/src/$app/$name.ts" ]]; then
+      esbuild "$scratch/web/src/$app/$name.ts" --bundle --minify --format=esm --target=es2022 "--external:./$app.js" --outfile="$out/$name.js"
+    fi
+  done
   # A page that has a worker (`web/src/<app>/worker.ts`) has it bundled beside the page, as `worker.js`. It may make programs of the same module.
   if [[ -f "web/src/$app/worker.ts" ]]; then
     esbuild "$scratch/web/src/$app/worker.ts" --bundle --minify --format=esm --target=es2022 "--external:./$app.js" --outfile="$out/worker.js"

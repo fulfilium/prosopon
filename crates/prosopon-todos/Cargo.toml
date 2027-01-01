@@ -12,6 +12,7 @@ components = { path = "../components" }
 prodrome_json.workspace = true
 prosopon = { path = "../prosopon" }
 serde.workspace = true
+serde_json.workspace = true
 tiles = { path = "../tiles" }
 tileshost = { path = "../tileshost" }
 viewtree = { path = "../viewtree", features = ["host"] }

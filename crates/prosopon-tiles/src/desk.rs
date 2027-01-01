@@ -1,10 +1,10 @@
 //! The desktop with the story on it, and what the bar and each page are told.
 
 use components::Here;
-use prosopon_todos::Page as TodoPage;
+use prosopon_todos::{Page as TodoPage, RULES};
 use serde::{Deserialize, Serialize};
-use tiles::{Address, Desktop, Home, Measures, Px, Saved, Size, application, named};
-use tileshost::{At, Press, Rules, Stage, Step};
+use tiles::{Address, Home, Saved, application, named};
+use tileshost::{At, Press, Stage, Step};
 
 use crate::apps::{
     calendar::Calendar, inbox::Inbox, mail::Mail, secretary::Secretary, settings::Settings,
@@ -12,26 +12,6 @@ use crate::apps::{
 use crate::screen::Screen;
 use crate::story::{About, BRIEF, DAYS, LETTERS, SETTINGS, Story, event_of};
 use crate::views::{Around, Asked};
-
-/// The lengths of the demo's desktop, in pixels at the 16px root.
-const RULES: Rules = Rules {
-    measures: Measures {
-        divider: Px(16),
-        bar: Px(24),
-        names: Px(48),
-        easy: Size {
-            w: Px(340),
-            h: Px(420),
-        },
-        tight: Size {
-            w: Px(210),
-            h: Px(150),
-        },
-        tall: Px(320),
-    },
-    tap: Px(44),
-    keep: 8,
-};
 
 /// What the bar is told: where each application is, and what can be done with the page in focus.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, prodrome_json::FromJson)]
@@ -107,13 +87,11 @@ struct Kept {
 pub fn desk(kept: Option<&str>) -> Desk {
     let kept = kept.and_then(|kept| serde_json::from_str::<Kept>(kept).ok());
     let (desktop, story) = match kept {
-        Some(Kept { desktop, story }) => (tiles::load(desktop).ok(), story),
+        Some(Kept { desktop, story }) => (Some(desktop), story),
         None => (None, Story::default()),
     };
-    let desktop = desktop.unwrap_or_else(|| Desktop::new(&Screen::from(TodoPage::List)));
-    let unseen = Size { w: Px(0), h: Px(0) };
     Desk {
-        stage: Stage::new(desktop, unseen, RULES),
+        stage: Stage::restored(desktop, &Screen::from(TodoPage::List), RULES),
         story,
     }
 }
@@ -125,7 +103,7 @@ impl Desk {
     /// Never: both are plain data.
     pub fn kept(&self) -> Result<String, serde_json::Error> {
         serde_json::to_string(&Kept {
-            desktop: tiles::save(self.stage.desktop()),
+            desktop: self.stage.saved(),
             story: self.story.clone(),
         })
     }
@@ -182,8 +160,7 @@ impl Desk {
         let gone = || "Not there".to_owned();
         match Screen::parse(address) {
             None => gone(),
-            Some(Screen::Todos(TodoPage::List)) => "Todos".into(),
-            Some(Screen::Todos(TodoPage::Todo(n))) => story.named(About::Todo(n)),
+            Some(Screen::Todos(page)) => prosopon_todos::name(&story.todos, page),
             Some(Screen::Inbox(Inbox::List)) => "Inbox".into(),
             Some(Screen::Inbox(Inbox::Card(n))) => story.named(About::Card(n)),
             Some(Screen::Mail(Mail::List)) => "Mail".into(),

@@ -1,7 +1,7 @@
 //! A desktop on a screen: what a person sees of it, and what each press, touch and address does to it.
 
 use serde::{Deserialize, Serialize};
-use tiles::{Act, Application, Asked, Desktop, Size, Spot, act, entry, named, parse, print, spot};
+use tiles::{Act, Application, Asked, Desktop, Px, Saved, Size, Spot, act, entry, named, parse, print, spot};
 use ts_rs::TS;
 
 use crate::Dressed;
@@ -94,6 +94,21 @@ impl<P: Dressed> Stage<P> {
             before: None,
             hand: Hand::Idle,
         }
+    }
+
+    /// The desktop that a device kept, or `first` alone where it kept none or one that does not check. The size of the
+    /// room is not known yet ([`Stage::room`]).
+    #[must_use]
+    pub fn restored(saved: Option<Saved<P>>, first: &P, rules: Rules) -> Stage<P> {
+        let desktop = saved.and_then(|saved| tiles::load(saved).ok());
+        let desktop = desktop.unwrap_or_else(|| Desktop::new(first));
+        Stage::new(desktop, Size { w: Px(0), h: Px(0) }, rules)
+    }
+
+    /// What the device keeps of the desktop, as [`Stage::restored`] takes it.
+    #[must_use]
+    pub fn saved(&self) -> Saved<P> {
+        tiles::save(self.desktop())
     }
 
     #[must_use]

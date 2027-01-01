@@ -1,6 +1,10 @@
 //! Todos: a list of them, and each one a page. It depends on no other application: what a todo mentions of another is data
-//! it is given ([`Mention`]), and alone on a desktop it is given none.
+//! it is given ([`Mention`]), and alone on a desktop ([`Desk`]) it is given none.
 #![forbid(unsafe_code)]
+
+mod desk;
+
+pub use desk::{Desk, RULES, name};
 
 use components::{Back, Go, Telling, button, column, item, page, rows, sentence};
 use prodrome_json::FromJson;

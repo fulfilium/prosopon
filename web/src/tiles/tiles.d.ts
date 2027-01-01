@@ -14,8 +14,11 @@ export type Does = { readonly type: "Done"; readonly todo: number } | { readonly
 /** `tiles::running_kept`, in and out as JSON. */
 export function running_kept(asked: string): string
 
-/** The desktop on the screen, as the host's `tiles.Circuit` reads it. What is JSON is JSON of the types of `tileshost.ts`. */
-export class Desk {
+/**
+ * The desktop of the todos alone (`prosopon_todos::Desk`), as the host's `tiles.Circuit` reads it. What is JSON is JSON of
+ * the types of `tileshost.ts`.
+ */
+export class TodosDesk {
   /** `kept` is what `kept()` answered on this device before, if it did. */
   constructor(kept: string | undefined)
   kept(): string
@@ -29,10 +32,17 @@ export class Desk {
   touched(touch: string): string
   /** What the page at `address` is called over its window. */
   name(address: string): string
-  /** `views::Around`, what the pages of five applications are told. */
-  around(): string
   /** `prosopon_todos::Around`, what the todos' page at `address` is told. */
   around_todo(address: string): string
+  /** The `Drawing<Leaf>`. */
+  drawing(): string
+  free(): void
+}
+
+/** The desktop of the six applications: what `TodosDesk` has, and what they have among them. */
+export class Desk extends TodosDesk {
+  /** `views::Around`, what the pages of five applications are told. */
+  around(): string
   /** `desk::Beside`, what the bar is told. */
   beside(): string
   /** A talk page's `views::Asked` in. */
@@ -42,9 +52,6 @@ export class Desk {
   ask(): string
   /** A `Step | null` out. */
   take_out(): string
-  /** The `Drawing<Leaf>`. */
-  drawing(): string
-  free(): void
 }
 
 /** The pages of the applications. The flags of `TodosPage` are JSON of the page's own address, of the others `[address, Device]`. */
