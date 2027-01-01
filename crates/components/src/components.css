@@ -1876,6 +1876,7 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
    row scrolls, with a shade at the edge behind which there is more. */
 .bottom {
   position: relative;
+  container-type: inline-size;
 }
 
 /* The line's foot takes its room from here and not from the page, so that what stands over the line is as wide as the
@@ -1933,9 +1934,10 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
   line-height: 1.1;
 }
 
+/* A name on the button up is cut where the row is short of room, and has what a wide row can spare. */
 .bottom-back,
 .bottom-home {
-  max-width: 12ch;
+  max-width: max(12ch, 100cqi - 40rem);
   overflow: hidden;
   text-overflow: ellipsis;
 }
