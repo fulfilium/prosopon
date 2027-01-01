@@ -17,6 +17,7 @@ pub struct Bar;
 pub enum Msg {
     Beside(Beside),
     Done(u8),
+    Ask,
     TakeOut,
     Sent,
 }
@@ -26,6 +27,7 @@ pub enum Msg {
 #[serde(tag = "type")]
 pub enum Does {
     Done { todo: u8 },
+    Ask,
     TakeOut,
 }
 
@@ -59,6 +61,7 @@ impl Program for Bar {
         match msg {
             Msg::Beside(beside) => *model = beside,
             Msg::Done(todo) => return post(Does::Done { todo }),
+            Msg::Ask => return post(Does::Ask),
             Msg::TakeOut => return post(Does::TakeOut),
             Msg::Sent => {}
         }
@@ -78,7 +81,7 @@ impl Program for Bar {
                 let words = if *done { "Not done" } else { "Done" };
                 ("done", button(words, Go::Act(Msg::Done(*todo))))
             }
-            Act::Ask { href } => ("ask", button("Ask", Go::Link(href.clone()))),
+            Act::Ask => ("ask", button("Ask", Go::Act(Msg::Ask))),
             Act::TakeOut => ("out", button("Take out", Go::Act(Msg::TakeOut))),
         });
         components::column([

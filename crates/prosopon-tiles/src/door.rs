@@ -112,6 +112,14 @@ impl Desk {
     ///
     /// # Errors
     /// Never: it is plain data.
+    pub fn ask(&mut self) -> Result<String, JsError> {
+        written(&self.0.ask())
+    }
+
+    /// A `Step | null` out.
+    ///
+    /// # Errors
+    /// Never: it is plain data.
     pub fn take_out(&mut self) -> Result<String, JsError> {
         written(&self.0.take_out())
     }

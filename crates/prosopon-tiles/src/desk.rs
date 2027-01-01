@@ -70,8 +70,8 @@ impl From<Stands> for Here {
 pub enum Act {
     /// Done, or not done where it is already.
     Done { todo: u8, done: bool },
-    /// The talk about it, at this `href`.
-    Ask { href: String },
+    /// The talk about it, which is a mention: a window that begins at the talk.
+    Ask,
     /// Its window is taken apart at it.
     TakeOut,
 }
@@ -241,9 +241,9 @@ impl Desk {
         }
     }
 
-    fn acts(&self) -> Vec<Act> {
-        let focus = self.stage.desktop().focused();
-        let about = match focus {
+    /// What the page in focus can be asked about.
+    fn about(&self) -> Option<About> {
+        match self.stage.desktop().focused() {
             Screen::Todos(TodoPage::Todo(n)) => Some(About::Todo(*n)),
             Screen::Mail(Mail::Letter(n)) => Some(About::Letter(*n)),
             Screen::Calendar(Calendar::Event(d, e)) => Some(About::Event(*d, *e)),
@@ -254,7 +254,12 @@ impl Desk {
             | Screen::Calendar(Calendar::Days | Calendar::Day(_))
             | Screen::Secretary(_)
             | Screen::Settings(_) => None,
-        };
+        }
+    }
+
+    fn acts(&self) -> Vec<Act> {
+        let focus = self.stage.desktop().focused();
+        let about = self.about();
         let done = match about {
             Some(About::Todo(n)) => self.story.todos.get(usize::from(n)).map(|todo| Act::Done {
                 todo: n,
@@ -262,15 +267,19 @@ impl Desk {
             }),
             Some(About::Letter(_) | About::Event(..) | About::Card(_)) | None => None,
         };
-        let ask = about.map(|about| {
-            let href = format!("#{}", named(&Secretary::Talk(about)));
-            Act::Ask { href }
-        });
+        let ask = about.map(|_| Act::Ask);
         // Taking apart moves the desktop only where the page is below the one its window begins at.
         let out = (focus.home() != *focus
             && self.stage.clone().pressed(&take_out(focus)).is_some())
         .then_some(Act::TakeOut);
         done.into_iter().chain(ask).chain(out).collect()
+    }
+
+    /// The press on "Ask": from the page in focus to its talk, as a mention leads.
+    pub fn ask(&mut self) -> Option<Step> {
+        let from = self.stage.desktop().focused().print();
+        let to = named(&Secretary::Talk(self.about()?));
+        self.stage.pressed(&Press::Go { from, to })
     }
 
     /// The press on "Take out": the page in focus takes a window of its own.

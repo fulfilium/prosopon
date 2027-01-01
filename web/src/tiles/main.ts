@@ -56,7 +56,7 @@ const post = async (path: string, body: unknown): Promise<ReturnType<typeof effe
   else {
     const does = body as Does
     if (does.type === "Done") desk.done(does.todo)
-    else await host.step(() => JSON.parse(desk.take_out()))
+    else await host.step(() => JSON.parse(does.type === "Ask" ? desk.ask() : desk.take_out()))
   }
   changed()
   return effects.done(null)

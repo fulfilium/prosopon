@@ -81,7 +81,8 @@ export namespace tiles {
     // Draws the desktop of the URL: the first one, or, with `fresh`, every page mounted again (a switch of what they show).
     // Answers the pages drawn anew.
     readonly arrive: (fresh: boolean) => Promise<readonly HTMLElement[]>
-    // Steps the circuit, enters in the history what it answers, and draws.
+    // Steps the circuit, enters in the history what it answers, and draws. A page in focus after it that had failed to
+    // load is loaded again.
     readonly step: (did: () => Step | null) => Promise<void>
     // A press outside the windows on what opens `page`.
     readonly open: (page: string) => void
@@ -820,7 +821,7 @@ export namespace tiles {
 
     return {
       arrive: fresh => arrive(fresh, fresh),
-      step: did => step(did),
+      step: did => step(did, true),
       open: page => lead({ type: "Open", page }),
       idle,
       goes: () => goes,
