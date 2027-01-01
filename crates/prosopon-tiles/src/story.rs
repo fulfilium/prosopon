@@ -361,16 +361,16 @@ impl Story {
         }
     }
 
-    /// What is wished of the talk about `about`, and the secretary's answer. Answers the todos it changed.
-    pub fn wished(&mut self, about: About, wish: Wish) -> Vec<u8> {
+    /// What is wished of the talk about `about`, and the secretary's answer.
+    pub fn wished(&mut self, about: About, wish: Wish) {
         let next = u8::try_from(self.todos.len()).ok();
-        let (answer, made, changed) = match (about, wish) {
+        let (answer, made) = match (about, wish) {
             (About::Todo(n), Wish::Later) => match self.todos.get_mut(usize::from(n)) {
                 Some(todo) => {
                     todo.when = "Next week".into();
-                    ("Done. It is on next week now.", None, vec![n])
+                    ("Done. It is on next week now.", None)
                 }
-                None => return Vec::new(),
+                None => return,
             },
             (About::Todo(n), Wish::Bring) => match self.todos.get_mut(usize::from(n)) {
                 Some(todo) => {
@@ -379,10 +379,9 @@ impl Story {
                     (
                         "I wrote it into the todo. Tell me if something is missing.",
                         None,
-                        vec![n],
                     )
                 }
-                None => return Vec::new(),
+                None => return,
             },
             (About::Todo(n), Wish::Split) => match (self.todos.get(usize::from(n)), next) {
                 (Some(todo), Some(new)) => {
@@ -392,24 +391,24 @@ impl Story {
                         "Ask when it suits them, before you do the rest.",
                     );
                     self.todos.push(call);
-                    ("The call is a todo of its own now.", Some(new), vec![new])
+                    ("The call is a todo of its own now.", Some(new))
                 }
-                (_, _) => return Vec::new(),
+                (_, _) => return,
             },
             (about, Wish::MakeTodo) => match next {
                 Some(new) => {
                     let title = format!("Answer: {}", self.named(about));
                     self.todos
                         .push(Todo::new(&title, "No date", "Made from the mail."));
-                    ("It is in your todos.", Some(new), vec![new])
+                    ("It is in your todos.", Some(new))
                 }
-                None => return Vec::new(),
+                None => return,
             },
             (
                 About::Letter(_) | About::Event(..) | About::Card(_),
                 Wish::Later | Wish::Bring | Wish::Split,
             ) => {
-                return Vec::new();
+                return;
             }
         };
         let reply = Say {
@@ -418,7 +417,6 @@ impl Story {
         };
         let mine = said(true, wish.words());
         self.exchange(about, mine, reply);
-        changed
     }
 
     /// What the thing that `about` names is called.

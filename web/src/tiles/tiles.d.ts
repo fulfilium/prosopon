@@ -6,10 +6,10 @@ import type { Program } from "../prosopon/program"
 export default function init(input: { readonly module_or_path: URL | string }): Promise<unknown>
 
 /** `ScreenLeaf`: the application whose page it is. */
-export type Leaf = { readonly type: "Todos" | "Inbox" | "Mail" | "Calendar" | "Secretary" | "Settings"; readonly leaf: Readonly<Record<string, never>> }
+export type Leaf = { readonly type: "Todos" | "Inbox" | "Mail" | "Calendar" | "Secretary" | "Settings"; readonly leaf: null }
 
 /** `bar::Does`: what a press on the bar asks. */
-export type Does = { readonly type: "Done"; readonly todo: number } | { readonly type: "TakeOut" }
+export type Does = { readonly type: "Done"; readonly todo: number } | { readonly type: "Ask" } | { readonly type: "TakeOut" }
 
 /** `tiles::running_kept`, in and out as JSON. */
 export function running_kept(asked: string): string
@@ -35,9 +35,11 @@ export class Desk {
   around_todo(address: string): string
   /** `desk::Beside`, what the bar is told. */
   beside(): string
-  /** A talk page's `views::Asked` in, the addresses of the pages it changed out. */
-  asked(body: string): string
+  /** A talk page's `views::Asked` in. */
+  asked(body: string): void
   done(todo: number): void
+  /** A `Step | null` out. */
+  ask(): string
   /** A `Step | null` out. */
   take_out(): string
   /** The `Drawing<Leaf>`. */

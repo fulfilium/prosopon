@@ -7,7 +7,6 @@ use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 use tiles::{Address, Application, Home, Page as Tile, Px, Shape, Share};
 use tileshost::Dressed;
-use ts_rs::TS;
 use viewtree::gap::Mark;
 use viewtree::host::Hosted;
 use viewtree::node::Never;
@@ -101,16 +100,11 @@ impl From<Page> for String {
     }
 }
 
-/// What a page hands its host beside its address: nothing, since what it is called is in [`Todo`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
-pub struct Leaf {}
-
+/// A page hands its host nothing beside its address, since what it is called is in [`Todo`].
 impl Dressed for Page {
-    type Leaf = Leaf;
+    type Leaf = ();
 
-    fn leaf(&self) -> Leaf {
-        Leaf {}
-    }
+    fn leaf(&self) {}
 }
 
 /// One thing to do.

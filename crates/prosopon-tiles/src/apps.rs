@@ -5,11 +5,6 @@ use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 use tiles::{Address, Application, Home, Page, Px, Shape, Share};
 use tileshost::Dressed;
-use ts_rs::TS;
-
-/// What a page hands its host beside its address: nothing, since what it is called the desk knows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
-pub struct Leaf {}
 
 /// The part of an address after its first `/`, as a small number that prints the same way.
 fn number(s: &str) -> Option<u8> {
@@ -46,17 +41,15 @@ macro_rules! application {
             const NAME: &'static str = $name;
         }
         impl Dressed for $page {
-            type Leaf = Leaf;
-            fn leaf(&self) -> Leaf {
-                Leaf {}
-            }
+            type Leaf = ();
+            fn leaf(&self) {}
         }
     };
 }
 
 pub mod inbox {
     use super::{
-        Address, Application, Deserialize, Dressed, FromJson, Home, Leaf, Page, Px, Serialize,
+        Address, Application, Deserialize, Dressed, FromJson, Home, Page, Px, Serialize,
         Shape, Share, number,
     };
 
@@ -106,7 +99,7 @@ pub mod inbox {
 
 pub mod mail {
     use super::{
-        Address, Application, Deserialize, Dressed, FromJson, Home, Leaf, Page, Px, Serialize,
+        Address, Application, Deserialize, Dressed, FromJson, Home, Page, Px, Serialize,
         Shape, Share, number,
     };
 
@@ -156,7 +149,7 @@ pub mod mail {
 
 pub mod calendar {
     use super::{
-        Address, Application, Deserialize, Dressed, FromJson, Home, Leaf, Page, Px, Serialize,
+        Address, Application, Deserialize, Dressed, FromJson, Home, Page, Px, Serialize,
         Shape, Share, number,
     };
 
@@ -216,7 +209,7 @@ pub mod calendar {
 
 pub mod secretary {
     use super::{
-        Address, Application, Deserialize, Dressed, FromJson, Home, Leaf, Page, Px, Serialize,
+        Address, Application, Deserialize, Dressed, FromJson, Home, Page, Px, Serialize,
         Shape, Share, number,
     };
     use crate::story::About;
@@ -283,7 +276,7 @@ pub mod secretary {
 
 pub mod settings {
     use super::{
-        Address, Application, Deserialize, Dressed, FromJson, Home, Leaf, Page, Px, Serialize,
+        Address, Application, Deserialize, Dressed, FromJson, Home, Page, Px, Serialize,
         Shape, Share, number,
     };
 

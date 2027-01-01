@@ -2343,7 +2343,6 @@ dependencies = [
  "serde",
  "tiles",
  "tileshost",
- "ts-rs",
  "viewtree",
 ]
 

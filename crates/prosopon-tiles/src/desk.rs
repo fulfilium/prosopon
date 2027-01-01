@@ -288,20 +288,11 @@ impl Desk {
         self.stage.pressed(&take_out(&focus))
     }
 
-    /// What the page of a talk asks. Answers the addresses of the pages it changed.
-    pub fn asked(&mut self, asked: &Asked) -> Vec<String> {
+    /// What the page of a talk asks.
+    pub fn asked(&mut self, asked: &Asked) {
         match asked {
-            &Asked::Wish { about, wish } => {
-                let changed = self.story.wished(about, wish);
-                changed
-                    .into_iter()
-                    .map(|n| Screen::from(TodoPage::Todo(n)).print())
-                    .collect()
-            }
-            Asked::Say { about, words } => {
-                self.story.said(*about, words);
-                Vec::new()
-            }
+            &Asked::Wish { about, wish } => self.story.wished(about, wish),
+            Asked::Say { about, words } => self.story.said(*about, words),
         }
     }
 

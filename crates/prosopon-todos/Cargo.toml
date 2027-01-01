@@ -14,7 +14,6 @@ prosopon = { path = "../prosopon" }
 serde.workspace = true
 tiles = { path = "../tiles" }
 tileshost = { path = "../tileshost" }
-ts-rs.workspace = true
 viewtree = { path = "../viewtree", features = ["host"] }
 
 [lints]

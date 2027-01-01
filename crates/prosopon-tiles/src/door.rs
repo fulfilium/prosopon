@@ -96,12 +96,13 @@ impl Desk {
         written(&self.0.beside())
     }
 
-    /// A talk page's `Asked` in, the addresses of the pages it changed out.
+    /// A talk page's `Asked` in.
     ///
     /// # Errors
     /// Where `body` is no `Asked`.
-    pub fn asked(&mut self, body: &str) -> Result<String, JsError> {
-        written(&self.0.asked(&read(body)?))
+    pub fn asked(&mut self, body: &str) -> Result<(), JsError> {
+        self.0.asked(&read(body)?);
+        Ok(())
     }
 
     pub fn done(&mut self, todo: u8) {
