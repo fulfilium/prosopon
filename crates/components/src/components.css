@@ -2042,8 +2042,8 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
     padding-inline-start: var(--home-width);
   }
 
-  body:has(> [data-foot] .home):not(:has(.tiled)) > [data-foot] {
-    --foot-left: var(--home-width);
+  body:has(> [data-foot] .home):not(:has(.tiled)) [data-foot] {
+    margin-inline-start: var(--home-width);
   }
 }
 

@@ -154,8 +154,29 @@ for (const [width, height] of [[412, 860], [1440, 860]] as const) {
     assert.equal(await windows(), 4, "the list and the todo each have a window");
     await close(TODO);
     await seen("Todos", "Todos", TALK);
-    await press("Settings");
+    // Home: over the screen at 412 px, where it is an entry of the history, and a column beside the windows at 1440 px.
+    const home = async (): Promise<void> => {
+      if (width > 860) return;
+      await app.page.click(`#bar button[aria-label="Home"]`);
+      await app.page.waitFor(`document.querySelector(".prosopon-home-panels").getClientRects().length > 0`);
+    };
+    const name = (words: string): Promise<unknown> =>
+      app.page.evaluate(`[...document.querySelectorAll(".prosopon-home-panels a")].find((a) => a.textContent.startsWith(${JSON.stringify(words)})).click(); true`);
+    const marked = (words: string): Promise<boolean> =>
+      app.page.evaluate<boolean>(`[...document.querySelectorAll(".prosopon-home-panels a[data-open]")].some((a) => a.textContent.startsWith(${JSON.stringify(words)}))`);
+    const length = await entries();
+    await home();
+    if (width <= 860) assert.equal(await entries(), length + 1);
+    await name("Settings");
     await seen("Settings", "Todos", "Settings");
+    assert.equal(await app.page.evaluate(`document.querySelector("#bar [data-over]")`), null);
+    await go("back");
+    await seen("Todos", "Todos", TALK);
+    // The letter waits out of sight: it has its dot, and a press brings it.
+    await home();
+    assert.ok(await marked(LETTER), "a window that waits has its dot");
+    await name(LETTER);
+    await app.page.waitFor(`[...document.querySelectorAll("#view h1")].some((h) => h.textContent === ${JSON.stringify(LETTER)})`);
     await go("back");
     await seen("Todos", "Todos", TALK);
     await app.page.screenshot(join(SHOTS, `tiles-whole-${width}.png`));
