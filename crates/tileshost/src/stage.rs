@@ -2,7 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 use tiles::{
-    Act, Application, Asked, Desktop, Px, Saved, Size, Spot, act, entry, named, parse, print, spot,
+    Act, Application, Asked, Desktop, Px, Saved, Size, Spot, Up, act, entry, named, parse, print,
+    spot, up,
 };
 use ts_rs::TS;
 
@@ -15,8 +16,8 @@ use crate::hand::{Hand, Touch, Touched};
 /// the press.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stage<P: Dressed> {
-    rules: Rules,
-    size: Size,
+    pub(crate) rules: Rules,
+    pub(crate) size: Size,
     desktop: Desktop<P>,
     before: Option<Desktop<P>>,
     front: Front,
@@ -35,7 +36,7 @@ pub enum Front {
 }
 
 /// A press on what the drawing names, or on a link in a page. A page is named by its address.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, prodrome_json::FromJson)]
 #[serde(tag = "type")]
 pub enum Press {
     /// `to`, an address of the desktop, was pressed in the page `from`, or is a name over it.
@@ -50,6 +51,12 @@ pub enum Press {
     TakeOut { page: String },
     /// Home's button: it puts Home over the windows, or takes it away.
     Home,
+    /// `‹`: one level up (`tiles::up`); at an application's first page, Home.
+    Up,
+    /// ↑ or ↓: `to` comes in the place of `from`, the page in focus ([`Stage::standing`]).
+    Turn { from: String, to: String },
+    /// The page takes the window it shares with another page, or, where that one was pushed out, brings it back.
+    Fill { page: String },
 }
 
 /// A link of a page, as the host shows it.
@@ -228,6 +235,15 @@ impl<P: Dressed> Stage<P> {
                 return stepped.or_else(|| self.shut());
             }
             Press::Home => return Some(self.shut().unwrap_or_else(|| self.raise())),
+            Press::Up => match up(&self.desktop) {
+                Up::Does { act, .. } => act,
+                Up::Home => return (self.front == Front::Windows).then(|| self.raise()),
+            },
+            Press::Turn { from, to } => Act::Turn {
+                from: P::parse(from)?,
+                to: P::parse(to)?,
+            },
+            Press::Fill { page } => self.beside(&P::parse(page)?)?.1?,
             Press::Close { page } => Act::Close(P::parse(page)?),
             Press::TakeOut { page } => {
                 let page = P::parse(page)?;

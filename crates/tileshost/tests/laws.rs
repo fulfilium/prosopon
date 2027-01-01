@@ -2,10 +2,10 @@
 //! where the finger is, a press lost or given up leaves nothing, and the drawing holds every open page once.
 
 use proptest::prelude::*;
-use tiles::{Act, Pull, Px, act, picture, print};
+use tiles::{Act, Home, Pull, Px, act, picture, print};
 use tileshost::{
     Answer, Area, At, Drawing, Dressed, Entry, Front, Held, Name, Point, Press as Pressed, Rules,
-    Stage, Step, Touch,
+    Stage, Step, Touch, Turns,
 };
 
 use page::Pg;
@@ -145,6 +145,10 @@ impl History {
 #[derive(Debug, Clone)]
 enum Did {
     Press(Press<Pg>),
+    /// `‹`.
+    Up,
+    /// ↓, or ↑.
+    Turn(bool),
     /// Home's button.
     Home,
     /// A name in Home: one of the open pages, by its place among them.
@@ -156,12 +160,30 @@ enum Did {
 fn dids() -> impl Strategy<Value = Vec<Did>> {
     let did = prop_oneof![
         8 => presses().prop_map(Did::Press),
+        3 => Just(Did::Up),
+        3 => any::<bool>().prop_map(Did::Turn),
         2 => Just(Did::Back),
         2 => Just(Did::Home),
         2 => (0usize..40).prop_map(Did::Name),
         1 => Just(Did::Forward),
     ];
     prop::collection::vec(did, 0..24)
+}
+
+/// The things of a list, in order.
+fn among(list: &Pg) -> Vec<Pg> {
+    let todos = (0..4).flat_map(|n| [Pg::Todo(n), Pg::Part(n), Pg::Step(n)]);
+    let all = todos.chain((0..12).map(Pg::Letter));
+    all.filter(|page| page.home() == *list).collect()
+}
+
+/// The press of ↓, or of ↑, where the line offers it.
+fn turn(stage: &Stage<Pg>, down: bool) -> Option<Pressed> {
+    let standing = stage.standing(among, |page| format!("{page:?}"));
+    let Turns::Among { previous, next, .. } = standing.turn else {
+        return None;
+    };
+    if down { next } else { previous }
 }
 
 /// Each window in sight, by its key, with the pages drawn in it.
@@ -193,10 +215,18 @@ proptest! {
         let mut stage = Stage::new(desktop, size, Rules { measures, tap: Px(44), keep: 8 });
         for did in dids {
             match did {
-                Did::Press(press) => {
-                    let Some(act) = meant(stage.desktop(), &press, size, &measures) else { continue };
+                did @ (Did::Press(_) | Did::Up | Did::Turn(_)) => {
                     let (before, was, front) = (stage.desktop().clone(), sight(&stage), stage.front());
-                    let Some(step) = stage.does(&act) else { continue };
+                    let step = match did {
+                        Did::Press(press) => {
+                            let act = meant(stage.desktop(), &press, size, &measures);
+                            act.and_then(|act| stage.does(&act))
+                        }
+                        Did::Up => stage.pressed(&Pressed::Up),
+                        Did::Turn(down) => turn(&stage, down).and_then(|press| stage.pressed(&press)),
+                        Did::Home | Did::Name(_) | Did::Back | Did::Forward => None,
+                    };
+                    let Some(step) = step else { continue };
                     let (pushed, at) = (step.entry == Entry::Push, history.at);
                     let (replaced, backed) = (step.entry == Entry::Replace, step.entry == Entry::Back);
                     history.takes(&mut stage, step);
@@ -257,6 +287,18 @@ proptest! {
             prop_assert_eq!(stage.before().map(print), history.entries[history.at].1.clone());
             prop_assert_eq!(stage.front(), history.entries[history.at].2);
         }
+    }
+
+    /// ↓ and then ↑ is where the person was.
+    #[test]
+    fn down_then_up_is_where_the_person_was((desktop, size, measures) in desks()) {
+        let mut stage = Stage::new(desktop, size, Rules { measures, tap: Px(44), keep: 8 });
+        let Some(down) = turn(&stage, true) else { return Ok(()) };
+        let was = print(stage.desktop());
+        prop_assert!(stage.pressed(&down).is_some());
+        let up = turn(&stage, false).expect("the thing just left is free");
+        prop_assert!(stage.pressed(&up).is_some());
+        prop_assert_eq!(print(stage.desktop()), was);
     }
 
     /// A press that is lost, or ended with Escape, leaves the desktop and the drawing of the press.

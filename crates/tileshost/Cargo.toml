@@ -12,6 +12,7 @@ name = "tileshost"
 path = "src/lib.rs"
 
 [dependencies]
+components = { path = "../components" }
 prodrome_json.workspace = true
 serde.workspace = true
 tiles = { path = "../tiles" }
