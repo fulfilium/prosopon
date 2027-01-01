@@ -217,6 +217,10 @@ for (const [width, height] of [[412, 860], [1440, 860]] as const) {
     // The line is there, with nothing to go up to and no Home.
     await app.page.waitFor(`document.querySelector("#bar .prosopon-bottom") !== null`);
     assert.equal(await app.page.evaluate(`document.querySelector("#bar button")`), null);
+    const length = await entries();
+    await app.page.press("ArrowLeft");
+    await frame();
+    assert.equal(await entries(), length, "nothing is above, so the key does nothing");
     await follow(TODO);
     await shows(...(width > 860 ? ["Todos", TODO] : [TODO]));
     await app.page.waitFor(`document.querySelector('${line("Up to Todos")}') !== null`);

@@ -25,7 +25,7 @@ export class TodosDesk {
   kept(): string
   /** `front` is a `Front`. */
   arrives(address: string, before: string | undefined, front: string): string
-  room(w: number, h: number): void
+  room(w: number, h: number, stands: string): void
   /** A `Press` in, a `Step | null` out. */
   pressed(press: string): string
   /** A `Followed` out. */

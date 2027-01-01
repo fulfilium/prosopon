@@ -4,11 +4,12 @@
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tiles::{Px, Size};
+use tileshost::HomeStands;
 use wasm_bindgen::prelude::*;
 
 /// What the host asks of any desk: it is kept, it is drawn and it answers a press, a touch and an address.
 macro_rules! door {
-    ($door:ident, $desk:ty, $restored:expr) => {
+    ($door:ident, $desk:ty, $restored:expr, $home:expr) => {
         #[wasm_bindgen]
         pub struct $door($desk);
 
@@ -45,8 +46,16 @@ macro_rules! door {
                 Ok(self.0.stage.arrives(address, before.as_deref(), front))
             }
 
-            pub fn room(&mut self, w: u32, h: u32) {
-                self.0.stage.room(Size { w: Px(w), h: Px(h) });
+            /// `stands` is a `HomeStands`, as the style sheet places Home.
+            ///
+            /// # Errors
+            /// Where `stands` is no `HomeStands`.
+            pub fn room(&mut self, w: u32, h: u32, stands: &str) -> Result<(), JsError> {
+                let home: fn(HomeStands) -> HomeStands = $home;
+                self.0
+                    .stage
+                    .room(Size { w: Px(w), h: Px(h) }, home(read(stands)?));
+                Ok(())
             }
 
             /// A `Press` in, a `Step | null` out.
@@ -98,11 +107,13 @@ macro_rules! door {
     };
 }
 
-door!(Desk, crate::Desk, crate::desk);
+door!(Desk, crate::Desk, crate::desk, |stands| stands);
 door!(
     TodosDesk,
     prosopon_todos::Desk,
-    prosopon_todos::Desk::restored
+    prosopon_todos::Desk::restored,
+    // One application alone has no Home, wherever the style sheet would place one.
+    |_| HomeStands::Nowhere
 );
 
 #[wasm_bindgen]

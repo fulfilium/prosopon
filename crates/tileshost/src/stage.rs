@@ -21,6 +21,7 @@ pub struct Stage<P: Dressed> {
     desktop: Desktop<P>,
     before: Option<Desktop<P>>,
     front: Front,
+    pub(crate) home: HomeStands,
     hand: Hand<P>,
 }
 
@@ -33,6 +34,19 @@ pub enum Front {
     #[default]
     Windows,
     Home,
+}
+
+/// Where Home stands for the person now. The host says it with the room ([`Stage::room`]): a program knows whether it
+/// has a Home, and its style sheet where that Home is. Where none comes over the windows, nothing is above an
+/// application's first page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub enum HomeStands {
+    /// There is none.
+    Nowhere,
+    /// It comes over the windows when it is asked for.
+    Over,
+    /// It is beside the windows, always in sight.
+    Beside,
 }
 
 /// A press on what the drawing names, or on a link in a page. A page is named by its address.
@@ -49,9 +63,9 @@ pub enum Press {
     Close { page: String },
     /// The page takes a window of its own, out of the one it is in.
     TakeOut { page: String },
-    /// Home's button: it puts Home over the windows, or takes it away.
+    /// Home's button: it puts Home over the windows where it stands over them, or takes it away.
     Home,
-    /// `‹`: one level up (`tiles::up`); at an application's first page, Home.
+    /// `‹`: one level up (`tiles::up`); at an application's first page, Home where it comes over the windows.
     Up,
     /// ↑ or ↓: `to` comes in the place of `from`, the page in focus ([`Stage::standing`]).
     Turn { from: String, to: String },
@@ -119,6 +133,7 @@ impl<P: Dressed> Stage<P> {
             desktop,
             before: None,
             front: Front::Windows,
+            home: HomeStands::Nowhere,
             hand: Hand::Idle,
         }
     }
@@ -154,8 +169,9 @@ impl<P: Dressed> Stage<P> {
         self.front
     }
 
-    /// The room for the windows is of this size now.
-    pub fn room(&mut self, size: Size) {
+    /// The room for the windows is of this size now, and Home stands there.
+    pub fn room(&mut self, size: Size, home: HomeStands) {
+        self.home = home;
         if size != self.size {
             self.size = size;
             self.hand = Hand::Idle;
@@ -234,10 +250,11 @@ impl<P: Dressed> Stage<P> {
                 let stepped = self.does(&Act::Open { page, spot });
                 return stepped.or_else(|| self.shut());
             }
-            Press::Home => return Some(self.shut().unwrap_or_else(|| self.raise())),
+            Press::Home => return self.shut().or_else(|| self.comes()),
             Press::Up => match up(&self.desktop) {
                 Up::Does { act, .. } => act,
-                Up::Home => return (self.front == Front::Windows).then(|| self.raise()),
+                Up::Home if self.front == Front::Windows => return self.comes(),
+                Up::Home => return None,
             },
             Press::Turn { from, to } => Act::Turn {
                 from: P::parse(from)?,
@@ -252,6 +269,11 @@ impl<P: Dressed> Stage<P> {
             }
         };
         self.does(&act)
+    }
+
+    /// Home comes over the windows, where that is where it stands.
+    fn comes(&mut self) -> Option<Step> {
+        (self.home == HomeStands::Over).then(|| self.raise())
     }
 
     /// Home comes over the windows, as an entry of its own.

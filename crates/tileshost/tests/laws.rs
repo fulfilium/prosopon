@@ -4,8 +4,8 @@
 use proptest::prelude::*;
 use tiles::{Act, Home, Pull, Px, act, picture, print};
 use tileshost::{
-    Answer, Area, At, Drawing, Dressed, Entry, Front, Held, Name, Point, Press as Pressed, Rules,
-    Stage, Step, Touch, Turns,
+    Answer, Area, At, Drawing, Dressed, Entry, Front, Held, HomeStands, Name, Point,
+    Press as Pressed, Rules, Stage, Step, Touch, Turns,
 };
 
 use page::Pg;
@@ -214,6 +214,7 @@ proptest! {
     fn back_takes_away_the_last_step((desktop, size, measures) in desks(), dids in dids()) {
         let mut history = History { entries: vec![(print(&desktop), None, Front::Windows)], at: 0 };
         let mut stage = Stage::new(desktop, size, Rules { measures, tap: Px(44), keep: 8 });
+        stage.room(size, HomeStands::Over);
         for did in dids {
             match did {
                 did @ (Did::Press(_) | Did::Up | Did::Turn(_)) => {

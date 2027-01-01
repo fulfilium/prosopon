@@ -2161,11 +2161,6 @@ body {
     display: none;
   }
 
-  /* Home is in sight, so no button leads there. */
-  .bottom-row > .button:has(> .bottom-home) {
-    display: none;
-  }
-
   .home > .home-panels {
     display: block;
     position: fixed;

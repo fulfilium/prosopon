@@ -1,6 +1,6 @@
 //! The line at the bottom and Home (`docs/windows.md`, "The parts").
 
-use components::{Above, Can, Fold, Keyboard, Offers, Pressed, Verb, home, offers};
+use components::{Can, Fold, Keyboard, Offers, Pressed, Verb, home, offers};
 use prosopon::Never;
 use serde::Serialize;
 use viewtree::asks::Handle;
@@ -103,10 +103,6 @@ impl Program for Bar {
     fn view(model: &Model) -> Node<Msg> {
         let Beside { line, acts, homes } = &model.beside;
         let offers = own(acts).then(line.offers(Msg::Press));
-        let above = match homes {
-            Homes::Alone => Above::Nothing,
-            Homes::Among { .. } => Above::Home,
-        };
         model.keys.with_sheet(offers, Msg::Keys, |keys| {
             let home = match homes {
                 Homes::Alone => None,
@@ -123,7 +119,7 @@ impl Program for Bar {
                     Some(home("Applications", applications, open, over, press))
                 }
             };
-            el(Tag::Div).child(line.line(keys, above)).child(home)
+            el(Tag::Div).child(line.line(keys)).child(home)
         })
     }
 }

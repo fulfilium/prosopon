@@ -17,7 +17,7 @@ export const url = (address: string): string => `#${encodeURIComponent(address)}
 export type Desk = {
   kept(): string
   arrives(address: string, before: string | undefined, front: string): string
-  room(w: number, h: number): void
+  room(w: number, h: number, stands: string): void
   pressed(press: string): string
   followed(from: string, written: string): string
   touched(touch: string): string
@@ -93,9 +93,9 @@ export const desktop = async <L>(of: {
 
   const host = tiles.install<L, tiles.Circuit<L>>(view, layers, {
     // The room first: the address is read on it.
-    start: async ({ w, h }) => (desk.room(w, h), {
+    start: async ({ w, h, home }) => (desk.room(w, h, JSON.stringify(home)), {
       arrives: (address, before, front) => desk.arrives(address, before ?? undefined, JSON.stringify(front)),
-      room: ({ w, h }) => desk.room(w, h),
+      room: ({ w, h, home }) => desk.room(w, h, JSON.stringify(home)),
       pressed: press => JSON.parse(desk.pressed(JSON.stringify(press))),
       followed: (from, written) => JSON.parse(desk.followed(from, written)),
       touched: touch => JSON.parse(desk.touched(JSON.stringify(touch))),

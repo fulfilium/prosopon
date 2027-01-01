@@ -15,7 +15,7 @@
 // What the application supplies is `Spec`: how to start its circuit, how to load a page, how a page and a desktop are
 // written in a URL, and how a link in a page is followed. The host names no page, route or store.
 
-import type { Answer, Area, Drawing, Drawn, Followed, Front, Line, Name, Point, Press, Step, Touch, Window as Shows } from "../wire/generated/tileshost"
+import type { Answer, Area, Drawing, Drawn, Followed, Front, HomeStands, Line, Name, Point, Press, Step, Touch, Window as Shows } from "../wire/generated/tileshost"
 import names from "./names"
 import placing from "./placing"
 import scroll from "./scroll"
@@ -23,8 +23,8 @@ import soon from "./soon"
 
 export namespace tiles {
   export type Shown = "Drawn" | "Hidden"
-  // The room the tiles stand in, in pixels at the 16px root.
-  export type Room = { readonly w: number; readonly h: number }
+  // The room the tiles stand in, in pixels at the 16px root, and where Home is for the person (`--home-stands`).
+  export type Room = { readonly w: number; readonly h: number; readonly home: HomeStands }
 
   // The application's desktop on the screen (`tileshost::Stage`), as the host steps it.
   export type Circuit<L> = {
@@ -184,7 +184,7 @@ export namespace tiles {
     const { moved, words } = spec
     let live: Tile<L>[] = []
     let drawing: Drawing<L> | null = null
-    let room: Room = { w: 0, h: 0 }
+    let room: Room = { w: 0, h: 0, home: "Over" }
     const opened: Promise<M> = Promise.resolve().then(() => spec.start(roomOf()))
     let state: State<M> = { type: "Waiting" }
     let latest = 0
@@ -192,6 +192,10 @@ export namespace tiles {
     const lines = element("div", { class: names.of("tilelines") })
     const marks = new Map<string, Mark>()
     const keys = new WeakMap<Element, string>()
+
+    // Home is a column where the screen has room for it beside the windows, which the sheet decides (`--home-stands`),
+    // and then nothing stands over them.
+    const beside = (): boolean => getComputedStyle(document.body).getPropertyValue(`--${names.of("home-stands")}`).trim() === "beside"
 
     // The room in pixels at the 16px root, floored as a media query compares: a person's larger text moves the
     // arrangement the way `rem` moves CSS.
@@ -201,8 +205,8 @@ export namespace tiles {
     // window draws never hangs on whether its document scrolls.
     function roomOf(): Room {
       const bar = window.innerWidth - document.documentElement.clientWidth
-      const beside = around.reduce((sum, e) => sum + (stands(e) ? e.offsetHeight : 0), 0)
-      return { w: Math.floor(((view.getBoundingClientRect().width + bar) * 16) / rem()), h: Math.floor(((window.innerHeight - beside) * 16) / rem()) }
+      const taken = around.reduce((sum, e) => sum + (stands(e) ? e.offsetHeight : 0), 0)
+      return { w: Math.floor(((view.getBoundingClientRect().width + bar) * 16) / rem()), h: Math.floor(((window.innerHeight - taken) * 16) / rem()), home: beside() ? "Beside" : "Over" }
     }
     // What of the elements beside `view` takes room from the windows: what flows, and the window's own bar.
     const around = [...(view.parentElement?.children ?? [])].filter((e): e is HTMLElement => e instanceof HTMLElement && e !== view)
@@ -757,9 +761,7 @@ export namespace tiles {
       return made
     }
 
-    // Home is a column where the screen has room for it beside the windows, which the sheet decides (`--home-stands`),
-    // and then nothing stands over them. Else Home over them is taken away by Escape.
-    const beside = (): boolean => getComputedStyle(document.body).getPropertyValue(`--${names.of("home-stands")}`).trim() === "beside"
+    // Home over the windows is taken away by Escape, and where Home comes to stand beside them nothing stays over them.
     const shut = (): Promise<void> => step(m => (frontOf(history.state) === HOME ? m.pressed({ type: "Home" }) : null))
     const putRight = (): void => void (beside() && shut())
     window.addEventListener("keydown", k => {
@@ -829,7 +831,7 @@ export namespace tiles {
     const resized = async (): Promise<void> => {
       if (state.type !== "Tiles") return
       const now = roomOf()
-      if (now.w !== room.w || now.h !== room.h) await go(false, true)
+      if (now.w !== room.w || now.h !== room.h || now.home !== room.home) await go(false, true)
     }
 
     let sizing = 0

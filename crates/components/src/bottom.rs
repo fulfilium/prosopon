@@ -19,9 +19,9 @@ pub struct Here<'a> {
 /// Where [`Verb::UP`] leads.
 #[derive(Debug, Clone, Copy)]
 pub enum Above<'a> {
-    /// Nowhere: nothing is over what is in focus, and there is no Home.
+    /// Nowhere: nothing is over what is in focus, and no Home comes over it. A page then offers no [`Verb::UP`].
     Nothing,
-    /// To Home, where Home is a button. A host that shows Home beside the windows hides this.
+    /// To Home.
     Home,
     /// To the page with this name.
     Page(&'a str),
@@ -55,7 +55,7 @@ const PLACED: [Verb; 7] = [
 #[must_use]
 pub fn bottom_line<M: Clone + 'static>(keys: &Keys<M>, here: Here<'_>) -> Node<M> {
     let up = match here.above {
-        Above::Nothing => None,
+        Above::Nothing => keys.keyed(Verb::UP),
         Above::Home => keys.faced(
             Verb::UP,
             "Home".into(),

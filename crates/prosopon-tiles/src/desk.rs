@@ -385,7 +385,8 @@ mod tests {
         ) {
             let mut desk = desk(None);
             let (w, h) = if wide { (1200, 800) } else { (400, 800) };
-            desk.stage.room(tiles::Size { w: tiles::Px(w), h: tiles::Px(h) });
+            let stands = if wide { tileshost::HomeStands::Beside } else { tileshost::HomeStands::Over };
+            desk.stage.room(tiles::Size { w: tiles::Px(w), h: tiles::Px(h) }, stands);
             for (press, page) in presses {
                 let page = PAGES[page].to_owned();
                 desk.stage.pressed(&match press {

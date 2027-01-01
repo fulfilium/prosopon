@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use tiles::{Act, Between, Drawn, Pull, Side, Up, picture, up};
 use viewtree::Node;
 
-use crate::{Dressed, Press, Stage};
+use crate::{Dressed, HomeStands, Press, Stage};
 
 /// What the host tells the line. It is read from the stage, and every press in it is one [`Stage::pressed`] takes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, prodrome_json::FromJson)]
@@ -24,7 +24,9 @@ pub struct Standing {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, prodrome_json::FromJson)]
 #[serde(tag = "type")]
 pub enum Level {
-    /// The page in focus is an application's first.
+    /// Nothing is above: the page in focus is an application's first, and no Home comes over the windows.
+    Nothing,
+    /// The page in focus is an application's first, and `‹` brings Home over it.
     Home,
     /// The page that then has the focus: the list over this one, or what comes back when its window closes.
     Page { name: String },
@@ -67,7 +69,10 @@ impl<P: Dressed> Stage<P> {
         let desktop = self.desktop();
         let focus = desktop.focused();
         let up = match up(desktop) {
-            Up::Home => Level::Home,
+            Up::Home => match self.home {
+                HomeStands::Over => Level::Home,
+                HomeStands::Nowhere | HomeStands::Beside => Level::Nothing,
+            },
             Up::Does { shows, .. } => Level::Page { name: name(&shows) },
         };
         let turn = self.turns(focus, &among);
@@ -161,7 +166,10 @@ impl Standing {
     #[must_use]
     pub fn offers<M: Clone + 'static>(&self, say: impl Fn(Press) -> M) -> Offers<M> {
         let now = |press: Press| Can::now(say(press));
-        let up = offers![Verb::UP => now(Press::Up)];
+        let up = match self.up {
+            Level::Nothing => Offers::default(),
+            Level::Home | Level::Page { .. } => offers![Verb::UP => now(Press::Up)],
+        };
         let turn = match &self.turn {
             Turns::Alone => Offers::default(),
             Turns::Among { previous, next, .. } => {
@@ -182,12 +190,12 @@ impl Standing {
         up.then(turn).then(take_out).then(fill)
     }
 
-    /// The line at the bottom, of the keys of a page whose offers end with [`Standing::offers`]. With one application
-    /// alone there is no Home, and `‹` is absent at its root.
+    /// The line at the bottom, of the keys of a page whose offers end with [`Standing::offers`].
     #[must_use]
-    pub fn line<M: Clone + 'static>(&self, keys: &Keys<M>, homes: Above<'_>) -> Node<M> {
+    pub fn line<M: Clone + 'static>(&self, keys: &Keys<M>) -> Node<M> {
         let above = match &self.up {
-            Level::Home => homes,
+            Level::Nothing => Above::Nothing,
+            Level::Home => Above::Home,
             Level::Page { name } => Above::Page(name),
         };
         let of = match self.turn {

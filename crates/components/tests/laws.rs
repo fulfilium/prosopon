@@ -1187,9 +1187,9 @@ proptest! {
         let verbs = [Verb::UP, Verb::PREVIOUS, Verb::NEXT, Verb::TAKE_OUT, Verb::FILL, DONE];
         let names = ["Up", "Previous", "Next", "Take out", "Fill", "Done"];
         let (above, up) = match above {
-            0 => (Above::Nothing, None),
-            1 => (Above::Home, Some("Home")),
-            _ => (Above::Page("Errands"), Some("Up to Errands")),
+            0 => (Above::Nothing, "Up"),
+            1 => (Above::Home, "Home"),
+            _ => (Above::Page("Errands"), "Up to Errands"),
         };
         let mut all = Offers::default();
         let mut wanted = Vec::new();
@@ -1197,8 +1197,8 @@ proptest! {
             let Some(why) = action else { continue };
             let can = why.clone().map_or_else(|| Can::now(()), Can::not);
             all = all.then(Offers::checked(vec![(verb, can)]));
-            let name = if verb == Verb::UP { up } else { Some(name) };
-            wanted.extend(name.map(|name| (name.to_owned(), why)));
+            let name = if verb == Verb::UP { up } else { name };
+            wanted.push((name.to_owned(), why));
         }
         let keys = Keyboard::default().over(all, |_| ());
         let here = Here { above, of: Some((1, 7)), name: "Book the ferry" };
