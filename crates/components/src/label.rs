@@ -17,6 +17,12 @@ pub struct Count {
     pub said: String,
 }
 
+impl Count {
+    pub(crate) fn node<M>(&self) -> Node<M> {
+        view! { Span "count" {AriaLabel => self.said.as_str()} [self.shown.as_str()] }
+    }
+}
+
 impl Label {
     #[must_use]
     pub fn counted(words: impl Into<String>, count: Count) -> Self {
@@ -32,9 +38,7 @@ impl Label {
 
     pub(crate) fn nodes<M>(&self) -> Vec<Node<M>> {
         let mut nodes = vec![partnames::node::text(self.words.as_str())];
-        if let Some(c) = &self.count {
-            nodes.push(view! { Span "count" {AriaLabel => c.said.as_str()} [c.shown.as_str()] });
-        }
+        nodes.extend(self.count.as_ref().map(Count::node));
         nodes
     }
 }

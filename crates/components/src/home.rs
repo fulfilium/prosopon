@@ -125,9 +125,7 @@ fn section<A>(a: &Application, opened: &[Opened], pages: &BTreeSet<&str>, open: 
         Panel::Things { count, things } => (Some(count), things),
     };
     let mut head = vec![words(&a.name)];
-    head.extend(
-        count.map(|c| view! { Span "count" {AriaLabel => c.said.as_str()} [c.shown.as_str()] }),
-    );
+    head.extend(count.map(Count::node));
     let mut more: Vec<&Listed> = opened
         .iter()
         .filter(|o| o.under == a.href)
