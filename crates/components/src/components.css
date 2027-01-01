@@ -1879,18 +1879,21 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
 }
 
 .bottom-row {
-  --shade: color-mix(in srgb, var(--ink) 22%, transparent);
   display: flex;
   align-items: center;
   gap: var(--s-near);
   height: var(--tap);
   overflow: auto hidden;
   scrollbar-width: none;
-  background:
-    linear-gradient(to right, var(--sheet) 40%, transparent) left / 2rem 100% no-repeat local,
-    linear-gradient(to left, var(--sheet) 40%, transparent) right / 2rem 100% no-repeat local,
-    radial-gradient(farthest-side at 0 50%, var(--shade), transparent) left / 0.75rem 100% no-repeat,
-    radial-gradient(farthest-side at 100% 50%, var(--shade), transparent) right / 0.75rem 100% no-repeat;
+  background-image:
+    linear-gradient(to right, var(--sheet) 40%, transparent),
+    linear-gradient(to left, var(--sheet) 40%, transparent),
+    radial-gradient(farthest-side at 0 50%, var(--rule), transparent),
+    radial-gradient(farthest-side at 100% 50%, var(--rule), transparent);
+  background-position: left, right, left, right;
+  background-size: 2rem 100%, 2rem 100%, 0.75rem 100%, 0.75rem 100%;
+  background-repeat: no-repeat;
+  background-attachment: local, local, scroll, scroll;
 }
 
 .bottom-row > .button {

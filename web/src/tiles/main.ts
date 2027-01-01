@@ -5,7 +5,6 @@
 import names from "../prosopon/names"
 import device from "../prosopon/device"
 import effects from "../prosopon/effects"
-import plain from "../prosopon/plain"
 import tiles from "../prosopon/tiles"
 import toast from "../prosopon/toast"
 import { address, desktop } from "./desktop"
