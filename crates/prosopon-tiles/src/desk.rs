@@ -3,7 +3,7 @@
 use components::Here;
 use prosopon_todos::{Page as TodoPage, RULES};
 use serde::{Deserialize, Serialize};
-use tiles::{Address, Home, Saved, application, named};
+use tiles::{Address, Saved, application, named};
 use tileshost::{At, Press, Stage, Step};
 
 use crate::apps::{
@@ -247,9 +247,11 @@ impl Desk {
         };
         let ask = about.map(|_| Act::Ask);
         // Taking apart moves the desktop only where the page is below the one its window begins at.
-        let out = (focus.home() != *focus
-            && self.stage.clone().pressed(&take_out(focus)).is_some())
-        .then_some(Act::TakeOut);
+        let out = self
+            .stage
+            .clone()
+            .pressed(&take_out(focus))
+            .map(|_| Act::TakeOut);
         done.into_iter().chain(ask).chain(out).collect()
     }
 

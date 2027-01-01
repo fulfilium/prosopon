@@ -5,8 +5,8 @@ use std::ops::Range;
 
 use serde_json::{Value, json};
 use tiles::{
-    Act, Application, Axis, Between, Desktop, Drawn, Name, Picture, Placed, Pull, Px, Rect, Room,
-    Shown, Slide, Spot, load, save,
+    Act, Axis, Between, Desktop, Drawn, Name, Picture, Placed, Pull, Px, Rect, Room, Shown, Slide,
+    Spot, load, save,
 };
 
 use crate::sides::{Screen, Side};

@@ -89,7 +89,8 @@ export const desktop = async <L>(of: {
   }
 
   const host = tiles.install<L, tiles.Circuit<L>>(view, layers, {
-    start: async () => ({
+    // The room first: the address is read on it.
+    start: async ({ w, h }) => (desk.room(w, h), {
       arrives: (address, before) => desk.arrives(address, before ?? undefined),
       room: ({ w, h }) => desk.room(w, h),
       pressed: press => JSON.parse(desk.pressed(JSON.stringify(press))),

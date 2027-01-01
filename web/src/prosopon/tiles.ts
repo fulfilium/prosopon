@@ -334,7 +334,7 @@ export namespace tiles {
       for (const t of back)
         if (t.left.type === "Held" && t.root.contains(t.left.stood.at)) restore(t, t.left.stood)
         else scroll.stand(t.root, box(t)(), t.left.y)
-      if (!next.lines.some(l => l.held === "Held")) pressed.clear()
+      if (finger === null && !next.lines.some(l => l.held === "Held")) pressed.clear()
       // Told drawn once in the document, a page does what waited (a focus it asked for among it); then what had the
       // keyboard is put back, only where nothing on screen holds it.
       back.forEach(heard)
@@ -567,7 +567,8 @@ export namespace tiles {
     // Draws what a held or released line shows, and loads the pages it has come to while the line goes on. No running page
     // is let go while a line is held.
     const follow = (a: Arranged): void => {
-      const holds = a.drawing.lines.some(l => l.held === "Held")
+      // A held line may leave the drawing, where a grey bar takes its place, while the finger is still on it.
+      const holds = finger !== null || a.drawing.lines.some(l => l.held === "Held")
       const tiles = tilesFor(a.drawing, false, holds ? live.length : a.drawing.keep)
       const turned = take(tiles)
       draw(commit(a))
