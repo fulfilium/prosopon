@@ -1,7 +1,9 @@
 //! A desktop on a screen: what a person sees of it, and what each press, touch and address does to it.
 
 use serde::{Deserialize, Serialize};
-use tiles::{Act, Asked, Desktop, Size, Spot, act, entry, parse, print, spot};
+use tiles::{
+    Act, Application, Asked, Desktop, Size, Spot, act, entry, named, parse, print, spot,
+};
 use ts_rs::TS;
 
 use crate::Dressed;
@@ -20,7 +22,7 @@ pub struct Stage<P: Dressed> {
 }
 
 /// A press on what the drawing names, or on a link in a page. A page is named by its address.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "type")]
 pub enum Press {
     /// `to`, an address of the desktop, was pressed in the page `from`, or is a name over it.
@@ -31,6 +33,24 @@ pub enum Press {
     Open { page: String },
     /// × over the window of the page.
     Close { page: String },
+}
+
+/// A link of a page, as the host shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "type")]
+pub enum Followed {
+    /// `press` is the press on it. `address` is the desktop's address of where it leads, which its `href` takes, so that a
+    /// new tab, which has no page to read the link, opens that page.
+    Leads { address: String, press: Press },
+    /// It leads to no page of this desktop, and is words.
+    Nowhere,
+}
+
+/// The `href` with which a page of any application mentions a page of the application `A`. A print holds no `~`, so no
+/// link of an application to its own pages begins so.
+#[must_use]
+pub fn mention<A: Application>(page: &A) -> String {
+    format!("#~{}", named(page))
 }
 
 /// How the desktop moved.
@@ -121,6 +141,28 @@ impl<P: Dressed> Stage<P> {
         self.before = before;
         self.becomes(desktop);
         print(&self.desktop)
+    }
+
+    /// The link whose `href` is `#written`, in the page `from`. A mention is an address of the desktop (`mention`), and
+    /// any other link is read by the application of `from`.
+    #[must_use]
+    pub fn followed(&self, from: &str, written: &str) -> Followed {
+        let from = String::from(from);
+        let leads = match written.strip_prefix('~') {
+            Some(to) => P::parse(to).map(|page| {
+                let to = String::from(to);
+                (page, Press::Go { from, to })
+            }),
+            None => P::parse(&from).and_then(|page| {
+                let link = String::from(written);
+                let to = page.follow(written)?;
+                Some((to, Press::Link { from, link }))
+            }),
+        };
+        leads.map_or(Followed::Nowhere, |(to, press)| Followed::Leads {
+            address: to.print(),
+            press,
+        })
     }
 
     /// `None` where the press leaves the desktop as it is, or names no page.

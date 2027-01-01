@@ -142,6 +142,7 @@ const host = tiles.install<Leaf, tiles.Circuit<Leaf>>(view, layers, {
     arrives: (address, before) => desk.arrives(address, before ?? undefined),
     room: ({ w, h }) => desk.room(w, h),
     pressed: press => JSON.parse(desk.pressed(JSON.stringify(press))),
+    followed: (from, written) => JSON.parse(desk.followed(from, written)),
     touched: touch => JSON.parse(desk.touched(JSON.stringify(touch))),
     drawing: () => JSON.parse(desk.drawing()),
   }),
@@ -155,7 +156,7 @@ const host = tiles.install<Leaf, tiles.Circuit<Leaf>>(view, layers, {
   name: leaf => leaf.name,
   address: () => address(location.hash),
   url,
-  links,
+  fragment: address,
   words: { names: "Where this is", close: name => `Close ${name}`, line: "Resize the windows" },
 })
 

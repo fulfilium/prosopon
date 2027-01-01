@@ -107,6 +107,14 @@ mod door {
             written(&self.0.pressed(&read(press)?))
         }
 
+        /// A `Followed` out: the link `written` of the page `from`.
+        ///
+        /// # Errors
+        /// Never: it is plain data.
+        pub fn followed(&self, from: &str, written: &str) -> Result<String, JsError> {
+            self::written(&self.0.followed(from, written))
+        }
+
         /// A `Touch` in, an `Answer` out.
         ///
         /// # Errors

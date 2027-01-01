@@ -98,10 +98,12 @@ application's name, and its own print. Two applications do not compile together 
 name or the name of one begins the other's.
 
 An application writes a link to its own pages as its own print, and never learns what stands beside
-it. Send such a link to the `Stage` as `Press::Link` with the page it was pressed in, and that
-page's application reads it (`Address::follow`). `web/src/prosopon/tiles.ts` does not do so yet. To
-mention a page of another application, depend on its crate and send the address that `named(&page)`
-answers as `Press::Go`.
+it: `href="#/todo/1"`. The host asks the `Stage` what that link is (`Stage::followed`, with the page
+it is in), writes the desktop's address into the `href`, so that a new tab opens the page, and sends
+`Press::Link` for a press, which that page's application reads (`Address::follow`). To mention a page
+of another application, write `tileshost::mention(&page)` as the link: the desktop's address after a
+`~`, which no print holds. A press on it is `Press::Go`. Where the desktop has no such application
+the words stand without a link.
 
 ```rust
 use tiles::{Address, Application, Home, Page, Px, Shape, Share, named};

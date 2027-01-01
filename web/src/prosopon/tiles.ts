@@ -14,7 +14,7 @@
 // What the application supplies is `Spec`: how to start its circuit, how to load a page, how a page and a desktop are
 // written in a URL, and how a link in a page is followed. The host names no page, route or store.
 
-import type { Answer, Area, Drawing, Drawn, Line, Name, Point, Press, Step, Touch, Window as Shows } from "../wire/generated/tileshost"
+import type { Answer, Area, Drawing, Drawn, Followed, Line, Name, Point, Press, Step, Touch, Window as Shows } from "../wire/generated/tileshost"
 import names from "./names"
 import placing from "./placing"
 import scroll from "./scroll"
@@ -31,6 +31,8 @@ export namespace tiles {
     readonly arrives: (address: string, before: string | null) => string
     readonly room: (room: Room) => void
     readonly pressed: (press: Press) => Step | null
+    // `written` is the fragment of a link in the page `from`.
+    readonly followed: (from: string, written: string) => Followed
     readonly touched: (touch: Touch) => Answer
     readonly drawing: () => Drawing<L>
   }
@@ -68,8 +70,8 @@ export namespace tiles {
     // The address in the URL, and the URL of one.
     readonly address: () => string
     readonly url: (address: string) => string
-    // `open(page, e)` is called with a page's address for each link followed in `on` (a tile or its layer).
-    readonly links: (on: HTMLElement, open: (page: string, e: Event) => void) => void
+    // The fragment of a link, as text.
+    readonly fragment: (hash: string) => string
     readonly words: { readonly names: string; readonly close: (name: string) => string; readonly line: string }
   }
 
@@ -168,7 +170,7 @@ export namespace tiles {
   export const elsewhere = (e: Event): boolean => e instanceof MouseEvent && (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)
 
   export const install = <L, M extends Circuit<L>>(view: HTMLElement, layers: HTMLElement, spec: Spec<L, M>): Host<L> => {
-    const { moved, links, words } = spec
+    const { moved, words } = spec
     let live: Tile<L>[] = []
     let drawing: Drawing<L> | null = null
     let room: Room = { w: 0, h: 0 }
@@ -413,6 +415,32 @@ export namespace tiles {
     // A press that leads to a page, which is loaded again if it had failed.
     const lead = (p: Press): void => void step(m => m.pressed(p), true)
 
+    // What each link of a page was read as, by the `href` it was given then: a page writes its own link or a mention
+    // (`tileshost::mention`), and one place here makes that the desktop's address.
+    const read = new WeakMap<HTMLAnchorElement, { readonly href: string | null; readonly press: Press | null }>()
+    const circuit = (): M | undefined => (state.type === "Tiles" ? state.circuit : undefined)
+    const address = (t: Tile<L>, on: Element): void => {
+      if (t.mounted.type === "Failed") return
+      for (const a of on.querySelectorAll<HTMLAnchorElement>("a[href]")) {
+        const href = a.getAttribute("href")
+        const said = href?.startsWith("#") !== true || read.get(a)?.href === href ? undefined : circuit()?.followed(t.page, spec.fragment(href))
+        if (said === undefined) continue
+        if (said.type === "Leads") a.setAttribute("href", spec.url(said.address))
+        else a.removeAttribute("href")
+        read.set(a, { href: a.getAttribute("href"), press: said.type === "Leads" ? said.press : null })
+      }
+    }
+    // A link that was not read is the browser's, but for the one in the message of a page that failed, which is the
+    // application's own and leads to an address of the desktop.
+    const pressedLink = (t: Tile<L>, e: Event): void => {
+      const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a[href]") : null
+      if (a === null || e.defaultPrevented || elsewhere(e)) return
+      const press = read.get(a)?.press ?? (t.mounted.type === "Failed" ? ({ type: "Go", from: t.page, to: spec.fragment(a.hash) } as const) : null)
+      if (press === null) return
+      e.preventDefault()
+      lead(press)
+    }
+
     const newTile = (d: Drawn<L>): Tile<L> => {
       const t: Tile<L> = {
         page: d.page,
@@ -439,12 +467,10 @@ export namespace tiles {
         pressed: null,
       }
       t.root.addEventListener("pointerdown", e => void (t.pressed = e.target instanceof Element ? e.target : null), { passive: true })
-      for (const on of [t.root, t.layer])
-        links(on, (page, e) => {
-          if (elsewhere(e)) return
-          e.preventDefault()
-          lead({ type: "Go", from: t.page, to: page })
-        })
+      for (const on of [t.root, t.layer]) {
+        on.addEventListener("click", e => pressedLink(t, e))
+        new MutationObserver(() => address(t, on)).observe(on, { subtree: true, childList: true, attributes: true, attributeFilter: ["href"] })
+      }
       // A press in a page gives it the focus, and so does the keyboard entering the page by Tab. A click that led elsewhere
       // or selected words in the page does not. A press that acts as the finger comes down makes no click, and gives the
       // focus before it acts.
@@ -499,7 +525,10 @@ export namespace tiles {
       leaf: () => t.leaf,
       shown: () => t.shown,
       hear: moved => (t.heard.add(moved), () => void t.heard.delete(moved)),
-      go: to => lead({ type: "Go", from: t.page, to }),
+      go: to => {
+        const said = circuit()?.followed(t.page, to)
+        if (said?.type === "Leads") lead(said.press)
+      },
     })
 
     // The place of `p` in the frame of the drawing.

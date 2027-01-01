@@ -14,7 +14,7 @@ pub use drawing::{
     Along, Area, At, Drawing, Drawn, Held, Line, Name, Out, Rules, Scroller, Stands, Window,
 };
 pub use hand::{Point, Touch};
-pub use stage::{Answer, Entry, Press, Stage, Step};
+pub use stage::{Answer, Entry, Followed, Press, Stage, Step, mention};
 pub use tiles_derive::Applications;
 
 /// What `#[derive(Applications)]` names, so that the crate it is written in needs no dependency for it.
@@ -41,8 +41,8 @@ pub mod contract {
     use viewtree::contract::module;
 
     use crate::{
-        Along, Answer, Area, At, Drawing, Drawn, Entry, Held, Line, Name, Out, Point, Press,
-        Scroller, Stands, Step, Touch, Window,
+        Along, Answer, Area, At, Drawing, Drawn, Entry, Followed, Held, Line, Name, Out, Point,
+        Press, Scroller, Stands, Step, Touch, Window,
     };
 
     /// The module's text: each declaration names only those before it.
@@ -66,6 +66,7 @@ pub mod contract {
                 Point::decl(),
                 Touch::decl(),
                 Press::decl(),
+                Followed::decl(),
                 Entry::decl(),
                 Step::decl(),
                 Answer::decl(),

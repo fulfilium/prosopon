@@ -20,6 +20,8 @@ export class Desk {
   room(w: number, h: number): void
   /** A `Press` in, a `Step | null` out. */
   pressed(press: string): string
+  /** A `Followed` out. */
+  followed(from: string, written: string): string
   /** A `Touch` in, an `Answer` out. */
   touched(touch: string): string
   /** The page the outline is about, by its address. */
