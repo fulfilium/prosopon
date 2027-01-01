@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 pub mod action_sheet;
+pub mod bottom;
 pub mod button;
 pub mod catalogue;
 pub mod checkbox;
@@ -42,6 +43,7 @@ mod typst_design;
 pub mod unfolds;
 
 pub use action_sheet::{Action, Actions, action_sheet};
+pub use bottom::{Above, Here, bottom_line};
 pub use button::{Tone, button, button_unavailable, button_waiting};
 pub use catalogue::Catalogued;
 pub use checkbox::{Tick, checkbox};

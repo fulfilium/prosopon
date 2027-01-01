@@ -1871,6 +1871,107 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
   display: none;
 }
 
+/* The line at the bottom (`bottom_line`): one row of one height, whatever the page in focus offers, so the foot never
+   moves what stands above it. Where it is short of room the name goes first, then the place in the list, and then the
+   row scrolls, with a shade at the edge behind which there is more. */
+.bottom {
+  position: relative;
+}
+
+.bottom-row {
+  --shade: color-mix(in srgb, var(--ink) 22%, transparent);
+  display: flex;
+  align-items: center;
+  gap: var(--s-near);
+  height: var(--tap);
+  overflow: auto hidden;
+  scrollbar-width: none;
+  background:
+    linear-gradient(to right, var(--sheet) 40%, transparent) left / 2rem 100% no-repeat local,
+    linear-gradient(to left, var(--sheet) 40%, transparent) right / 2rem 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, var(--shade), transparent) left / 0.75rem 100% no-repeat,
+    radial-gradient(farthest-side at 100% 50%, var(--shade), transparent) right / 0.75rem 100% no-repeat;
+}
+
+.bottom-row > .button {
+  height: var(--tap);
+  min-width: var(--tap);
+  padding-block: 0;
+  padding-inline: var(--s-near);
+  white-space: nowrap;
+}
+
+/* An arrow is as wide when it cannot be used, with the reason under it, as when it can. */
+.bottom-row > .button:has(> .bottom-arrow) {
+  width: calc(var(--tap) + var(--s-with));
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding-inline: 0;
+  line-height: 1.1;
+}
+
+.bottom-back,
+.bottom-home {
+  max-width: 12ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* What does not fit the one line of the words goes to a second, which is not seen: first the name, then the place. */
+.bottom-words {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  column-gap: var(--s-near);
+  min-width: 0;
+  height: 1lh;
+  overflow: hidden;
+  font: var(--t-note);
+  color: var(--note);
+}
+
+.bottom-words::before {
+  content: "";
+  width: 0;
+  height: 1lh;
+  margin-inline-end: calc(-1 * var(--s-near));
+}
+
+.bottom-of {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.bottom-name {
+  flex: 1 1 8ch;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* A key is named where there is a keyboard to press it. */
+.bottom-row .key {
+  display: none;
+  font: var(--t-note);
+  color: var(--note);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .bottom-row .key {
+    display: inline;
+  }
+}
+
+/* Why the last press did nothing, over the line, so that the line keeps its height. */
+.bottom > .keys-said {
+  position: absolute;
+  inset: auto 0 100% 0;
+  background: var(--sheet);
+}
+
 /* Home (`home`): the applications and a few of their things, with a dot on what is open. One element in two places: where
    the screen is wider than high it is a column at the side, and elsewhere a bar of names in one row, whose first button
    shows that column over the screen. Nothing says which one the person is in. */
@@ -2033,7 +2134,7 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
   padding-block: var(--s-with);
 }
 
-body:has(> [data-foot] .home[data-over]) :is(.tiled, .tilelayer) {
+body:has(> [data-foot] .home[data-over]) :is(.tiled, .tilelayer, .bottom) {
   visibility: hidden;
 }
 
@@ -2054,6 +2155,11 @@ body {
   }
 
   .home > .home-bar {
+    display: none;
+  }
+
+  /* Home is in sight, so no button leads there. */
+  .bottom-row > .button:has(> .bottom-home) {
     display: none;
   }
 

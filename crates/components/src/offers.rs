@@ -3,6 +3,7 @@
 
 use partnames::Attr::{self, AriaDisabled, Class};
 use partnames::node::{El, Handler, Listener, el, slot};
+use partnames::node::Never;
 use partnames::{Beat, Moment, Node, Stroke, Struck, Tag, When, view};
 
 use crate::button::Tone;
@@ -36,6 +37,12 @@ impl Verb {
     pub const PREVIOUS: Verb = Verb::new("Previous", &[Stroke::Char('k'), Stroke::Up]).repeating();
     pub const OPEN: Verb = Verb::new("Open", &[Stroke::Enter, Stroke::Char('l')]);
     pub const BACK: Verb = Verb::new("Back", &[Stroke::Char('h')]);
+    /// One level up, as the line at the bottom has it ([`bottom_line`](crate::bottom_line)).
+    pub const UP: Verb = Verb::new("Up", &[Stroke::Left]);
+    pub const TAKE_OUT: Verb = Verb::new("Take out", &[Stroke::Char('o')]);
+    pub const FILL: Verb = Verb::new("Fill", &[Stroke::Char('z')]);
+    /// What takes [`Verb::FILL`] back.
+    pub const SHOW_BESIDE: Verb = Verb::new("Show more", &[Stroke::Char('z')]);
     pub const CLOSE: Verb = Verb::new("Close", &[Stroke::Escape]);
     pub const NEW: Verb = Verb::new("New", &[Stroke::Char('n')]);
     pub const SEARCH: Verb = Verb::new("Search", &[Stroke::Char('/')]);
@@ -511,6 +518,31 @@ struct Here<'a, M> {
 }
 
 impl<M: Clone + 'static> Keys<M> {
+    /// The actions of the page itself, the nearest first: a list that a second key chooses from counts once.
+    pub(crate) fn verbs(&self) -> impl Iterator<Item = Verb> {
+        self.offers.0.iter().map(|offer| offer.verb)
+    }
+
+    /// The action as a button that a screen reader calls `name`, showing `face` and then its first key. `None` where the
+    /// page does not have the action.
+    pub(crate) fn faced(
+        &self,
+        verb: Verb,
+        name: String,
+        mut face: Vec<Node<Never>>,
+    ) -> Option<Node<M>> {
+        let offer = self.offers.at(verb)?;
+        let key = offer.keys.first();
+        face.extend(key.map(|key| view! { Span "key" [key.keycap()] }));
+        Some(self.drawn(&[], offer, Shows::drawn(name, face), When::Release))
+    }
+
+    /// [`Keys::faced`] with the action's own words.
+    pub(crate) fn keyed(&self, verb: Verb) -> Option<Node<M>> {
+        let words = view! { Span [verb.says] };
+        self.faced(verb, verb.says.into(), vec![words])
+    }
+
     /// Every action, the nearest first. Each has the keys that are heard for it now, as a palette or a menu shows it.
     #[must_use]
     pub fn rows(&self) -> Vec<Row<'_, M>> {

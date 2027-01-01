@@ -4,7 +4,7 @@
 use partnames::Node;
 
 use crate::{
-    action_sheet, button, checkbox, choice, code, disclosure, field, film, home, instant, item,
+    action_sheet, bottom, button, checkbox, choice, code, disclosure, field, film, home, instant, item,
     label, layout, lists, mention, offers, scale, senses, sentence, sheet, shell, talk, toggle,
     topline, unfolds,
 };
@@ -49,6 +49,7 @@ pub fn all() -> Vec<Catalogued> {
         checkbox::catalogue(),
         choice::catalogue(),
         home::catalogue(),
+        bottom::catalogue(),
         field::catalogue(),
         field::entries(),
         instant::catalogue(),
