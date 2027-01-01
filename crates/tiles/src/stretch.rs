@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use super::act::Between;
 use super::desktop::Desktop;
-use super::divider::{Divider, Divides, Drawn, ROUNDED, Still};
+use super::divider::{Divider, Divides, Drawn, Still, enough};
 use super::layout::has_room;
 use super::measures::Measures;
 use super::page::Home;
@@ -144,7 +144,7 @@ impl<P: Home> Stretch<'_, P> {
         let have = |least: &dyn Fn(usize) -> Px| {
             [i - 1, i].into_iter().all(|i| {
                 let page = run.page(i, self.m.divider);
-                page.end - page.start + ROUNDED >= least(run.first + i)
+                enough(page.end - page.start, least(run.first + i))
             })
         };
         match self.between(run.first + i - 1) {
@@ -154,8 +154,9 @@ impl<P: Home> Stretch<'_, P> {
         }
     }
 
-    /// The bar of the page that waits next to `run` on `side`, where both it and the page beside it
-    /// would have the smallest size with the line in the middle.
+    /// The bar of the page that waits next to `run` on `side`, where it and the page beside it would
+    /// both have the smallest size: with the line in the middle, or, where a person sent the line to
+    /// its end, with the line anywhere, so that they can take that back.
     fn waits(&self, run: &Run, body: Rect, side: Side, around: [bool; 2]) -> Option<Divider<P>> {
         let axis = self.axis;
         let last = run.count() - 1;
@@ -181,10 +182,16 @@ impl<P: Home> Stretch<'_, P> {
         if second == 0 || second == self.pages.len() {
             return None;
         }
-        let middle = room.start + Place::HALF.along(room.end - room.start);
-        let rect = body.part(axis, sides.start, sides.end);
-        let tight = self.m.tight.length(axis);
-        has_room(rect, axis, middle, self.m.divider, tight).then(|| {
+        let gaps = gaps(self.m, axis);
+        let stands = match self.between(second - 1) {
+            Line::End => enough(gaps.half(&sides), gaps.tight),
+            Line::Free | Line::Put(_) => {
+                let middle = room.start + Place::HALF.along(room.end - room.start);
+                let rect = body.part(axis, sides.start, sides.end);
+                has_room(rect, axis, middle, gaps.divider, gaps.tight)
+            }
+        };
+        stands.then(|| {
             bar(Bar {
                 axis,
                 waits: side,
@@ -203,8 +210,7 @@ impl<P: Home> Stretch<'_, P> {
         let (axis, gaps) = (self.axis, gaps(self.m, self.axis));
         let (before, after) = gaps.divider.halves();
         let at = run.edges[i];
-        let first = run.page(i - 1, gaps.divider).start + gaps.tight + before;
-        let second = run.page(i, gaps.divider).end - gaps.tight - after;
+        let sides = run.page(i - 1, gaps.divider).start..run.page(i, gaps.divider).end;
         let own = self.weights(run.first + i - 1);
         let inside = [
             self.still(run, i - 1, Side::Second, (own.0, own.0 + own.1)),
@@ -216,7 +222,7 @@ impl<P: Home> Stretch<'_, P> {
             line: self.name(run.first + i),
             drawn: Drawn::Between,
             at,
-            range: first..second,
+            range: gaps.places(sides),
             room: run.edges[i - 1]..run.edges[i + 1],
             still: inside.concat(),
             gaps,

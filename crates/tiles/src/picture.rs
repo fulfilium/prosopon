@@ -194,8 +194,7 @@ pub(crate) struct Bar<'m, P> {
 
 /// The grey bar of a line at its end. Each window that shows it says where.
 pub(crate) fn bar<P>(bar: Bar<'_, P>) -> Divider<P> {
-    let tight = bar.m.tight.length(bar.axis);
-    let (before, after) = bar.m.divider.halves();
+    let gaps = gaps(bar.m, bar.axis);
     let at = match bar.waits {
         Side::First => bar.room.start,
         Side::Second => bar.room.end,
@@ -206,10 +205,10 @@ pub(crate) fn bar<P>(bar: Bar<'_, P>) -> Divider<P> {
         line: bar.line,
         drawn: Drawn::Waits(bar.waits),
         at,
-        range: bar.sides.start + tight + before..bar.sides.end - tight - after,
+        range: gaps.places(bar.sides),
         room: bar.room,
         still: bar.still,
-        gaps: gaps(bar.m, bar.axis),
+        gaps,
     }
 }
 

@@ -9,7 +9,8 @@
 
 use std::fmt;
 
-use crate::node::{Attr, Element, Node, On, Picked, Place};
+use crate::finger::{Finger, Phase};
+use crate::node::{Attr, Element, Moment, Node, On, Picked, Place};
 use crate::paint::Painter;
 use crate::patch::Patch;
 use crate::program::Program;
@@ -135,6 +136,20 @@ fn samples<M>(on: On, e: &Element<M>) -> Vec<String> {
             })
             .to_vec(),
         On::Stroke => Stroke::each().map(|s| Struck::once(s).print()).collect(),
+        On::Fingers => [Phase::Landed, Phase::Moved, Phase::Lifted, Phase::Lost]
+            .map(|phase| {
+                Finger {
+                    id: 0,
+                    phase,
+                    x: 1,
+                    y: 1,
+                    wide: 2,
+                    high: 2,
+                    moment: Moment(0),
+                }
+                .print()
+            })
+            .to_vec(),
         On::Files => vec![Picked::print(&[Picked {
             media: "text/plain".to_owned(),
             base64: String::new(),

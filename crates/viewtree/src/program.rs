@@ -437,7 +437,7 @@ impl<P: Program> Runtime<P> {
     where
         P::Model: Clone,
     {
-        let msg = self.painter.message(id, on, words)?;
+        let msg = self.painter.hear(id, on, words)?;
         Some(self.own(msg))
     }
 }

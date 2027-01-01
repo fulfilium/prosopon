@@ -18,6 +18,7 @@
 import type { Answer, Area, Drawing, Drawn, Followed, Front, HomeStands, Line, Name, Point, Press, Step, Touch, Window as Shows } from "../wire/generated/tileshost"
 import names from "./names"
 import placing from "./placing"
+import { fingers } from "./press"
 import scroll from "./scroll"
 import soon from "./soon"
 
@@ -585,7 +586,7 @@ export namespace tiles {
     })
 
     // The place of `p` in the frame of the drawing.
-    const placeAt = (p: PointerEvent): Point => {
+    const placeAt = (p: Pick<MouseEvent, "clientX" | "clientY">): Point => {
       const box = view.getBoundingClientRect()
       const px = (at: number): number => Math.round((at * 16) / rem())
       return { x: px(p.clientX - box.left), y: px(p.clientY - box.top) }
@@ -619,7 +620,7 @@ export namespace tiles {
       if (t.mounted.type === "Waiting") void t.mounted.load.then(loaded => settle(t, loaded))
     }
 
-    // The pointer that holds a line. The layer has it and not the line, whose element may go while it is dragged.
+    // The finger that holds a line. The layer has it and not the line, whose element may go while it is dragged.
     let finger: number | null = null
     const lineAt = (e: Event): string | undefined => {
       const at = e.target instanceof Element ? e.target.closest(names.at(".tileline")) : null
@@ -635,28 +636,24 @@ export namespace tiles {
       finger = null
       window.removeEventListener("keydown", escape, true)
     }
-    lines.addEventListener("pointerdown", p => {
-      const on = lineAt(p)
-      if (p.button !== 0 || finger !== null || on === undefined || !touch({ type: "Down", on, at: placeAt(p) })) return
+    const unheard = fingers(target => (lines.contains(target) ? lines : null), landed => {
+      const on = lineAt(landed.event)
+      if (finger !== null || on === undefined || !touch({ type: "Down", on, at: placeAt(landed) })) return null
       // No text is selected while the line is dragged.
-      p.preventDefault()
-      finger = p.pointerId
+      landed.event.preventDefault()
+      finger = landed.id
       for (const t of live) if (t.shown === "Drawn") pressed.set(t, standing(t, lone()))
-      lines.setPointerCapture(p.pointerId)
       window.addEventListener("keydown", escape, true)
+      // Escape gives the line up with the finger still down.
+      return {
+        move: at => void (finger === landed.id && touch({ type: "Move", at: placeAt(at) })),
+        end: how => {
+          if (finger !== landed.id) return
+          free()
+          touch({ type: how === "Lifted" ? "Up" : "Lost" })
+        },
+      }
     })
-    lines.addEventListener("pointermove", p => void (p.pointerId === finger && touch({ type: "Move", at: placeAt(p) })))
-    lines.addEventListener("pointerup", p => {
-      if (p.pointerId !== finger) return
-      free()
-      touch({ type: "Up" })
-    })
-    for (const lost of ["pointercancel", "lostpointercapture"] as const)
-      lines.addEventListener(lost, p => {
-        if (p.pointerId !== finger) return
-        free()
-        touch({ type: "Lost" })
-      })
     lines.addEventListener("keydown", k => {
       const on = lineAt(k)
       if (on === undefined || k.ctrlKey || k.metaKey || k.altKey) return
@@ -904,6 +901,7 @@ export namespace tiles {
         counted()
       },
       destroy: () => {
+        unheard()
         latest += 1
         state = { type: "Waiting" }
         unmount()

@@ -16,8 +16,9 @@ pub struct Divider<P> {
     pub drawn: Drawn,
     /// Where it is, along `axis`.
     pub at: Px,
-    /// Where it may be put, with every side at the smallest size or more. Where a window has another
-    /// line between two pages of the same kinds, that one moves too, and this holds for neither.
+    /// Where it may be put, with every side at the smallest size or more, or at half of what the two have where that
+    /// is less. Where a window has another line between two pages of the same kinds, that one moves too, and this
+    /// holds for neither.
     pub range: Range<Px>,
     /// What it divides, along `axis`.
     pub(crate) room: Range<Px>,
@@ -35,7 +36,12 @@ pub enum Drawn {
 
 /// What a page may have less than its least length: the parts of three pages are rounded one after
 /// another, which can take a pixel.
-pub(crate) const ROUNDED: Px = Px(1);
+const ROUNDED: Px = Px(1);
+
+/// Whether a page of `len` stands where it must have `least`.
+pub(crate) fn enough(len: Px, least: Px) -> bool {
+    len + ROUNDED >= least
+}
 
 /// A line that runs the same way inside a side, whose room ends at the moved line.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,6 +70,21 @@ pub(crate) struct Gaps {
     pub tight: Px,
 }
 
+impl Gaps {
+    /// The most that both sides of a line in `sides` can have.
+    pub(crate) fn half(self, sides: &Range<Px>) -> Px {
+        (sides.end - sides.start - self.divider).halves().0
+    }
+
+    /// Where a line in `sides` may be put: each side keeps `tight`, or half of what the two have
+    /// where that is less.
+    pub(crate) fn places(self, sides: Range<Px>) -> Range<Px> {
+        let keeps = self.tight.min(self.half(&sides));
+        let (before, after) = self.divider.halves();
+        sides.start + keeps + before..sides.end - keeps - after
+    }
+}
+
 /// What a person does with a line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pull {
@@ -77,7 +98,8 @@ pub enum Pull {
     Start,
     /// To the end of its range.
     End,
-    /// To the notch after it, and from the last to the first. A line at its end goes to the middle.
+    /// To the notch after it, and from the last to the first. A line at its end goes to the middle,
+    /// or as near it as both sides stand.
     Round,
     /// This side out of sight.
     Off(Side),
@@ -96,7 +118,15 @@ impl<P: Clone> Divider<P> {
             Pull::Start => self.placed(self.range.start)?,
             Pull::End => self.placed(self.range.end)?,
             Pull::Round => match self.drawn {
-                Drawn::Waits(_) => To::Place(Place::HALF),
+                Drawn::Waits(_) => {
+                    let middle = self.drawn_at(Place::HALF);
+                    let at = middle.max(self.range.start).min(self.range.end);
+                    To::Place(if at == middle {
+                        Place::HALF
+                    } else {
+                        self.place(at)
+                    })
+                }
                 Drawn::Between => {
                     let notches = self.notches();
                     let next = notches.iter().find(|n| n.0 > self.at);
@@ -196,18 +226,19 @@ impl<P: Clone> Divider<P> {
                 Side::First => s.at - before - edge,
                 Side::Second => edge - (s.at + after),
             };
-            (side >= s.divides.least(self.gaps.tight)).then(|| (s.line.clone(), s.place(edge, has)))
+            let stands = s.divides.stands(side, self.gaps.tight);
+            stands.then(|| (s.line.clone(), s.place(edge, has)))
         });
         still.collect()
     }
 }
 
 impl Divides {
-    /// The least length of a side of the line, where `tight` is that of a window.
-    fn least(&self, tight: Px) -> Px {
+    /// Whether a side of the line with `len` stands, where `tight` is the least of a window.
+    fn stands(&self, len: Px, tight: Px) -> bool {
         match self {
-            Divides::Split(_) => tight,
-            Divides::Pages { .. } => tight - ROUNDED,
+            Divides::Split(_) => len >= tight,
+            Divides::Pages { .. } => enough(len, tight),
         }
     }
 }
