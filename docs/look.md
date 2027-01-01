@@ -653,14 +653,14 @@ name of its role. `tokens_css` writes those as custom properties, `tokens_typ` a
 | Already there | the grounds, and the way `readable` walks a tone until it passes on all of them |
 | Law | the three above |
 | By construction | a seventh kind is not a value; the colours of a look and of its sheet cannot differ, because the sheet is written from them |
-| What goes | the balancing pole's `--thought`, the literal colours of the source field's paper and problems and of the viewer's failure and list, and in an application its copy of the look's values |
+| What goes | the balancing pole's `--thought`, the literal colours of the source field's problems and of the viewer's failure and list, and in an application its copy of the look's values |
 | Language | none: six numbers and one walk |
 | Rule now said once | what a kind's colour is, which each program decided for itself |
 | What an author writes | `var(--kind-2)`, `ink("--kind-2")`, `light.kind-2` or `palette(&PLAIN, Theme::Light).kinds.get(1)` |
 
 ### What the person sees
 
-No new state and no new words. The balancing pole's thought, the source field's paper and problems and the viewer's
+No new state and no new words. The balancing pole's thought, the source field's problems and the viewer's
 failure have the colours of their page's look, by day and by night; the viewer's list is drawn once, in the day's. A
 person tells the lines of a chart apart by their lightness as well as their hue, and reads their names where a program
 writes them.
@@ -668,6 +668,8 @@ writes them.
 ### Order of the work
 
 The design, the roles with their laws, the reading in Rust and Typst, and then the pages that had colours of their own.
+
+The source field's paper stays white by day and by night: it lies under a typeset document whose ink is black.
 
 ### Drawn
 
