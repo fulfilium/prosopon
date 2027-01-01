@@ -755,7 +755,7 @@ export namespace tiles {
       const focus = leads ? m.drawing().open.find(n => n.at === "Focus")?.page : undefined
       const again = retry(t => t.page === focus)
       if (stepped === null && !again) return
-      await go(false, stepped?.entry === "Back")
+      await go(false)
       const blinks = live.find(t => t.page === stepped?.blinks && t.shown === "Drawn")
       if (blinks !== undefined) blink(blinks.root)
     }
@@ -770,7 +770,7 @@ export namespace tiles {
     }
 
     // The browser is at an entry: the first, one it went to, or one that it or a person made of an address.
-    const arrive = async (fresh: boolean, again: boolean): Promise<readonly HTMLElement[]> => {
+    const arrive = async (fresh: boolean): Promise<readonly HTMLElement[]> => {
       const m = await opened
       const here = history.state
       const before = here === null && state.type === "Tiles" ? state.address : beforeOf(here)
@@ -782,7 +782,7 @@ export namespace tiles {
       const asked = location.href
       if (drawing === null) await spec.ready?.()
       if (location.href === asked) enter("replaceState", before, front, address)
-      const made = go(fresh, again)
+      const made = go(fresh)
       putRight()
       return made
     }
@@ -805,11 +805,12 @@ export namespace tiles {
       k.preventDefault()
       t.root.scrollBy({ top: down ? ARROW : -ARROW })
     })
-    // The host puts each page back where it stood. The browser's own restoration comes after it, and would undo the room
-    // that a page makes at its head for a sentence (`floor.ts`).
+    // The host puts each page that it still holds back where it stood, and a page it mounts again opens at its top. The
+    // browser's own restoration comes after the host's, and would undo the room that a page makes at its head for a
+    // sentence (`floor.ts`).
     history.scrollRestoration = "manual"
     window.addEventListener("popstate", () => {
-      if (coming === null) return void arrive(false, true)
+      if (coming === null) return void arrive(false)
       const { pop } = coming
       coming = null
       if (state.type === "Tiles") {
@@ -820,13 +821,13 @@ export namespace tiles {
       pop()
     })
 
-    // Draws what the circuit says now. `fresh` mounts every page again; `again` leaves a page drawn alone where the log puts
-    // it rather than at its top. Answers the pages drawn anew.
-    const go = async (fresh: boolean, again: boolean): Promise<readonly HTMLElement[]> => {
+    // Draws what the circuit says now. `fresh` mounts every page again. A page mounted to be drawn alone opens at its top,
+    // whatever step led to it. Answers the pages drawn anew.
+    const go = async (fresh: boolean): Promise<readonly HTMLElement[]> => {
       const mine = ++goes
       going = true
       try {
-        return await went(fresh, again)
+        return await went(fresh)
       } finally {
         if (mine === goes) {
           going = false
@@ -835,7 +836,7 @@ export namespace tiles {
       }
     }
 
-    const went = async (fresh: boolean, again: boolean): Promise<readonly HTMLElement[]> => {
+    const went = async (fresh: boolean): Promise<readonly HTMLElement[]> => {
       // Here, where a press, a move of the history and a room that moved draw too: none of them draws before the first.
       if (drawing === null) await spec.ready?.()
       const turn = ++latest
@@ -865,7 +866,7 @@ export namespace tiles {
         if (turn !== latest) return []
         settle(t, page)
       }
-      if (!again && lone() && made.length > 0) window.scrollTo(0, 0)
+      if (lone() && made.length > 0) window.scrollTo(0, 0)
       moved()
       return made.map(t => t.root)
     }
@@ -874,7 +875,7 @@ export namespace tiles {
     const resized = async (): Promise<void> => {
       if (state.type !== "Tiles") return
       const now = roomOf()
-      if (now.w !== room.w || now.h !== room.h || now.home !== room.home) await go(false, true)
+      if (now.w !== room.w || now.h !== room.h || now.home !== room.home) await go(false)
     }
 
     let sizing = 0
@@ -891,7 +892,7 @@ export namespace tiles {
     window.addEventListener("resize", putRight)
 
     return {
-      arrive: fresh => arrive(fresh, fresh),
+      arrive,
       step: did => step(did, true),
       press: lead,
       open: page => lead({ type: "Open", page }),

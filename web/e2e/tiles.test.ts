@@ -842,3 +842,33 @@ app.scene("at 1440 px a list read half way keeps its line when a window opens be
   assert.equal(await walk(SENTENCE), walked);
   await app.page.viewport(...WIDE);
 });
+
+app.scene("at 390 px a page that Back or Forward mounts again, drawn alone, opens at its top", async () => {
+  await app.page.viewport(390, 300);
+  const top = async (title: string): Promise<void> => {
+    await shows(title);
+    await tiledIs(false);
+    await app.page.waitFor(`scrollY === 0`);
+  };
+  const scrolled = async (y: number): Promise<void> => {
+    await app.page.evaluate(`scrollTo(0, ${y}); true`);
+    assert.equal(await app.page.evaluate(`scrollY`), y, "the page scrolls");
+  };
+  await open("/todos/");
+  await shows("Todos");
+  await scrolled(150);
+  await follow(TODO);
+  await top(TODO);
+  // After a reload the host holds the drawn page alone.
+  await app.page.reload();
+  await app.page.waitFor(DRAWN);
+  await scrolled(60);
+  await go("back");
+  await top("Todos");
+  await app.page.reload();
+  await app.page.waitFor(DRAWN);
+  await scrolled(150);
+  await go("forward");
+  await top(TODO);
+  await app.page.viewport(...WIDE);
+});
