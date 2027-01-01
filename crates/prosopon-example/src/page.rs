@@ -159,7 +159,7 @@ impl Expresses for Example {
     }
 }
 
-/// The count of the tasks added is read from another in both cases.
+/// The count of the tasks added is read from the office, whatever stands beside the page.
 fn replica(flags: &Flags) -> StateReplica {
     StateReplica {
         store: flags.store(),

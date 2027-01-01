@@ -1163,6 +1163,47 @@ fn an_office_has_its_own_writes_again_and_what_they_rest_on() {
         assert_eq!(again.verdict(&name), Some(Verdict::Takes));
     }
     assert_eq!(asked.take(), BTreeMap::new());
+
+    // A page that opens with no server has that answer noted, and posts nothing. An office that comes back again gets
+    // the writes from it all the same.
+    let given = page.letters().expect("read").remove(&Holder::Device);
+    let Some(Gives::Device(given)) = given else {
+        panic!("the device is given what to keep");
+    };
+    let things = given.into_iter().filter_map(|given| match given {
+        Given::Root(root) => Some(root.thing),
+        Given::Unsigned(_) | Given::Replace { .. } => None,
+    });
+    let device = Device::Lasting {
+        things: things.collect(),
+    };
+    let mut next = Shelf::<Notes<false>, Signed, Server>::kept(
+        &Notes::<false>::vocabulary(),
+        writer('b'),
+        &genesis_named("notes").expect("begins"),
+        &device,
+    )
+    .expect("opens");
+    let letter = |page: &Shelf<Notes<false>, Signed, Server>| {
+        let letter = page.letters().expect("read").remove(&server());
+        let Some(Gives::Server(letter)) = letter else {
+            panic!("a letter to the server");
+        };
+        letter
+    };
+    assert_eq!(letter(&next).0.prints, Vec::<String>::new());
+    let mut again = desk("notes", &asked, no());
+    again.restore(&backup).expect("reads");
+    for _ in 0..2 {
+        let sent = json!({ "letter": letter(&next), "needs": Needs::everything() });
+        let sent = Sent::read(sent.to_string().as_bytes()).expect("reads");
+        again.receive(&(), sent.prints().to_vec()).expect("takes");
+        let answer = again.answer(&sent).expect("answers");
+        next.join(&server(), &Says::Server(answer)).expect("joins");
+    }
+    for name in [first, own] {
+        assert_eq!(again.verdict(&name), Some(Verdict::Takes));
+    }
 }
 
 /// One key runs two stores. Neither takes what the other wrote, and its pages go on opening.
