@@ -2,8 +2,8 @@
 // program of that crate, and so is the bar. The address is kept in the URL's fragment, so a reload of this static page
 // opens the same desktop. It reaches the framework alone.
 
-import leaving from "../prosopon/leaving"
 import names from "../prosopon/names"
+import device from "../prosopon/device"
 import effects from "../prosopon/effects"
 import plain from "../prosopon/plain"
 import tiles from "../prosopon/tiles"
@@ -11,7 +11,8 @@ import toast from "../prosopon/toast"
 import init, { BarPage, CalendarPage, Desk, InboxPage, MailPage, SecretaryPage, SettingsPage, TodosPage, running_kept } from "./tiles.js"
 import type { Does, Leaf } from "./tiles.js"
 
-await init({ module_or_path: new URL("./tiles_bg.wasm", import.meta.url) })
+// What a person typed and did not send is kept on this device as the pages' own facts.
+const [kept] = await Promise.all([device.open("prosopon-tiles"), init({ module_or_path: new URL("./tiles_bg.wasm", import.meta.url) })])
 
 const view = document.getElementById("view")
 const layers = document.getElementById("layers")
@@ -38,61 +39,6 @@ document.body.append(box)
 const notices = toast.host({ box: () => box, now: () => performance.now(), changed: () => {} })
 window.addEventListener("online", () => notices.aside("Back online."))
 
-// What a talk's page stands at its foot: the line for writes kept on this device and the handle that opens a composer.
-// The bar is the window's, in `index.html`.
-const foot = (root: HTMLElement): (() => void) => {
-  const handle = text("button", "Write a comment")
-  handle.className = "handle"
-  handle.dataset["foot"] = "dock"
-  const line = document.createElement("div")
-  line.className = names.of("pinned")
-  line.dataset["foot"] = "line"
-  line.append(text("p", "Offline. Writes are kept on this device."))
-  // Each takes back a notice of the note, whose Undo would open a composer for a talk that is gone.
-  const withdraws: (() => void)[] = []
-  let sheet: HTMLElement | null = null
-  const close = (): void => {
-    if (sheet !== null) leaving.leave(sheet)
-    sheet = null
-  }
-  const open = (draft: string): void => {
-    close()
-    sheet = composer(draft, close, words => {
-      // A refusal leaves the sheet and its words as they are.
-      if (words.trim() === "") return void withdraws.push(notices.act("Refused: the comment is empty.", undefined, handle))
-      close()
-      // Undo takes the comment back into the composer.
-      withdraws.push(notices.act("Comment kept on this device.", { label: "Undo", onClick: () => open(words), lasts: 60_000 }, handle))
-    })
-    layers.append(sheet)
-  }
-  handle.addEventListener("click", () => open(""))
-  root.append(handle, line)
-  return () => {
-    withdraws.forEach(withdraw => withdraw())
-    ;[handle, line, sheet].forEach(e => e?.remove())
-  }
-}
-
-const composer = (draft: string, close: () => void, send: (words: string) => void): HTMLElement => {
-  const layer = document.createElement("div")
-  layer.className = names.of("sheet-layer")
-  const scrim = Object.assign(document.createElement("div"), { className: names.of("scrim") })
-  scrim.addEventListener("click", close)
-  const sheet = Object.assign(document.createElement("div"), { className: names.of("sheet"), role: "dialog", ariaLabel: "A comment" })
-  sheet.dataset["foot"] = "sheet"
-  const body = Object.assign(document.createElement("div"), { className: "composer" })
-  const words = Object.assign(document.createElement("textarea"), { ariaLabel: "Comment", value: draft })
-  const post = text("button", "Post")
-  post.addEventListener("click", () => send(words.value))
-  const cancel = text("button", "Cancel")
-  cancel.addEventListener("click", close)
-  body.append(words, post, cancel)
-  sheet.append(body)
-  layer.append(scrim, sheet)
-  return layer
-}
-
 // The desktop is kept on this device with what its pages say, so a reload has both.
 const KEPT = "prosopon-tiles"
 const desk = new Desk(localStorage.getItem(KEPT) ?? undefined)
@@ -106,7 +52,7 @@ const changed = (): void => {
 
 // A press on a button of a page or of the bar, which the desk performs.
 const post = async (path: string, body: unknown): Promise<ReturnType<typeof effects.done>> => {
-  if (path === "/story") desk.wished(JSON.stringify(body))
+  if (path === "/story") desk.asked(JSON.stringify(body))
   else {
     const does = body as Does
     if (does.type === "Done") desk.done(does.todo)
@@ -127,26 +73,28 @@ const APPLICATIONS = {
   Settings: { Page: SettingsPage, around: beside },
 } as const
 
-// A page is the program of its application, in an element of its own beside what stands at the foot of a talk.
+// A page is the program of its application, in an element of its own.
 const page = (leaf: Leaf, { box, place }: tiles.Mount<Leaf>) => (root: HTMLElement): tiles.Mounted => {
   const body = document.createElement("div")
   root.append(body)
   const { Page, around } = APPLICATIONS[leaf.type]
   // The page's own address: the desktop's without the application's name.
   const own = place.page().slice(leaf.type.length + 1)
+  // The todos' page is told its address; the others, which may be written in, what the device held too.
+  const flags = leaf.type === "Todos" ? own : [own, kept.held]
   const mounted = plain.mount({
     page: "tiles",
     root: body,
     make: flags => new Page(flags),
-    flags: () => JSON.stringify(own),
+    flags: () => JSON.stringify(flags),
     surroundings: { input: () => ({ type: "Context", ...(around(place.page()) as object) }), hear: [place.hear, hear] },
     ports: { post },
+    device: kept,
+    listen: (slot, source, send) => (source.type === "Device" ? kept.listen(slot, send) : () => {}),
     box,
   })
-  const standing = place.page().startsWith("/secretary/talk/") ? foot(root) : () => {}
   return {
     destroy: () => {
-      standing()
       mounted.destroy()
       body.remove()
     },

@@ -345,6 +345,22 @@ impl Story {
         self.talks.iter().find(|talk| talk.about == about)
     }
 
+    /// The person wrote `words` in the talk about `about`.
+    pub fn said(&mut self, about: About, words: &str) {
+        self.exchange(about, said(true, words), said(false, "I have noted that."));
+    }
+
+    /// A line of the person's and the secretary's answer to it, in the talk about `about`, which begins with a greeting.
+    fn exchange(&mut self, about: About, mine: Say, reply: Say) {
+        match self.talks.iter_mut().find(|talk| talk.about == about) {
+            Some(talk) => talk.says.extend([mine, reply]),
+            None => self.talks.push(Talk {
+                about,
+                says: vec![said(false, GREETING), mine, reply],
+            }),
+        }
+    }
+
     /// What is wished of the talk about `about`, and the secretary's answer. Answers the todos it changed.
     pub fn wished(&mut self, about: About, wish: Wish) -> Vec<u8> {
         let next = u8::try_from(self.todos.len()).ok();
@@ -401,13 +417,7 @@ impl Story {
             ..said(false, answer)
         };
         let mine = said(true, wish.words());
-        match self.talks.iter_mut().find(|talk| talk.about == about) {
-            Some(talk) => talk.says.extend([mine, reply]),
-            None => self.talks.push(Talk {
-                about,
-                says: vec![said(false, GREETING), mine, reply],
-            }),
-        }
+        self.exchange(about, mine, reply);
         changed
     }
 

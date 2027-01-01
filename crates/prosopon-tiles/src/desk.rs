@@ -11,7 +11,7 @@ use crate::apps::{
 };
 use crate::screen::Screen;
 use crate::story::{About, BRIEF, DAYS, LETTERS, SETTINGS, Story, event_of};
-use crate::views::{Around, Wished};
+use crate::views::{Around, Asked};
 
 /// The lengths of the demo's desktop, in pixels at the 16px root.
 const RULES: Rules = Rules {
@@ -279,13 +279,21 @@ impl Desk {
         self.stage.pressed(&take_out(&focus))
     }
 
-    /// A wish of a talk's page.
-    pub fn wished(&mut self, wished: &Wished) -> Vec<String> {
-        let changed = self.story.wished(wished.about, wished.wish);
-        changed
-            .into_iter()
-            .map(|n| Screen::from(TodoPage::Todo(n)).print())
-            .collect()
+    /// What the page of a talk asks. Answers the addresses of the pages it changed.
+    pub fn asked(&mut self, asked: &Asked) -> Vec<String> {
+        match asked {
+            &Asked::Wish { about, wish } => {
+                let changed = self.story.wished(about, wish);
+                changed
+                    .into_iter()
+                    .map(|n| Screen::from(TodoPage::Todo(n)).print())
+                    .collect()
+            }
+            Asked::Say { about, words } => {
+                self.story.said(*about, words);
+                Vec::new()
+            }
+        }
     }
 
     /// "Done" or "Not done" on the bar.

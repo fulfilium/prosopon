@@ -6,6 +6,7 @@
 mod apps;
 mod bar;
 mod desk;
+mod drafts;
 mod screen;
 mod story;
 mod views;

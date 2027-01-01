@@ -30,3 +30,6 @@ wasm-bindgen = "=0.2.127"
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

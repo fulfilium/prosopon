@@ -35,8 +35,8 @@ export class Desk {
   around_todo(address: string): string
   /** `desk::Beside`, what the bar is told. */
   beside(): string
-  /** A talk page's `views::Wished` in, the addresses of the pages it changed out. */
-  wished(body: string): string
+  /** A talk page's `views::Asked` in, the addresses of the pages it changed out. */
+  asked(body: string): string
   done(todo: number): void
   /** A `Step | null` out. */
   take_out(): string
@@ -45,7 +45,7 @@ export class Desk {
   free(): void
 }
 
-/** The pages of the applications; the flags of each are JSON of the page's own address. */
+/** The pages of the applications. The flags of `TodosPage` are JSON of the page's own address, of the others `[address, Device]`. */
 export class TodosPage extends Program {}
 export class InboxPage extends Program {}
 export class MailPage extends Program {}

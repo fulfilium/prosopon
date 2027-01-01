@@ -2,16 +2,21 @@
 //! print; a mention of another application is data (`story`).
 
 use std::marker::PhantomData;
+use std::num::NonZeroU8;
 
-use components::{Back, Go, Telling, Title, button, column, item, page, rows, sentence};
+use components::{
+    Back, Body, Field, Go, Typed, Telling, Title, Unkeyed, Write, button, column, item, page, rows,
+    sentence,
+};
 use prodrome_json::FromJson;
-use prosopon::Never;
+use prosopon::{Device, Facts, Keeping, Never, Thing, ToastKind};
 use prosopon_todos::Mention;
 use serde::Serialize;
 use tiles::{Address, Application, named};
 use viewtree::asks::Handle;
 use viewtree::gap::Mark;
 use viewtree::host::Hosted;
+use viewtree::subs::Subs;
 use viewtree::{Node, Program};
 
 use crate::apps::calendar::Calendar;
@@ -19,6 +24,7 @@ use crate::apps::inbox::Inbox;
 use crate::apps::mail::Mail;
 use crate::apps::secretary::Secretary;
 use crate::apps::settings::Settings;
+use crate::drafts::Drafts;
 use crate::story::{About, BRIEF, CARDS, DAYS, GREETING, LETTERS, SETTINGS, Story, Wish, event_of};
 
 /// What the desktop says to each page.
@@ -31,20 +37,28 @@ pub struct Around {
 
 /// What the page of a talk asks of the desk.
 #[derive(Debug, Clone, Serialize, serde::Deserialize)]
-pub struct Wished {
-    pub about: About,
-    pub wish: Wish,
+#[serde(tag = "type")]
+pub enum Asked {
+    Wish { about: About, wish: Wish },
+    Say { about: About, words: String },
 }
 
 #[derive(Debug, Clone)]
 pub enum Msg {
     Around(Around),
     Wish(About, Wish),
-    /// The desk answered a wish; what it changed comes with the next `Around`.
+    /// The words in the field of the page's talk.
+    Typed(Typed),
+    /// The words in the field are sent.
+    Send(About),
+    /// The device holds more than it did: another tab, or this document before the page was mounted.
+    Changed(Vec<Thing>),
+    Kept(Keeping),
+    /// The desk answered; what it changed comes with the next `Around`.
     Sent,
 }
 
-/// The ask of the one thing that is sent.
+/// The ask of everything that is answered.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Sent {
     Sent,
@@ -52,24 +66,38 @@ pub enum Sent {
 
 viewtree::kinded!(Sent: Sent);
 
-pub type Effect = prosopon::Effect<Sent, Wished, Never>;
+pub type Effect = prosopon::Effect<Sent, Asked, Never>;
+type Slot = prosopon::Slot<Never, Sent, Sent>;
+
+#[derive(Clone)]
+pub struct Model<P> {
+    page: P,
+    around: Around,
+    drafts: Drafts,
+}
 
 /// A page that the program [`Reader`] draws.
 pub trait Drawn: Address + Application + Clone + prodrome_json::FromJson + 'static {
-    fn view(&self, around: &Around) -> Node<Msg>;
+    /// The talk the page is, which is written in.
+    fn talk(&self) -> Option<About> {
+        None
+    }
+    /// `words` are those of the field of a talk.
+    fn view(&self, around: &Around, words: &str) -> Node<Msg>;
 }
 
 pub struct Reader<P>(PhantomData<P>);
 
 impl<P: Drawn> Program for Reader<P> {
-    type Model = (P, Around);
+    type Model = Model<P>;
     type Msg = Msg;
     type Effect = Effect;
-    type Flags = P;
-    type Slot = prosopon::Slot<Never, Sent, Never>;
-    type Sub = viewtree::node::Never;
+    /// Which page it is, and what the device held when the document opened.
+    type Flags = (P, Device);
+    type Slot = Slot;
+    type Sub = prosopon::Sub<Never>;
 
-    fn init(page: P) -> ((P, Around), Vec<Effect>) {
+    fn init((page, device): (P, Device)) -> (Model<P>, Vec<Effect>) {
         let around = Around {
             story: Story {
                 todos: Vec::new(),
@@ -77,59 +105,103 @@ impl<P: Drawn> Program for Reader<P> {
             },
             open: Vec::new(),
         };
-        ((page, around), Vec::new())
+        let drafts = Drafts::of(device.things());
+        let model = Model {
+            page,
+            around,
+            drafts,
+        };
+        (model, Vec::new())
     }
 
-    fn update(model: &mut (P, Around), msg: Msg) -> Vec<Effect> {
+    fn update(model: &mut Model<P>, msg: Msg) -> Vec<Effect> {
+        let at = model.page.print();
         match msg {
-            Msg::Around(around) => model.1 = around,
-            Msg::Wish(about, wish) => {
-                return vec![prosopon::Effect::Post {
-                    ask: Sent::Sent,
-                    path: "/story".into(),
-                    body: Wished { about, wish },
+            Msg::Around(around) => model.around = around,
+            Msg::Wish(about, wish) => return vec![post(Asked::Wish { about, wish })],
+            Msg::Typed(typed) => return vec![keep(model.drafts.typed(&at, typed.0))],
+            Msg::Send(about) => {
+                let words = model.drafts.words(&at).trim().to_owned();
+                let cleared = keep(model.drafts.typed(&at, String::new()));
+                return vec![cleared, post(Asked::Say { about, words })];
+            }
+            Msg::Changed(things) => {
+                let held = std::mem::take(&mut model.drafts);
+                model.drafts = held.join(Drafts::of(&things));
+            }
+            Msg::Kept(Keeping::Unkept(_)) => {
+                return vec![prosopon::Effect::Toast {
+                    words: "Not kept on this device.".into(),
+                    kind: ToastKind::Error,
                 }];
             }
-            Msg::Sent => {}
+            Msg::Kept(Keeping::Kept) | Msg::Sent => {}
         }
         Vec::new()
     }
 
-    fn view(model: &(P, Around)) -> Node<Msg> {
-        model.0.view(&model.1)
+    fn subscriptions(model: &Model<P>) -> Subs<Slot, prosopon::Sub<Never>> {
+        model
+            .page
+            .talk()
+            .map(|_| prosopon::device(Sent::Sent))
+            .into_iter()
+            .collect()
+    }
+
+    fn view(model: &Model<P>) -> Node<Msg> {
+        let words = model.drafts.words(&model.page.print());
+        model.page.view(&model.around, words)
+    }
+}
+
+fn post(body: Asked) -> Effect {
+    prosopon::Effect::Post {
+        ask: Sent::Sent,
+        path: "/story".into(),
+        body,
+    }
+}
+
+fn keep(root: prosopon::Root) -> Effect {
+    prosopon::Effect::Keep {
+        ask: Sent::Sent,
+        roots: vec![root],
     }
 }
 
 impl<P: Drawn> Hosted for Reader<P> {
-    type Told = prosopon::Effect<Handle, Wished, Never>;
+    type Told = prosopon::Effect<Handle, Asked, Never>;
 
-    fn told(
-        effect: Effect,
-        ask: impl FnMut(prosopon::Slot<Never, Sent, Never>) -> Handle,
-    ) -> Self::Told {
+    fn told(effect: Effect, ask: impl FnMut(Slot) -> Handle) -> Self::Told {
         prosopon::told(effect, ask)
     }
 
     type Input = prosopon::Input<Around, Handle, Handle, Handle, viewtree::Beside>;
-    fn input(
-        input: Self::Input,
-        slot: impl FnOnce(Handle) -> Option<prosopon::Slot<Never, Sent, Never>>,
-    ) -> Option<Msg> {
+    fn input(input: Self::Input, slot: impl FnOnce(Handle) -> Option<Slot>) -> Option<Msg> {
         match input.resolve(slot)? {
             prosopon::Input::Context(around) => Some(Msg::Around(around)),
             prosopon::Input::Answered {
                 ask: Sent::Sent, ..
             } => Some(Msg::Sent),
+            prosopon::Input::Kept {
+                ask: Sent::Sent,
+                keeping,
+            } => Some(Msg::Kept(keeping)),
+            prosopon::Input::Changed {
+                ask: Sent::Sent,
+                things,
+                ..
+            } => Some(Msg::Changed(things)),
             // A tile's program keeps no place in the address: the desktop does.
-            prosopon::Input::Moved { .. }
-            | prosopon::Input::Kept {
+            prosopon::Input::Moved { .. } => None,
+            prosopon::Input::Held { ask, .. } => match ask {},
+            // The device is no stream of frames.
+            prosopon::Input::Heard {
                 ask: Sent::Sent, ..
-            } => None,
-            prosopon::Input::Held { ask, .. }
-            | prosopon::Input::Changed { ask, .. }
-            | prosopon::Input::Heard { ask, .. }
-            | prosopon::Input::Opened { ask }
-            | prosopon::Input::Lost { ask } => match ask {},
+            }
+            | prosopon::Input::Opened { ask: Sent::Sent }
+            | prosopon::Input::Lost { ask: Sent::Sent } => None,
         }
     }
 
@@ -137,7 +209,7 @@ impl<P: Drawn> Hosted for Reader<P> {
     fn reply(
         reply: Self::Reply,
         _: Vec<u8>,
-        slot: impl FnOnce(Handle) -> Option<prosopon::Slot<Never, Sent, Never>>,
+        slot: impl FnOnce(Handle) -> Option<Slot>,
     ) -> Option<Msg> {
         reply.resolve(slot).map(|_| Msg::Sent)
     }
@@ -171,9 +243,12 @@ fn listed(title: &str, things: impl IntoIterator<Item = (String, Node<Msg>)>) ->
 
 /// The page titled `title`, with each of `parts` one under another.
 fn sheet(title: impl Into<String>, parts: impl IntoIterator<Item = Node<Msg>>) -> Node<Msg> {
+    page(title.into(), Back::Nowhere, under(parts))
+}
+
+fn under(parts: impl IntoIterator<Item = Node<Msg>>) -> Node<Msg> {
     let parts = parts.into_iter().enumerate();
-    let body = column(parts.map(|(i, part)| (format!("part-{i}"), part)));
-    page(title.into(), Back::Nowhere, body)
+    column(parts.map(|(i, part)| (format!("part-{i}"), part)))
 }
 
 fn gone(title: &str) -> Node<Msg> {
@@ -185,7 +260,7 @@ fn drawn(mentions: impl IntoIterator<Item = Option<Mention>>) -> impl Iterator<I
 }
 
 impl Drawn for Inbox {
-    fn view(&self, around: &Around) -> Node<Msg> {
+    fn view(&self, around: &Around, _: &str) -> Node<Msg> {
         match *self {
             Inbox::List => {
                 let cards = CARDS
@@ -206,7 +281,7 @@ impl Drawn for Inbox {
 }
 
 impl Drawn for Mail {
-    fn view(&self, around: &Around) -> Node<Msg> {
+    fn view(&self, around: &Around, _: &str) -> Node<Msg> {
         match *self {
             Mail::List => {
                 let letters = LETTERS
@@ -237,7 +312,7 @@ impl Drawn for Mail {
 }
 
 impl Drawn for Calendar {
-    fn view(&self, around: &Around) -> Node<Msg> {
+    fn view(&self, around: &Around, _: &str) -> Node<Msg> {
         match *self {
             Calendar::Days => {
                 let days = DAYS.iter().zip(0..).map(|((name, events), d)| {
@@ -288,7 +363,14 @@ impl Drawn for Calendar {
 }
 
 impl Drawn for Secretary {
-    fn view(&self, around: &Around) -> Node<Msg> {
+    fn talk(&self) -> Option<About> {
+        match *self {
+            Secretary::Talk(about) => Some(about),
+            Secretary::List | Secretary::Brief | Secretary::Part(_) => None,
+        }
+    }
+
+    fn view(&self, around: &Around, words: &str) -> Node<Msg> {
         let story = &around.story;
         match *self {
             Secretary::List => {
@@ -322,12 +404,12 @@ impl Drawn for Secretary {
                 }
                 None => gone("This morning"),
             },
-            Secretary::Talk(about) => talk(story, about),
+            Secretary::Talk(about) => talk(story, about, words),
         }
     }
 }
 
-fn talk(story: &Story, about: About) -> Node<Msg> {
+fn talk(story: &Story, about: About, words: &str) -> Node<Msg> {
     let heading = format!("About: {}", story.named(about));
     let subject = match about {
         About::Todo(_) | About::Letter(_) => story.mention(about, &story.named(about)),
@@ -351,14 +433,27 @@ fn talk(story: &Story, about: About) -> Node<Msg> {
     let wishes = Wish::of(about)
         .iter()
         .map(|&wish| button(wish.words(), Go::Act(Msg::Wish(about, wish))));
-    sheet(
-        heading,
-        drawn([subject]).chain(greeting).chain(says).chain(wishes),
-    )
+    let read = under(drawn([subject]).chain(greeting).chain(says).chain(wishes));
+    let lines = Unkeyed::Lines {
+        most: NonZeroU8::new(5).unwrap_or(NonZeroU8::MIN),
+    };
+    let field = Field::new(
+        format!("words-{about}"),
+        "Write to the secretary",
+        lines,
+        words,
+    );
+    let send = if words.trim().is_empty() {
+        Err("Write something first".into())
+    } else {
+        Ok(Go::Act(Msg::Send(about)))
+    };
+    let write = Write::new(&field, Msg::Typed, "Send", send);
+    page(heading, Back::Nowhere, Body::Writing(read, write))
 }
 
 impl Drawn for Settings {
-    fn view(&self, around: &Around) -> Node<Msg> {
+    fn view(&self, around: &Around, _: &str) -> Node<Msg> {
         match *self {
             Settings::List => {
                 let all = SETTINGS
