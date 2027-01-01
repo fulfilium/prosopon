@@ -727,18 +727,35 @@ What follows:
 - **Names mean nothing to the circuit and much to its reader.** `Circuit::same` does not read them. The text and the diagram
   keep them, to group what is shown.
 
-**Changing a circuit while it runs.** State goes with an equation and not with a name. A delay of the new circuit that is in
-one class with a delay of the old one takes its value. Another starts at its first value, or is played again from the
-recorded input. The new circuit is one that Rust built while the old one played. A knob is an input, so turning it
-changes no circuit.
+**Changing a circuit while it runs.** A person who writes another equation for `turn` while the string sounds means this: `turn`
+is one signal, which the old equation gave until now and the new one gives from now on. A `delay` of `turn` says what `turn`
+was one tick ago, and it does not ask which equation gave it. So at the tick after the change
 
-When a definition changes, it changes in each call, and the delays of each call are compared for themselves: one that hears
-the change is in another class, in every call, and one that does not hear it keeps its class and its value. Moving equations
-into a definition keeps all of them. The classes say what is surely the same, and no more. In §6 the push of the hammer goes
-into the string and the string into the hammer, so another line in `power` parts every delay of the key, and the key is
-played again from its recorded input. Somebody who changes that line while the string sounds expects the string to sound on.
-Taking a value over from a delay of another class would do that, and is a choice for the program that changes a running
-circuit.
+```text
+turn          = the new equation
+delay x turn  = what the old equation gave for turn one tick ago
+```
+
+and this is the whole meaning. The program that changes a circuit says which signals have another equation, as pairs of a
+layer of the old circuit and a layer of the new one. Everything else follows from the classes: **in the new circuit, what
+hears a signal with another equation is compared as if it heard the old signal.** A delay of the new circuit that is then in
+one class with a delay of the old one is that delay, and goes on with its value. If the signal with another equation is a
+delay itself, it goes on with its own value too. Another delay hears a signal that was not there, and begins at its first
+value. All this is so for a `latest` as well: it keeps what its part gave last, and that stays until the clock of the part
+ticks again.
+
+With no pair this is the rule of the classes, and it serves two circuits that Rust wrote apart, or equations that moved into a
+definition. `replace` needs nobody to name a pair: an output of a call is one signal of the caller, whichever definition is
+behind it. So each delay outside the definition goes on, and the rule of the places follows from that of the classes. In §6
+another line in `power` changes one signal of the hammer, and all seven delays of the key go on. For an equation inside a
+definition with delays, the change of that definition names the pair, and `replace` carries it into each call.
+
+The classes alone do not say which of two delays is which when they are written the same. In a circuit that was never changed
+they have one value. After a change they can have two: a right channel that got the equation of the left one went on with its
+own value. So the delays of a class are taken in the order of the table, the first for the first. A circuit that takes the
+place of itself then keeps all it has, also after other changes.
+
+The new circuit is one that Rust built while the old one played. A knob is an input, so turning it changes no circuit.
 
 ## 9. In this order
 
