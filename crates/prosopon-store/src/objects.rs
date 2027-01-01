@@ -9,6 +9,7 @@ use prodrome::change::mk_change;
 use prodrome::dag::Dag;
 use prodrome::event::{Envelope, Hash, parents_of, parse_event, seal_hash};
 use prodrome::fold::{Product, read};
+use prodrome::genesis::Genesis;
 use prodrome::literal::{Datetime, ProdromeError};
 use prodrome::policy::{Policy, Standing as Bound};
 use prodrome::registers::{deps_for, fold};
@@ -65,6 +66,18 @@ impl<E: Schema, P: Proves> Clone for Objects<E, P> {
 }
 
 impl<E: Schema, P: Proves> Objects<E, P> {
+    /// The store that `genesis` began, which holds its genesis and nothing else.
+    pub(crate) fn begun(
+        vocabulary: E::Vocabulary,
+        writer: Writer<P::Key>,
+        genesis: &Genesis,
+    ) -> Self {
+        let genesis = Envelope::Genesis(genesis.clone());
+        let mut objects = Self::new(vocabulary, writer, seal_hash(&genesis));
+        objects.hold(genesis);
+        objects
+    }
+
     pub(crate) fn new(vocabulary: E::Vocabulary, writer: Writer<P::Key>, genesis: Hash) -> Self {
         let none = Proven::new(&writer.key);
         Self {

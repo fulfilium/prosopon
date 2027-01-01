@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome::dag::Dag;
-use prodrome::event::{Actor, Envelope, Hash, parents_of, seal_hash};
+use prodrome::event::{Actor, Envelope, Hash, parents_of};
 use prodrome::exchange::Place;
 use prodrome::genesis::Genesis;
 use prodrome::schema::Schema;
@@ -275,7 +275,6 @@ impl<R: Recorded, P: Proves> Office<R, P> {
         genesis: &Genesis,
         record: &Record,
     ) -> Result<Office<R, P, Elsewhere>, String> {
-        let genesis = Envelope::Genesis(genesis.clone());
         let Writer {
             run,
             actor,
@@ -288,8 +287,7 @@ impl<R: Recorded, P: Proves> Office<R, P> {
             key: P::key(&secret),
             epoch,
         };
-        let mut objects = Objects::new(vocabulary.clone(), writer, seal_hash(&genesis));
-        objects.hold(genesis);
+        let objects = Objects::begun(vocabulary.clone(), writer, genesis);
         let mut office = Office {
             objects,
             secret,

@@ -134,7 +134,7 @@ pub(crate) fn named_words(
     read.collect()
 }
 
-/// What a server of the store named `store` answers before anything is written, in `R`'s schema, as
+/// A stand-in for the answer of a server that has nothing written of the store named `store`, in `R`'s schema, as
 /// [`Office::open`](crate::office::Office::open) begins it. A device that the server has not answered opens with
 /// [`Shelf::kept`] instead.
 ///
@@ -387,9 +387,7 @@ impl<R: Recorded, P: Proves> Shelf<R, P, Server> {
         genesis: &Genesis,
         device: &Device,
     ) -> Result<Self, String> {
-        let genesis = Envelope::<R::Kind>::Genesis(genesis.clone());
-        let mut objects = Objects::new(vocabulary.clone(), writer, seal_hash(&genesis));
-        objects.hold(genesis);
+        let objects = Objects::begun(vocabulary.clone(), writer, genesis);
         let end = Server::new(&objects)?;
         Self::of(objects, end).with(device)
     }
