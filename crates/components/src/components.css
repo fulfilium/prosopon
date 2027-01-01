@@ -256,12 +256,12 @@
 }
 
 /* Under the finger an option or a chip has the ground that the press gives it. */
-.choice > :active,
-.toggle[aria-pressed="false"]:active {
+.choice > :is(:active, [data-held]),
+.toggle[aria-pressed="false"]:is(:active, [data-held]) {
   background-color: var(--chosen);
 }
 
-.toggle[aria-pressed="true"]:active {
+.toggle[aria-pressed="true"]:is(:active, [data-held]) {
   background-color: var(--fill);
 }
 
@@ -330,18 +330,18 @@
 }
 
 /* It answers the finger at once and takes its time when it is let go. */
-.button:active {
+.button:is(:active, [data-held]) {
   background: var(--fill);
   transition-duration: 0ms;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .button:active:not([aria-disabled="true"]) {
+  .button:is(:active, [data-held]):not([aria-disabled="true"]) {
     transform: scale(0.97);
   }
 
   /* What it draws in from is still its target. */
-  .button:active:not([aria-disabled="true"], [aria-busy="true"])::after {
+  .button:is(:active, [data-held]):not([aria-disabled="true"], [aria-busy="true"])::after {
     content: "";
     position: absolute;
     inset: calc(-2% - 2px); /* over the edge too */
@@ -370,7 +370,7 @@
   color: var(--on-main);
 }
 
-.button.main:active {
+.button.main:is(:active, [data-held]) {
   background: var(--main-held);
 }
 
@@ -434,7 +434,7 @@
 }
 
 /* An opaque drawing hides the press's background, and with less motion nothing draws in. */
-.button.drawn:active:not([aria-disabled="true"]) > * {
+.button.drawn:is(:active, [data-held]):not([aria-disabled="true"]) > * {
   opacity: 0.8;
 }
 
@@ -1598,7 +1598,7 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
   cursor: pointer;
 }
 
-.toast button:active {
+.toast button:is(:active, [data-held]) {
   opacity: 0.6;
 }
 
@@ -2536,18 +2536,18 @@ body {
 }
 
 /* Where the words stand at the edge of the row, what lights up reaches past them. */
-.pile > * > .checkbox:active,
-.pile > * > .fold:active,
-.item:has(> .item-open:active),
-.unfolds-head:has(> .unfolds-title:active),
-.actions .action:active {
+.pile > * > .checkbox:is(:active, [data-held]),
+.pile > * > .fold:is(:active, [data-held]),
+.item:has(> .item-open:is(:active, [data-held])),
+.unfolds-head:has(> .unfolds-title:is(:active, [data-held])),
+.actions .action:is(:active, [data-held]) {
   --reach: calc(var(--s-with) - var(--group-inset) / 2);
   background: var(--fill);
   box-shadow: 0 0 0 var(--reach) var(--fill);
   clip-path: inset(0 calc(-1 * var(--reach)) round var(--reach));
 }
 
-.actions .action:active {
+.actions .action:is(:active, [data-held]) {
   --reach: var(--s-with);
 }
 
@@ -2562,7 +2562,7 @@ body {
 }
 
 /* A chosen thing keeps its ground under the finger. */
-.item:has(> .item-open[aria-current="true"]:active) {
+.item:has(> .item-open[aria-current="true"]:is(:active, [data-held])) {
   background: var(--chosen);
   box-shadow: 0 0 0 var(--reach) var(--chosen);
   clip-path: none;
@@ -2587,8 +2587,8 @@ body {
 }
 
 /* What lights up has its own edges, so the rules that touch it go. */
-.pile:not(.numbered) > :has(> .checkbox:active, > .fold:active, > .item > .item-open:active, > .unfolds > .unfolds-head > .unfolds-title:active)::before,
-.pile:not(.numbered) > :has(> .checkbox:active, > .fold:active, > .item > .item-open:active, > .unfolds > .unfolds-head > .unfolds-title:active) + *::before {
+.pile:not(.numbered) > :has(> .checkbox:is(:active, [data-held]), > .fold:is(:active, [data-held]), > .item > .item-open:is(:active, [data-held]), > .unfolds > .unfolds-head > .unfolds-title:is(:active, [data-held]))::before,
+.pile:not(.numbered) > :has(> .checkbox:is(:active, [data-held]), > .fold:is(:active, [data-held]), > .item > .item-open:is(:active, [data-held]), > .unfolds > .unfolds-head > .unfolds-title:is(:active, [data-held])) + *::before {
   visibility: hidden;
 }
 
@@ -3093,7 +3093,7 @@ body {
   white-space: nowrap;
 }
 
-:is(.topline-way, .topline-act) > .button:active:not([aria-disabled="true"]) {
+:is(.topline-way, .topline-act) > .button:is(:active, [data-held]):not([aria-disabled="true"]) {
   transform: none; /* its target is cut to its box, so the box stands */
 }
 

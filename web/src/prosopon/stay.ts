@@ -28,6 +28,9 @@ export namespace stay {
     known.set(e, stood ? from : Number.NEGATIVE_INFINITY)
   }
 
+  // Whether a press at `at` on `e` would be on what has only just come to stand there.
+  export const fresh = (e: Element, at: number): boolean => at - since(control.takes(e)) < WINDOW_MS
+
   // Who has read a page says what of it was in view. It counts from the next task on, so that all the pages of one document
   // that are first read in one frame, as two programs side by side, are its first drawing.
   export const looked = (seen: readonly Element[]): void => {
@@ -50,13 +53,13 @@ export namespace stay {
       "pointerdown",
       ev => {
         for (const read of readers) read()
-        const now = ev.target instanceof Element && ev.timeStamp - since(control.takes(ev.target)) < WINDOW_MS
+        const now = ev.target instanceof Element && fresh(ev.target, ev.timeStamp)
         if (ev.isPrimary) dropped = now
         if (now) drop(ev)
       },
       { capture: true },
     )
-    window.addEventListener("click", ev => void (ev.detail !== 0 && dropped && drop(ev)), { capture: true })
+    window.addEventListener("click", ev => void (ev.isTrusted && ev.detail !== 0 && dropped && drop(ev)), { capture: true })
   }
 }
 export default stay

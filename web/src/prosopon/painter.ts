@@ -5,7 +5,7 @@ import files from "./files"
 import { code } from "./code"
 import { instant } from "./instant"
 import leaving from "./leaving"
-import { pressed, strokes } from "./press"
+import { listen, pressed, strokes } from "./press"
 import stay from "./stay"
 
 export namespace painter {
@@ -98,6 +98,7 @@ export namespace painter {
     refresh: Refresh = () => false,
     layer: HTMLElement | null = null,
   ): T => {
+    listen()
     const nodes = new Map<number, Node>([[0, root]])
     // A layered element's place among its siblings, and the element a place holds.
     const places = new Map<Node, Text>()

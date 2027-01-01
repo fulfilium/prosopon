@@ -16,6 +16,8 @@ writeFileSync(
   join(site, "index.html"),
   `<!doctype html><meta charset="utf-8"><style>button { display: block; width: 200px; height: 60px }</style>
 <button id="release">Release</button><button id="down">Down</button><button id="turns">Record</button>
+<button id="plain">Plain</button><button id="off" disabled>Off</button><label for="box"><input id="box" type="checkbox">Box</label>
+<a id="link" href="#went">Link</a><div style="height: 3000px"></div>
 <script type="module">
   import { pressed } from "./press.js"
   window.said = []
@@ -24,6 +26,8 @@ writeFileSync(
   for (const type of ["pointerup", "keyup"]) addEventListener(type, ev => (window.left = wall(ev)), true)
   for (const on of ["release", "down"])
     pressed(document.getElementById(on), on === "down" ? "down" : "press", moment => said.push([on, moment]))
+  // A button that hears the click itself, as a click listener does.
+  for (const id of ["plain", "off"]) document.getElementById(id).addEventListener("click", () => said.push([id, 0]))
   // Acts as it goes down, and is at once another button with another act, as a redraw makes it.
   const turns = document.getElementById("turns")
   const stop = pressed(turns, "down", () => {
@@ -154,6 +158,94 @@ scene("the press that acted as it began does nothing to the button that stands t
     for (const step of ["Down", "Repeat", "Up"] as const) await page.key(step, key);
     assert.deepEqual(await acts(), ["record"], `the key ${JSON.stringify(key)}`);
   }
+});
+
+type Step = Parameters<typeof page.touch>[0];
+type Down = readonly [number, number, number];
+const touch = (step: Step, ...fingers: Down[]): Promise<void> => page.touch(step, fingers);
+// A finger, by its number, on the middle of `#id`.
+const on = async (number: number, id: string): Promise<Down> => [number, ...(await centre(id))];
+const marked = (): Promise<string[]> => page.evaluate(`[...document.querySelectorAll("[data-held]")].map(e => e.id)`);
+// The click of a finger that shared the screen comes a task after it lifts.
+const settled = (): Promise<unknown> => page.evaluate(`new Promise((done) => setTimeout(done, 100))`);
+
+scene("two fingers on two buttons, lifted in either order, press each once", async () => {
+  for (const order of [[0, 1], [1, 0]] as const) {
+    await open();
+    const fingers = [await on(1, "release"), await on(2, "plain")] as const;
+    await touch("Start", fingers[0]);
+    await touch("Start", ...fingers);
+    assert.deepEqual(await marked(), ["release", "plain"]);
+    for (const at of order) await touch("End", fingers[at]);
+    await settled();
+    assert.deepEqual((await acts()).sort(), ["plain", "release"], `lifted in the order ${order.join()}`);
+    assert.deepEqual(await marked(), []);
+  }
+});
+
+scene("a button is pressed beside a finger that stays, which may hold a button that acted as it was landed on", async () => {
+  await open();
+  const held = await on(1, "down");
+  await touch("Start", held);
+  for (const id of ["release", "plain"]) {
+    const other = await on(2, id);
+    await touch("Start", held, other);
+    await touch("End", other);
+  }
+  await settled();
+  assert.deepEqual(await acts(), ["down", "release", "plain"]);
+  await touch("End", held);
+  await settled();
+  assert.deepEqual(await acts(), ["down", "release", "plain"]);
+  // The finger that started the recording lifts beside another, over what is now "Stop".
+  await open();
+  const first = await on(1, "plain");
+  const record = await on(2, "turns");
+  await touch("Start", first);
+  await touch("Start", first, record);
+  await touch("End", record);
+  await touch("End", first);
+  await settled();
+  assert.deepEqual(await acts(), ["record", "plain"]);
+});
+
+scene("beside another finger, sliding off, a disabled button and a cancel press nothing, and a box is ticked once", async () => {
+  await open();
+  // A page that can scroll takes a slide for a scroll, which is the next scene's.
+  await page.evaluate(`document.body.style.touchAction = "none"`);
+  const held = await on(1, "down");
+  await touch("Start", held);
+  const other = await on(2, "release");
+  await touch("Start", held, other);
+  await touch("Move", held, [2, 400, 600]);
+  await touch("End", [2, 400, 600]);
+  for (const id of ["off", "link", "box"]) {
+    const finger = await on(2, id);
+    await touch("Start", held, finger);
+    await touch("End", finger);
+  }
+  await settled();
+  assert.deepEqual(await acts(), ["down"]);
+  assert.equal(await page.evaluate(`document.getElementById("box").checked`), true);
+  assert.equal(await page.evaluate(`location.hash`), "");
+  await touch("Start", held, await on(2, "plain"));
+  await touch("Cancel");
+  await settled();
+  assert.deepEqual([await acts(), await marked()], [["down"], []]);
+});
+
+scene("a scroll that begins on a button presses nothing, also beside another finger", async () => {
+  await open();
+  const [x, y] = await centre("plain");
+  const held: Down = [1, 380, 600];
+  await touch("Start", held);
+  await touch("Start", held, [2, x, y]);
+  for (const up of [40, 80, 120, 160]) await touch("Move", held, [2, x, y - up]);
+  await touch("End", [2, x, y - 160]);
+  await touch("End", held);
+  await page.waitFor(`scrollY > 0`);
+  await settled();
+  assert.deepEqual([await acts(), await marked()], [[], []]);
 });
 
 const openKeys = async (): Promise<void> => {
