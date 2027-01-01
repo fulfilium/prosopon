@@ -113,7 +113,8 @@ impl<P: Dressed> Stage<P> {
     /// The thing ↑ and ↓ turn: the page in focus, or of a list in focus, the thing drawn after it in its window.
     fn turns(&self, focus: &P, among: impl Fn(&P) -> Vec<P>) -> Turns {
         let desktop = self.desktop();
-        let list = focus.home() == *focus;
+        // A list is a page that has things, which an application's first page need not be alone in.
+        let list = !among(focus).is_empty();
         let turned = if list {
             let window = desktop.around(focus);
             let after = window.iter().skip_while(|&page| page != focus).nth(1);

@@ -222,10 +222,6 @@ impl Desk {
                 .take(DAYS.len())
                 .map(|d| Calendar::Day(d).into())
                 .collect(),
-            Screen::Calendar(Calendar::Day(d)) => (0..)
-                .take(DAYS.get(usize::from(*d)).map_or(0, |day| day.1.len()))
-                .map(|e| Calendar::Event(*d, e).into())
-                .collect(),
             Screen::Secretary(Secretary::List) => std::iter::once(Secretary::Brief.into())
                 .chain(story.talks.iter().map(|t| Secretary::Talk(t.about).into()))
                 .collect(),
@@ -240,7 +236,7 @@ impl Desk {
             Screen::Todos(TodoPage::Todo(_))
             | Screen::Inbox(Inbox::Card(_))
             | Screen::Mail(Mail::Letter(_))
-            | Screen::Calendar(Calendar::Event(..))
+            | Screen::Calendar(Calendar::Day(_) | Calendar::Event(..))
             | Screen::Secretary(Secretary::Part(_) | Secretary::Talk(_))
             | Screen::Settings(Settings::One(_)) => Vec::new(),
         }
