@@ -17,8 +17,16 @@ use crate::title::Title;
 pub struct Item<A> {
     title: Title,
     measure: Option<(String, Places)>,
-    opens: Option<Go<A>>,
+    opens: Opens<A>,
     press: Option<(String, Press<A>)>,
+}
+
+/// What a tap on the item does, and whether what it opens is on the screen now.
+#[derive(Debug, Clone, PartialEq)]
+enum Opens<A> {
+    Nothing,
+    Another(Go<A>),
+    Current(Go<A>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -41,7 +49,7 @@ pub fn item<A>(title: impl Into<Title>) -> Item<A> {
     Item {
         title: title.into(),
         measure: None,
-        opens: None,
+        opens: Opens::Nothing,
         press: None,
     }
 }
@@ -71,11 +79,29 @@ impl<A: Clone + 'static> Item<A> {
     /// A tap anywhere on the item does `go`; a reader hears one button or link named by the title.
     #[must_use]
     pub fn opens(mut self, go: Go<A>) -> Self {
-        self.opens = Some(go);
+        self.opens = Opens::Another(go);
         self
     }
 
-    /// A second button, saying `label`, that sends `act`; a tap on it does not open the item.
+    /// `opens`, for the open row. That is the row whose thing is on the screen beside the list. It has the ground and
+    /// the edge of a chosen option, and a reader hears that it is the current one (`aria-current`).
+    ///
+    /// ```
+    /// use components::{Go, Item, item};
+    /// let open = "pears";
+    /// let row = |name: &'static str| {
+    ///     let row: Item<&str> = item(name);
+    ///     if name == open { row.current(Go::Act(name)) } else { row.opens(Go::Act(name)) }
+    /// };
+    /// ```
+    #[must_use]
+    pub fn current(mut self, go: Go<A>) -> Self {
+        self.opens = Opens::Current(go);
+        self
+    }
+
+    /// A second button, saying `label`, that sends `act`; a tap on it does not open the item. A screen reader says the
+    /// label and then the title, as "Cancel, Pear porridge", so that the buttons of a list's rows are told apart.
     #[must_use]
     pub fn press(mut self, label: impl Into<String>, act: A) -> Self {
         self.press = Some((label.into(), Press::Sends(act)));
@@ -95,21 +121,30 @@ impl<A: Clone + 'static> Item<A> {
     pub fn draw(self, mark: Mark<'_>) -> Node<A> {
         let title = self.title.under(mark);
         let facts = title.line();
-        let title = match self.opens {
-            None => view! { P "item-title" [title.words] },
-            go @ Some(_) => Go::tap(
-                go,
+        let words = title.words.clone();
+        let open = |go, current: Option<&'static str>, words: String| {
+            Go::tap(
+                Some(go),
                 "item-title item-open tap",
-                vec![text(title.words)],
-                |e, _| e,
-            ),
+                vec![text(words)],
+                |e, _| e.set(Attr::AriaCurrent, current),
+            )
+        };
+        let title = match self.opens {
+            Opens::Nothing => view! { P "item-title" [title.words] },
+            Opens::Another(go) => open(go, None, title.words),
+            Opens::Current(go) => open(go, Some("true"), title.words),
         };
         let press = self.press.map(|(label, press)| {
             let (class, go) = match press {
                 Press::Sends(act) => ("button item-press tap", Some(Go::Act(act))),
                 Press::Spent => ("button item-press item-spent tap", None),
             };
-            let button = Go::tap(go, class, vec![text(label)], |e, _| e);
+            // The label first, so that a person who speaks to the page can name what they see.
+            let name = format!("{label}, {words}");
+            let button = Go::tap(go, class, vec![text(label)], |e, _| {
+                e.set(Attr::AriaLabel, name)
+            });
             ("press".to_owned(), button)
         });
         let measure = self.measure.into_iter().flat_map(|(value, places)| {
@@ -156,6 +191,8 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             ("plain", drawn(item("Rhubarb fool"), Mark::Quiet)),
             ("with facts", drawn(facts(), Mark::Quiet)),
             ("opens", drawn(open(), Mark::Quiet)),
+            ("the current one, among others", current()),
+            ("current, refused and measured", current_marked()),
             (
                 "with a press",
                 drawn(facts().press("Done", ()), Mark::Quiet),
@@ -182,6 +219,20 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             ),
             ("with a time", timed()),
             (
+                "opens, with a link longer than its line among its facts",
+                drawn(
+                    item(Title::new("Spare key").facts([Sentence::from([
+                        "Written down in ".into(),
+                        link(
+                            "everything about the second stone by the door, where the ivy starts",
+                            "#stone",
+                        ),
+                    ])]))
+                    .opens(Go::Act(())),
+                    Mark::Quiet,
+                ),
+            ),
+            (
                 "opens, with links among its facts",
                 drawn(
                     item(
@@ -201,6 +252,50 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             ),
         ],
     )
+}
+
+/// A list whose second row is open.
+fn current() -> Node<()> {
+    let dish = |name, facts| item::<()>(Title::new(name).facts([facts])).press("Cancel", ());
+    rows([
+        (
+            "before",
+            dish("Pear porridge", "15 min")
+                .opens(Go::Act(()))
+                .draw(Mark::Quiet),
+        ),
+        (
+            "open",
+            dish("Rhubarb fool", "40 min")
+                .current(Go::Act(()))
+                .draw(Mark::Quiet),
+        ),
+        (
+            "after",
+            dish("Leek soup", "30 min")
+                .opens(Go::Act(()))
+                .draw(Mark::Quiet),
+        ),
+    ])
+    .into()
+}
+
+/// The open row when its write was refused, and when it is measured.
+fn current_marked() -> Node<()> {
+    let refused = Mark::Refused {
+        words: "The store kept the older copy.",
+    };
+    let toast = item::<()>(Title::new("Plain toast").facts(["5 min"])).current(Go::Act(()));
+    let noodles = item::<()>("Cold sesame noodles")
+        .measured("43%", Share::clamped(0.43))
+        .current(Go::Act(()));
+    crate::column([
+        ("refused", rows([("row", toast.draw(refused))]).into()),
+        (
+            "measured",
+            rows([("row", noodles.draw(Mark::Quiet))]).into(),
+        ),
+    ])
 }
 
 fn timed() -> Node<()> {

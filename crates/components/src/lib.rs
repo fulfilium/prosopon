@@ -62,7 +62,7 @@ pub use layers::{Focus, Key, Layer, LayerId, Layers, Opener, Told};
 pub use layout::{
     Layout, Rows, column, halves, numbered, row, rows, section, stack, tiles, wide_tiles,
 };
-pub use lists::{Answered, Empty, Pile, grouped, list};
+pub use lists::{Answered, Empty, Pile, grouped, list, waiting};
 pub use offers::{Can, Keyboard, Keys, Offers, Pressed, Row, Verb};
 pub use partnames::gap::{line, pinned};
 pub use scale::{Places, Sign, Steps, steps};
