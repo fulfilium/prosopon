@@ -2,11 +2,13 @@
 
 use proptest::prelude::*;
 
+use super::compiled::{a_compiled_circuit_gives_the_bits_of_the_run, order_in_runs};
 use super::grow::{self, Calls, DEFINITIONS, Frame, Grows, Sound, Tape, Two};
-use super::{clocks, history_changed, meaning, ticks, told};
+use super::{TICKS, choices, clocks, history_changed, meaning, ticks, told};
 use crate::change::Change;
 use crate::circuit::{Circuit, Faces};
 use crate::layer::Id;
+use crate::numbers::Numbers;
 
 /// The change from a circuit to one with as many layers, which says each layer with another equation.
 fn between<S: Grows, F: Faces<S>>(old: &Circuit<S, F>, new: &Circuit<S, F>) -> Change<S, F> {
@@ -116,4 +118,14 @@ pub(super) fn goes_on_through<S: Grows>(change: &Change<S, Two<S>>) -> bool {
     let same = change.old.same(&change.new).layers;
     let kept = change.kept();
     kept.iter().any(|(id, _): &(Id, Id)| !same.contains_key(id))
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(500))]
+
+    #[test]
+    fn a_compiled_change_gives_the_bits_of_the_run(tape in choices(300), order in order_in_runs(), ports in choices(200), lengths in choices(TICKS), from in 0..TICKS, until in 0..TICKS) {
+        let changes = changes::<Numbers>(&tape, (from, until));
+        a_compiled_circuit_gives_the_bits_of_the_run(&changes[0].1.old, &changes, &order, &ports, &lengths)?;
+    }
 }

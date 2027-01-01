@@ -36,7 +36,8 @@ use bytes::{Count, EIGHT, Function, VECTOR};
 use clocked::Clock;
 use order::{Order, Stretches};
 
-use crate::circuit::{Circuit, ClockName, Face, Faces, Table, Values};
+use crate::change::Change;
+use crate::circuit::{Circuit, ClockName, Face, Faces, Node, Table, Values};
 use crate::layer::{All, At, Id, Layer, Shape};
 use crate::run::Runs;
 use crate::set::{Answers, Ask, Kind, Question, Set};
@@ -1094,28 +1095,26 @@ impl<S: Compiles, F: Faces<S>> Circuit<S, F> {
             let (lane, _) = S::answer(&table.node(id).layer, Begins);
             (id, lane, table.node(id).places)
         };
-        let (mut state, mut kept) = (vec![], vec![]);
+        let mut kept = vec![];
+        let mut state = vec![];
         let (mut begin, []) = Function::new();
         let zero = begin.local(Lane::Truth, Width::One);
-        for (id, node) in circuit.layers() {
-            let (lane, Before::First(first)) = S::answer(&node.layer, Begins) else {
-                continue;
-            };
-            let at = row(lane, node.places, state.len());
+        for (id, lane, at, first) in remembered(table) {
+            let places = table.node(id).places;
             state.resize(at.start, 0);
             state.extend(first.iter().cycle().take(at.len()));
             // A memory is all zeros before it is filled.
             if first.iter().any(|byte| *byte != 0) {
                 let begins = Row {
                     lane,
-                    places: node.places,
+                    places,
                     held: Holds::Constant(first),
                 };
                 let to = Address {
                     base: zero,
                     offset: at.start,
                 };
-                match node.places {
+                match places {
                     0..=EIGHT => begins.store(&mut begin, to),
                     places => begin.over(places, |begin, place| {
                         let to = to.at(begin, place, lane);
@@ -1161,6 +1160,39 @@ impl<S: Compiles, F: Faces<S>> Circuit<S, F> {
             kept,
             clocks,
         }
+    }
+}
+
+/// Each delay and each crossing, with where its row stands in the state and the value that it begins with.
+fn remembered<S: Compiles>(table: &Table<S>) -> Vec<(Id, Lane, Range<usize>, Vec<u8>)> {
+    let mut after = 0;
+    let row_of = |(at, node): (usize, &Node<S>)| match S::answer(&node.layer, Begins) {
+        (lane, Before::First(first)) => {
+            let row = row(lane, node.places, after);
+            after = row.end;
+            Some((Id(at), lane, row, first))
+        }
+        (_, Before::Constant(_) | Before::Nothing) => None,
+    };
+    let nodes = table.nodes.iter().enumerate();
+    nodes.filter_map(row_of).collect()
+}
+
+impl<S: Compiles, F: Faces<S>> Change<S, F> {
+    /// What goes from the state of the old module into that of the new one: for each delay and each crossing that
+    /// [goes on](Change::kept), its bytes in `old.compile()` and its bytes in `new.compile()`, as many. The others begin, so
+    /// the new module has its own [`state`](Compiled::state) before. Between two blocks that is the whole change: after it
+    /// the new module plays what [`run`](Change::run) gives.
+    #[must_use]
+    pub fn rows(&self) -> Vec<(Range<usize>, Range<usize>)> {
+        let stand = |circuit: &Circuit<S, F>| -> BTreeMap<Id, Range<usize>> {
+            let rows = remembered(&circuit.written_out().table).into_iter();
+            rows.map(|(id, _, at, _)| (id, at)).collect()
+        };
+        let (old, new) = (stand(&self.old), stand(&self.new));
+        let kept = self.kept().into_iter();
+        kept.map(|(id, was)| (old[&was].clone(), new[&id].clone()))
+            .collect()
     }
 }
 

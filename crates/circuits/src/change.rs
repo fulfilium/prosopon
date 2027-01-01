@@ -13,7 +13,7 @@ use crate::set::Set;
 /// one. Each of these is one signal: the old equation gave it up to the change, and the new one gives it from there on. So a
 /// delay that hears it has, at the first tick of the new circuit, what the old equation gave.
 ///
-/// [`run`](Change::run) makes the change in a run.
+/// [`run`](Change::run) makes the change in a run, and [`rows`](Change::rows) says how to make it in a compiled module.
 pub struct Change<S: Set, F: Faces<S>> {
     pub old: Circuit<S, F>,
     pub new: Circuit<S, F>,
