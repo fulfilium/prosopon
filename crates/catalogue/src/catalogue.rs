@@ -102,7 +102,7 @@ const LISTED: &[(&str, Print)] = &[
 ];
 const SUPPORT: &[&str] = &["clocked-derive", "tiles-derive", "viewtree-derive"];
 
-/// Modules and items, by crate and path, that a host, a painter, a test or a part's own circuit uses and a page never names. The catalogue goes to the
+/// Modules and items, by crate and path, and methods, by crate, type and name, that a host, a painter, a test or a part's own circuit uses and a page never names. The catalogue goes to the
 /// author of a page, so they are left out; their items stay public.
 const HOST_SIDE: &[(&str, &str)] = &[
     ("components", "bottom"),
@@ -118,6 +118,7 @@ const HOST_SIDE: &[(&str, &str)] = &[
     ("components", "lists::Pile"),
     ("components", "look"),
     ("components", "motion"),
+    ("components", "Offers::without"),
     ("components", "settle"),
     ("components", "sheet::Ev"),
     ("components", "sheet::Out"),
@@ -387,6 +388,15 @@ impl Book<'_> {
                     let Some((member, doc)) = public_member(member) else {
                         continue;
                     };
+                    if let TraitItem::Fn(f) = &member
+                        && self.host_side(
+                            self.tree.mods[m].krate,
+                            &[],
+                            &format!("{owner}::{}", f.sig.ident),
+                        )
+                    {
+                        continue;
+                    }
                     let line = Line::new(shorten(&member_text(&owner, member)), doc);
                     let joined = lines.last().and_then(|before| before.and(&line, &owner));
                     match (joined, lines.last_mut()) {
