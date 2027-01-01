@@ -161,6 +161,9 @@ fn lines(desktop: &Desk) -> [serde_json::Value; 2] {
 }
 
 proptest! {
+    // The screen no `Point` names is one case in ten, which a long run rejects more often than the default allows.
+    #![proptest_config(ProptestConfig { max_global_rejects: 1 << 20, ..ProptestConfig::default() })]
+
     /// The stage's entry before is what the history has before it, and after a step that pushed, Back shows what was in
     /// sight before the press.
     #[test]
