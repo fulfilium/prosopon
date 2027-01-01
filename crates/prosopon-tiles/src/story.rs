@@ -440,34 +440,40 @@ impl Story {
         }
     }
 
-    /// A mention of the thing `about`, saying `words` on the link and what is behind it.
+    /// A mention of the thing `about`, saying `words` on the link and what is behind it. Where the words are the
+    /// thing's name, the line under them says the rest.
     #[must_use]
     pub fn mention(&self, about: About, words: &str) -> Option<Mention> {
-        let (href, behind) = match about {
+        let (href, behind, rest) = match about {
             About::Todo(n) => {
                 let todo = self.todos.get(usize::from(n))?;
-                let page = prosopon_todos::Page::Todo(n);
-                (mention(&page), format!("{}, {}", todo.title, todo.said()))
+                let said = todo.said();
+                let behind = format!("{}, {said}", todo.title);
+                (mention(&prosopon_todos::Page::Todo(n)), behind, said)
             }
             About::Letter(n) => {
                 let letter = LETTERS.get(usize::from(n))?;
                 let behind = format!("{}: {}", letter.from, letter.subject);
-                (mention(&Mail::Letter(n)), behind)
+                (mention(&Mail::Letter(n)), behind, letter.from.into())
             }
             About::Event(d, e) => {
                 let (day, event) = event_of(d, e)?;
-                (
-                    mention(&Calendar::Event(d, e)),
-                    format!("{day}, {}", event.at),
-                )
+                let behind = format!("{day}, {}", event.at);
+                (mention(&Calendar::Event(d, e)), behind.clone(), behind)
             }
             About::Card(n) => {
                 let card = CARDS.get(usize::from(n))?;
                 (
                     mention(&crate::apps::inbox::Inbox::Card(n)),
                     card.0.to_owned(),
+                    card.1.to_owned(),
                 )
             }
+        };
+        let behind = if words == self.named(about) {
+            rest
+        } else {
+            behind
         };
         Some(Mention {
             href,
