@@ -90,16 +90,18 @@ desktop it is read on. A tree that does not read leaves its page.
 
 ## Applications of different crates
 
-Each application's crate implements `Application` for its page type, which gives it a name. The author
-of the desktop writes an enum with one application in each case and derives `Applications`, which
-`tileshost` exports. The enum is then the page type of the desktop: each case keeps what its pages
-declare, and a page prints as `/`, the application's name, and its own print. Two applications do not
-compile together where they have one name or the name of one begins the other's.
+Each application's crate implements `Application` for its page type, which gives it a name. The
+author of the desktop writes an enum with one application in each case and derives `Applications`,
+which `tileshost` exports. Its crate depends on `tiles` and on `tileshost`. The enum is then the
+page type of the desktop: each case keeps what its pages declare, and a page prints as `/`, the
+application's name, and its own print. Two applications do not compile together where they have one
+name or the name of one begins the other's.
 
-An application writes a link to its own pages as its own print, and never learns what stands beside it:
-the host sends `Press::Link` with the page it was pressed in, and `Address::follow` has that page's
-application read it. To mention a page of another application, depend on its crate and send the address
-that `named(&page)` answers as `Press::Go`.
+An application writes a link to its own pages as its own print, and never learns what stands beside
+it. Send such a link to the `Stage` as `Press::Link` with the page it was pressed in, and that
+page's application reads it (`Address::follow`). `web/src/prosopon/tiles.ts` does not do so yet. To
+mention a page of another application, depend on its crate and send the address that `named(&page)`
+answers as `Press::Go`.
 
 ```rust
 use tiles::{Address, Application, Home, Page, Px, Shape, Share, named};
@@ -175,4 +177,5 @@ No floating point, no floating windows, no desktops beside each other, and no dr
 ## Develop
 
 `cargo test -p tiles` runs the laws and the example. After a change, run them once with
-`PROPTEST_CASES=20000`.
+`PROPTEST_CASES=20000`. `cargo test -p tiles-derive` runs laws 12 to 14 and the example above of two
+applications.
