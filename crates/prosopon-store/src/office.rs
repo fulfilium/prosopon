@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome::dag::Dag;
-use prodrome::event::{Actor, Envelope, Hash, parents_of, seal_hash};
+use prodrome::event::{Actor, Envelope, Hash, parents_of};
 use prodrome::exchange::Place;
 use prodrome::genesis::Genesis;
 use prodrome::schema::Schema;
@@ -20,7 +20,7 @@ use viewtree::replica::Needs;
 
 use crate::objects::Objects;
 use crate::proof::{Proves, Session, Signed, Writer, signed_by, speaks_for};
-use crate::server::{Stored, first_of, named_words};
+use crate::server::{Stored, genesis_named, named_words};
 use crate::shelf::{Folded, Recorded};
 use crate::tells::{Readings, Sent, To, tell};
 
@@ -181,7 +181,7 @@ impl<R: Recorded, P: Proves> Office<R, P> {
         first: impl IntoIterator<Item = R::Event>,
     ) -> Result<Self, String> {
         let nothing: Asks<R> = |_| None;
-        let genesis = first_of(store)?;
+        let genesis = genesis_named(store)?;
         let office = Self::over(vocabulary, writer, &genesis, &Record::default())?;
         let mut office = office.judging(nothing);
         for event in first {
@@ -275,7 +275,6 @@ impl<R: Recorded, P: Proves> Office<R, P> {
         genesis: &Genesis,
         record: &Record,
     ) -> Result<Office<R, P, Elsewhere>, String> {
-        let genesis = Envelope::Genesis(genesis.clone());
         let Writer {
             run,
             actor,
@@ -288,8 +287,7 @@ impl<R: Recorded, P: Proves> Office<R, P> {
             key: P::key(&secret),
             epoch,
         };
-        let mut objects = Objects::new(vocabulary.clone(), writer, seal_hash(&genesis));
-        objects.hold(genesis);
+        let objects = Objects::begun(vocabulary.clone(), writer, genesis);
         let mut office = Office {
             objects,
             secret,

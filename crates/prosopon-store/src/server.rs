@@ -115,8 +115,11 @@ impl FromJson for Value {
     }
 }
 
-/// The genesis of the store named `store`.
-pub(crate) fn first_of(store: &str) -> Result<Genesis, String> {
+/// The genesis of the store named `store`, as [`Office::open`](crate::office::Office::open) begins it.
+///
+/// # Errors
+/// The name has no honest genesis.
+pub fn genesis_named(store: &str) -> Result<Genesis, String> {
     mk_genesis(store, &"0".repeat(32)).map_err(|e| e.to_string())
 }
 
@@ -131,13 +134,15 @@ pub(crate) fn named_words(
     read.collect()
 }
 
-/// The store that `genesis` began, before any write, in `R`'s schema: every history of it is written over that.
+/// A stand-in for the answer of a server that has nothing written of the store named `store`, in `R`'s schema, as
+/// [`Office::open`](crate::office::Office::open) begins it. A device that the server has not answered opens with
+/// [`Shelf::kept`] instead.
 ///
-/// A page opens with it where the server does not answer, so a host keeps the genesis that it heard.
-#[must_use]
-pub fn opening<R: Recorded>(genesis: &Genesis) -> Stored {
-    let genesis = Envelope::<R::Kind>::Genesis(genesis.clone());
-    Stored {
+/// # Errors
+/// The name has no honest genesis.
+pub fn opening_named<R: Recorded>(store: &str) -> Result<Stored, String> {
+    let genesis = Envelope::<R::Kind>::Genesis(genesis_named(store)?);
+    Ok(Stored {
         letter: Posted(Letter {
             report: Report::Begin {
                 place: Place {
@@ -153,15 +158,7 @@ pub fn opening<R: Recorded>(genesis: &Genesis) -> Stored {
         refused: BTreeMap::new(),
         values: BTreeMap::new(),
         before: BTreeSet::new(),
-    }
-}
-
-/// [`opening`] of the store named `store`, as [`Office::open`](crate::office::Office::open) begins it.
-///
-/// # Errors
-/// The name has no honest genesis.
-pub fn opening_named<R: Recorded>(store: &str) -> Result<Stored, String> {
-    Ok(opening::<R>(&first_of(store)?))
+    })
 }
 
 /// The server, as a page knows it.
@@ -352,8 +349,8 @@ impl<P: Proves> Believes<P> for Server {
 }
 
 impl<R: Recorded, P: Proves> Shelf<R, P, Server> {
-    /// The store that `opening`, an answer of the server or [`opening`], begins, with what `device` kept of it. The writes
-    /// are `writer`'s. A history that began again is another store, so what the device kept of the older one stays there.
+    /// The store that `opening`, an answer of the server, begins, with what `device` kept of it. The writes are
+    /// `writer`'s. A history that began again is another store, so what the device kept of the older one stays there.
     ///
     /// # Errors
     /// The opening does not have one genesis, or has an object with no honest reading.
@@ -373,9 +370,32 @@ impl<R: Recorded, P: Proves> Shelf<R, P, Server> {
         let end = Server::new(&objects)?;
         let mut shelf = Self::of(objects, end);
         shelf.hear(&server(), opening)?;
+        shelf.with(device)
+    }
+
+    /// The store that `genesis` begins, with what `device` kept of it. A device opens with it where the server has not
+    /// answered, so a host keeps the genesis that it heard. The writes are `writer`'s.
+    ///
+    /// The server has said nothing in this run, so the first letter sends only what the device has no note of the server
+    /// holding.
+    ///
+    /// # Errors
+    /// What the device kept has no honest reading.
+    pub fn kept(
+        vocabulary: &<R::Kind as Schema>::Vocabulary,
+        writer: Writer<P::Key>,
+        genesis: &Genesis,
+        device: &Device,
+    ) -> Result<Self, String> {
+        let objects = Objects::begun(vocabulary.clone(), writer, genesis);
+        let end = Server::new(&objects)?;
+        Self::of(objects, end).with(device)
+    }
+
+    fn with(mut self, device: &Device) -> Result<Self, String> {
         let things = device.things().to_vec();
-        shelf.join(&Holder::Device, &Says::Device(Line::Opened { things }))?;
-        Ok(shelf)
+        self.join(&Holder::Device, &Says::Device(Line::Opened { things }))?;
+        Ok(self)
     }
 }
 

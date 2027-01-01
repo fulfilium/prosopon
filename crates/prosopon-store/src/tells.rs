@@ -29,7 +29,7 @@ impl Sent {
         serde_json::from_slice(body).map_err(|error| error.to_string())
     }
 
-    /// The writes sent, each as its text.
+    /// The objects sent, each as its text.
     #[must_use]
     pub fn prints(&self) -> &[String] {
         &self.letter.0.prints
@@ -213,13 +213,19 @@ pub(crate) fn tell<R: Recorded, P: Proves>(
             let new = since.unwrap_or_default().iter().copied();
             let new = new.filter(|name| part.holds(name)).collect();
             let all = needed(part, &shown, &new);
-            // The page names its refused writes and not what they rest on, so it hears that this holder has that.
-            let refused = match to {
+            // The page names its refused writes and not what they rest on, so it hears that this holder has that. A
+            // holder need not keep a write that it refused, so what it rests on is read from its text.
+            let sent = match to {
                 To::First(_) => BTreeSet::new(),
-                To::Writer(_, names) => objects.held().closure(names.iter().copied()),
+                To::Writer(sent, names) => {
+                    let texts = sent.prints().iter().map(String::as_str);
+                    let texts = Dag::<R::Kind>::from_texts(objects.vocabulary(), texts);
+                    let beneath = texts.held().flat_map(|(_, object)| parents_of(object));
+                    objects.held().closure(names.iter().copied().chain(beneath))
+                }
             };
             let theirs: BTreeSet<Hash> = part.closure(both.iter().copied());
-            let theirs = refused
+            let theirs = sent
                 .into_iter()
                 .filter(|name| part.holds(name))
                 .chain(theirs)

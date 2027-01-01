@@ -847,7 +847,7 @@ fn a_page_told_a_count_knows_the_key_that_was_admitted() {
     writer.key.root = root().public();
     let device = Device::Lasting { things: Vec::new() };
     let mut page: Store<Signed> =
-        Shelf::open(&vocabulary(), writer, &begins::<Open>(), &device).expect("opens");
+        Shelf::kept(&vocabulary(), writer, &begins(), &device).expect("opens");
     page.join(&server(), &Says::Server(first)).expect("joins");
     let open = Act::Open {
         words: "open".to_owned(),

@@ -240,7 +240,7 @@ mod tests {
     use super::*;
     use crate::proof::{Session, Writer};
     use crate::run::Run;
-    use crate::server::{Server, opening_named};
+    use crate::server::{Server, genesis_named};
     use crate::shelf::Shelf;
 
     #[derive(Clone, Debug, PartialEq, Literal)]
@@ -284,9 +284,9 @@ mod tests {
             record in prop::option::of(count()),
             at in 0..1000_u64,
         ) {
-            let genesis = opening_named::<Records<Count>>("example.test").expect("prints");
+            let genesis = genesis_named("example.test").expect("prints");
             let ada = Writer::session(Run::from([1; 32]), "ada", 7).expect("an actor");
-            let mut shelf = Shelf::<Records<Count>, Session, Server>::open(&Constructors::default(), ada, &genesis, &prosopon::Device::Barred).expect("reads");
+            let mut shelf = Shelf::<Records<Count>, Session, Server>::kept(&Constructors::default(), ada, &genesis, &prosopon::Device::Barred).expect("reads");
             let write = Change { id, entry: record.map_or(Entry::Remove, Entry::Put) };
             let key = shelf.seal(&write, at, Over::Screen(&shelf.heads().expect("heads"))).expect("seals");
             let read: Vec<_> = shelf

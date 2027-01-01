@@ -129,6 +129,7 @@ const HOST_SIDE: &[(&str, &str)] = &[
     ("components", "stylesheet"),
     ("components", "talk::Filling"),
     ("prosopon", "verdict"),
+    ("prosopon-store", "server::opening_named"),
     // The words in which an event of a page reaches its handler.
     ("viewtree", "Finger::print"),
     ("viewtree", "Finger::read"),

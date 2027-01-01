@@ -22,7 +22,7 @@ use prosopon::kept::{Device, Given, Line, Thing};
 use prosopon_store::office::{Case, Judges, Office, Record, Verdict};
 use prosopon_store::people::{People, meet, person};
 use prosopon_store::proof::{Keys, Proves, Session, Signed, Writer, added, signed, signed_by};
-use prosopon_store::server::{Gives, Says, Server, opening, opening_named, server};
+use prosopon_store::server::{Gives, Says, Server, genesis_named, server};
 use prosopon_store::shelf::{Recorded, Shelf};
 use prosopon_store::tells::Sent;
 use serde_json::json;
@@ -398,8 +398,8 @@ fn a_first_write_stays_after_a_crash() {
         let mut writer = writer('b');
         writer.key.root = own.clone();
         let vocabulary = Notes::<false>::vocabulary();
-        let begun = opening_named::<Notes<false>>("notes").expect("begins");
-        Shelf::open(&vocabulary, writer, &begun, device).expect("opens")
+        let begun = genesis_named("notes").expect("begins");
+        Shelf::kept(&vocabulary, writer, &begun, device).expect("opens")
     };
     let count = |page: &Shelf<_, Signed, Server>| page.read().by(&own).expect("read").len();
     let mut first = open(&Device::Barred);
@@ -1040,10 +1040,10 @@ fn desk<'a>(store: &str, asked: &'a RefCell<BTreeMap<Hash, PublicKey>>, says: Ve
 
 /// A page of `me` that holds the first objects of the office's store and what the office has said by now.
 fn page(me: char, office: &Desk<'_>) -> Shelf<Notes<false>, Signed, Server> {
-    let mut page = Shelf::open(
+    let mut page = Shelf::kept(
         &Notes::<false>::vocabulary(),
         writer(me),
-        &opening_named::<Notes<false>>("notes").expect("begins"),
+        &genesis_named("notes").expect("begins"),
         &Device::Barred,
     )
     .expect("opens");
@@ -1163,6 +1163,47 @@ fn an_office_has_its_own_writes_again_and_what_they_rest_on() {
         assert_eq!(again.verdict(&name), Some(Verdict::Takes));
     }
     assert_eq!(asked.take(), BTreeMap::new());
+
+    // A page that opens with no server has that answer noted, and posts nothing. An office that comes back again gets
+    // the writes from it all the same.
+    let given = page.letters().expect("read").remove(&Holder::Device);
+    let Some(Gives::Device(given)) = given else {
+        panic!("the device is given what to keep");
+    };
+    let things = given.into_iter().filter_map(|given| match given {
+        Given::Root(root) => Some(root.thing),
+        Given::Unsigned(_) | Given::Replace { .. } => None,
+    });
+    let device = Device::Lasting {
+        things: things.collect(),
+    };
+    let mut next = Shelf::<Notes<false>, Signed, Server>::kept(
+        &Notes::<false>::vocabulary(),
+        writer('b'),
+        &genesis_named("notes").expect("begins"),
+        &device,
+    )
+    .expect("opens");
+    let letter = |page: &Shelf<Notes<false>, Signed, Server>| {
+        let letter = page.letters().expect("read").remove(&server());
+        let Some(Gives::Server(letter)) = letter else {
+            panic!("a letter to the server");
+        };
+        letter
+    };
+    assert_eq!(letter(&next).0.prints, Vec::<String>::new());
+    let mut again = desk("notes", &asked, no());
+    again.restore(&backup).expect("reads");
+    for _ in 0..2 {
+        let sent = json!({ "letter": letter(&next), "needs": Needs::everything() });
+        let sent = Sent::read(sent.to_string().as_bytes()).expect("reads");
+        again.receive(&(), sent.prints().to_vec()).expect("takes");
+        let answer = again.answer(&sent).expect("answers");
+        next.join(&server(), &Says::Server(answer)).expect("joins");
+    }
+    for name in [first, own] {
+        assert_eq!(again.verdict(&name), Some(Verdict::Takes));
+    }
 }
 
 /// One key runs two stores. Neither takes what the other wrote, and its pages go on opening.
@@ -1208,9 +1249,9 @@ fn changes<P: Proves>(
     first: Vec<String>,
 ) -> Vec<[BTreeSet<Hash>; 3]> {
     let vocabulary = Notes::<false>::vocabulary();
-    let begins = opening_named::<Notes<false>>("notes").expect("begins");
+    let begins = genesis_named("notes").expect("begins");
     let mut pages = pages.map(|writer| {
-        Shelf::<Notes<false>, P, Server>::open(&vocabulary, writer, &begins, &Device::Barred)
+        Shelf::<Notes<false>, P, Server>::kept(&vocabulary, writer, &begins, &Device::Barred)
             .expect("opens")
     });
     let mut office =
@@ -1326,9 +1367,8 @@ fn an_office_speaks_for_a_history_that_was_made_elsewhere() {
     let mut ada = writer('b');
     ada.key.root = ada.key.key.clone();
     ada.key.roots.insert(root());
-    let began = opening::<Notes<false>>(&begun());
     let mut page =
-        Shelf::<Notes<false>, Signed, Server>::open(&vocabulary, ada, &began, &Device::Barred)
+        Shelf::<Notes<false>, Signed, Server>::kept(&vocabulary, ada, &begun(), &Device::Barred)
             .expect("opens");
     let frame = office.frame(&Needs::everything()).expect("answers");
     page.join(&server(), &Says::Server(frame)).expect("joins");

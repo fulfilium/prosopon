@@ -18,7 +18,7 @@ fn opened() -> <ExampleProgram as Program>::Model {
         .expect("a store")
         .frame(&viewtree::replica::Needs::everything())
         .expect("a frame");
-    let flags = serde_json::json!({"run": Run::from([2; 32]), "actor": "ada", "epoch": 1_800_000_000_000_u64, "store": store, "device": {"type": "Barred"}, "holder": "Office"});
+    let flags = serde_json::json!({"run": Run::from([2; 32]), "actor": "ada", "epoch": 1_800_000_000_000_u64, "device": {"type": "Barred"}, "holder": {"Office": store}});
     ExampleProgram::init(prodrome_json::from_str(&flags.to_string()).expect("flags")).0
 }
 

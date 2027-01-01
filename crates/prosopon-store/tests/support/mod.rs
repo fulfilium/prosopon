@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome::composed::{self, Composed};
 use prodrome::event::{Actor, Hash};
+use prodrome::genesis::Genesis;
 use prodrome::reference::Todo;
 use prodrome::schema::Schema;
 use prodrome::sign::{PublicKey, Secret};
@@ -12,7 +13,7 @@ use prosopon_store::objects::History;
 use prosopon_store::office::Office;
 use prosopon_store::proof::{Keys, Proves, Session, Signed, Writer, signed};
 use prosopon_store::run::Run;
-use prosopon_store::server::{Gives, Says, Server, Stored, opening_named};
+use prosopon_store::server::{Gives, Says, Server, genesis_named};
 use prosopon_store::shelf::{Recorded, Shelf};
 use prosopon_store::thread::Thread;
 use viewtree::live::{Heard, Live, Msg, Slot, Source, Spoken, Syncing};
@@ -137,8 +138,8 @@ pub fn ada() -> Actor {
     Actor::new("ada").expect("an actor")
 }
 
-pub fn begins<R: Recorded<Kind = Kind>>() -> Stored {
-    opening_named::<R>(STORE).expect("begins")
+pub fn begins() -> Genesis {
+    genesis_named(STORE).expect("begins")
 }
 
 pub fn shelf<R: Recorded<Kind = Kind>, P: Setting>(
@@ -146,7 +147,7 @@ pub fn shelf<R: Recorded<Kind = Kind>, P: Setting>(
     of: Of,
     device: &Device,
 ) -> Shelf<R, P, Server> {
-    Shelf::open(&vocabulary(), P::writer(run, of), &begins::<R>(), device).expect("opens")
+    Shelf::kept(&vocabulary(), P::writer(run, of), &begins(), device).expect("opens")
 }
 
 /// What runs in the browser over a store of its own.
