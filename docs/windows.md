@@ -247,8 +247,8 @@ enum Screen { Todos(todos::Page), Mail(mail::Page) }
 
 - It writes `Page`, `Home`, `Address` and `Dressed` for `Screen`, the sum of the kinds, and `From` for each case.
 - A generic `Either<A, B>` is less to build. But three applications are then `Either<A, Either<B, C>>`, their addresses depend on how somebody nested them, and a reader sees `Right(Left(_))` where the enum says `Mail`.
-- **No clash.** An application's crate declares its name once (`Application::NAME`). The derive puts it before the page's print, `/mail/letter/m1`, and two cases with one name do not compile.
-- **A link is read by its own side.** The host says from which page a link was pressed. The application of that page reads its own links, so `A`'s link to its first page is `A`'s first page. The desktop never reads it, and nothing guesses.
+- **No clash.** An application's crate declares its name once (`Application::NAME`). The derive puts it before the page's print, `/mail/letter/m1`, and two cases with one name do not compile. Nor do two where one name begins the other, such as `mail` and `mailbox`: a page's print may begin with any letter, so `/mailbox` could be a page of either.
+- **A link is read by its own side.** The host says from which page a link was pressed (`Press::Link`). The application of that page reads its own links (`Address::follow`), so `A`'s link to its first page is `A`'s first page. The desktop never reads it, and nothing guesses. A name over a window is an address of the desktop (`Press::Go`).
 - **A mention of another application** is a value and not a link text: a page of `A` with `A`'s name. So `B` needs `A`'s crate to write it, and `A`, which does not know `B`, cannot name it. On a desktop without `A` it is drawn as words, without a link.
 
 | | Law |
