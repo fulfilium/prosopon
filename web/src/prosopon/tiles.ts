@@ -417,27 +417,38 @@ export namespace tiles {
     // A press that leads to a page, which is loaded again if it had failed.
     const lead = (p: Press): void => void step(m => m.pressed(p), true)
 
-    // What each link of a page was read as, by the `href` it was given then: a page writes its own link or a mention
-    // (`tileshost::mention`), and one place here makes that the desktop's address.
-    const read = new WeakMap<HTMLAnchorElement, { readonly href: string | null; readonly press: Press | null }>()
+    // What a page wrote in each of its links, and the `href` it was given then: a page writes its own link or a mention
+    // (`tileshost::mention`), and one place here makes that the desktop's address. The link is read again at the press,
+    // in the page its tile has by then: a tile turns from one page of a text to another.
+    const wrote = new WeakMap<HTMLAnchorElement, { readonly href: string | null; readonly written: string | null }>()
     const circuit = (): M | undefined => (state.type === "Tiles" ? state.circuit : undefined)
     const address = (t: Tile<L>, on: Element): void => {
       if (t.mounted.type === "Failed") return
       for (const a of on.querySelectorAll<HTMLAnchorElement>("a[href]")) {
         const href = a.getAttribute("href")
-        const said = href?.startsWith("#") !== true || read.get(a)?.href === href ? undefined : circuit()?.followed(t.page, spec.fragment(href))
+        if (href?.startsWith("#") !== true || wrote.get(a)?.href === href) continue
+        const written = spec.fragment(href)
+        const said = circuit()?.followed(t.page, written)
         if (said === undefined) continue
         if (said.type === "Leads") a.setAttribute("href", spec.url(said.address))
         else a.removeAttribute("href")
-        read.set(a, { href: a.getAttribute("href"), press: said.type === "Leads" ? said.press : null })
+        wrote.set(a, { href: a.getAttribute("href"), written: said.type === "Leads" ? written : null })
       }
     }
     // A link that was not read is the browser's, but for the one in the message of a page that failed, which is the
     // application's own and leads to an address of the desktop.
+    const pressOf = (t: Tile<L>, a: HTMLAnchorElement): Press | null => {
+      const written = wrote.get(a)?.written ?? null
+      if (written !== null) {
+        const said = circuit()?.followed(t.page, written)
+        return said?.type === "Leads" ? said.press : null
+      }
+      return t.mounted.type === "Failed" ? { type: "Go", from: t.page, to: spec.fragment(a.hash) } : null
+    }
     const pressedLink = (t: Tile<L>, e: Event): void => {
       const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a[href]") : null
       if (a === null || e.defaultPrevented || elsewhere(e)) return
-      const press = read.get(a)?.press ?? (t.mounted.type === "Failed" ? ({ type: "Go", from: t.page, to: spec.fragment(a.hash) } as const) : null)
+      const press = pressOf(t, a)
       if (press === null) return
       e.preventDefault()
       lead(press)
