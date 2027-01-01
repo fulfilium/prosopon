@@ -23,7 +23,7 @@ pub struct Stage<P: Dressed> {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
 #[serde(tag = "type")]
 pub enum Press {
-    /// `to` was pressed in the page `from`, or is a name over it.
+    /// `to`, an address of the desktop, was pressed in the page `from`, or is a name over it.
     Go { from: String, to: String },
     /// `link`, as the application of the page `from` writes it, was pressed in that page.
     Link { from: String, link: String },

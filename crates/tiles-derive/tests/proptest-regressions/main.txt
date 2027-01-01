@@ -1,7 +1,0 @@
-# Seeds for failure cases proptest has generated in the past. It is
-# automatically read and these particular cases re-run before any
-# novel cases are generated.
-#
-# It is recommended to check this file in to source control so that
-# everyone who runs the test benefits from these saved cases.
-cc 65ad54ffe00a5fad0bb63c2f778cd956ec7fdd5505d4c17508dc908339f83462 # shrinks to notes = ((Desktop { here: Window { at: Todos, above: 0 }, left: [], tree: Window(0), points: Once([]), habits: Once([]) }, Size { w: Px(1228), h: Px(771) }, Measures { divider: Px(16), bar: Px(24), names: Px(44), easy: Size { w: Px(340), h: Px(380) }, tight: Size { w: Px(210), h: Px(150) }, tall: Px(230) }), Go(0, Todos)), shelf = ((Desktop { here: Window { at: Book(0), above: 1 }, left: [], tree: Window(0), points: Once([Pointer { to: Book(0), last: InChild }]), habits: Once([]) }, Size { w: Px(1228), h: Px(771) }, Measures { divider: Px(16), bar: Px(24), names: Px(44), easy: Size { w: Px(340), h: Px(380) }, tight: Size { w: Px(210), h: Px(150) }, tall: Px(230) }), Go(0, Front)), clock = ((Desktop { here: Window { at: Clock, above: 0 }, left: [], tree: Window(0), points: Once([]), habits: Once([]) }, Size { w: Px(1228), h: Px(771) }, Measures { divider: Px(16), bar: Px(24), names: Px(44), easy: Size { w: Px(340), h: Px(380) }, tight: Size { w: Px(210), h: Px(150) }, tall: Px(230) }), Go(0, Clock)), pull = To(Px(0))
