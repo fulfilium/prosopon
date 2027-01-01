@@ -348,10 +348,10 @@ export namespace tiles {
       // that reads the document meets it.
       const roots = new Map(live.map(t => [t.page, t.root]))
       const attached = [...view.children].filter((n): n is HTMLElement => n instanceof HTMLElement && n !== lines)
-      const { edits } = placing.place(drawnIn(next).map(tileOf), roots, attached, lone() ? null : lines)
+      const inserts = placing.place(drawnIn(next).map(tileOf), roots, attached, lone() ? null : lines)
       if (lone() && view.firstElementChild !== lines) view.prepend(lines)
       if (!lone() && view.lastElementChild !== lines) view.appendChild(lines)
-      for (const e of edits) if (e.type === "Insert") view.insertBefore(e.e, e.before)
+      for (const { e, before } of inserts) view.insertBefore(e, before)
       for (const [t, was] of stood) restore(t, was)
       for (const t of back)
         if (t.left.type === "Held" && t.root.contains(t.left.stood.at)) restore(t, t.left.stood)
