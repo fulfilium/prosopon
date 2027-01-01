@@ -513,14 +513,24 @@ its corners, so a hand has a round end and a circle is a square whose corners ar
 gives them as numbers, twelve for each fill, in the order `each_drawn` names them
 (`the_words_are_the_fills_that_are_drawn`). `web/src/prosopon/canvas.ts` draws them. A program places the picture with
 `foreign("dial", key, props)`, and its page names the function that answers with the numbers:
-`plain.mount({ parts: canvas.parts({ dial: ({ props, wide, high, now, ink }) => … }) })`. So a picture is a function of
-its props, its size, the time and the stylesheet's colours, and it holds nothing between frames.
+`plain.mount({ parts: canvas.parts({ dial: ({ props, wide, high, now, ink, read }) => … }) })`. So a picture is a function
+of what it reads: its props, its size, the screen's pixels, the stylesheet's colours, the page's cells and the time. It
+holds nothing between frames.
+
+**A picture that does not move costs nothing.** It is drawn again when something it read is no longer what it was. The
+time never is, so a picture that reads `now` is drawn at each frame, and one that does not stands until what it is made
+from changes, and asks for no frame meanwhile. A value that lives outside the props, such as the sound that plays, is a
+`canvas.cell(value)`, which the picture reads with `read(cell)` and the page moves with `cell.set(value)`. What a picture
+takes from anywhere else is not seen to change. A picture that is far from the screen is not asked at all. A theme has no
+event, so each colour a picture read is a shadow of its canvas, which shows nothing, and whose 1 ms transition says that
+the colour changed.
 
 A picture is decoration, or it is a reading, which the page says by writing it as `{ reading: picture }`. It is a reading
 when holding it still would say something false. The hand that shows where a recording plays is a reading; dots that drift
-behind a title are decoration. For a person who asked for less motion a reading is drawn at each frame, as for everybody,
-and decoration is drawn again only when its props, its size, the screen's pixels or a colour it uses has changed. So a
-page whose decoration reads something else has its view change the props when that is to be seen.
+behind a title are decoration. For a person who asked for less motion a reading moves as for everybody, and for
+decoration the time and the cells stand still: it is drawn again only when its props, its size, the screen's pixels or a
+colour it uses has changed. So a page whose decoration reads something else has its view change the props when that is to
+be seen.
 
 The compiler does not check a part's name: a name the page does not have throws when it is drawn. The scene is drawn in the
 page's own units, and the canvas has as many pixels as the screen gives them. `?page=dial` of the example has one of each.
@@ -774,7 +784,8 @@ folds again from what is settled: `clocked::log` does this in at most `n` steps 
 it answers while it is behind, and [balancingpole.md](balancingpole.md) compares the ways.
 
 **The program does not hear of each frame.** It hears of decisions, a few in a minute. What moves is a
-function of time (`scene`'s behaviours), and the canvas samples it at each frame from the last reading.
+function of time (`scene`'s behaviours), and a picture that reads the time (`now`) is sampled at each frame from the last
+reading.
 
 **A held clock makes no samples while the page's clock goes on.** A phone stops the sound for a call or a
 locked screen. Decisions sent meanwhile would pile up on the port, which never says it is full. So the
