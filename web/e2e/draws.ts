@@ -22,3 +22,6 @@ export const countsDraws = (page: Page): Promise<() => Promise<void>> => page.be
 export const draws = (selector: string, n = 0): string => `(window.draws.get(document.querySelectorAll(${JSON.stringify(selector)})[${n}]) ?? 0)`;
 
 export const framesAsked = `window.framesAsked`;
+
+/** Long enough for a picture that has something to draw to have drawn it. */
+export const settles = (): Promise<void> => new Promise((done) => setTimeout(done, 300));

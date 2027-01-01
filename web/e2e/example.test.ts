@@ -11,7 +11,7 @@ import { PHONE, SHOTS, suite } from "../harness/harness";
 import type { Page } from "../harness/cdp";
 import { serve } from "./apps";
 import { stands } from "./stands";
-import { countsDraws, draws, framesAsked } from "./draws";
+import { countsDraws, draws, framesAsked, settles } from "./draws";
 
 const app = await suite("example", PHONE);
 const BASE = await serve("example");
@@ -618,7 +618,6 @@ app.scene("for a person who asked for less motion the dial for show stands until
 
 // The one at rest is the third canvas of the page. A change of it is one more draw.
 const rest = draws(".dial canvas", 2);
-const settles = (): Promise<void> => new Promise(done => setTimeout(done, 300));
 
 app.scene("a picture at rest is drawn again only when what it is made from changes", async () => {
   const uncounted = await countsDraws(app.page);

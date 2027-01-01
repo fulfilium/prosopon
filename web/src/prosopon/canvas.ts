@@ -41,7 +41,7 @@ export namespace canvas {
   // What a picture is drawn from. `props` is what the view last said of it, `wide` and `high` the size of its element in
   // CSS pixels, and `ink` reads a colour of the stylesheet, `ink("--accent")`, as `0xrrggbbaa`. A colour is known by its
   // text, so a dark theme writes another text, and not one `light-dark(…)`. `now` is the frame's time in milliseconds: a
-  // picture that reads it is drawn at each frame, so it is read only while the picture moves. `read` gives what a cell
+  // picture that reads it is drawn at each frame that is seen, so it is read only while the picture moves. `read` gives what a cell
   // holds. What a picture takes from anywhere else is not seen to change.
   export type Seen = {
     readonly props: string
@@ -106,7 +106,8 @@ export namespace canvas {
     pen.resetTransform()
   }
 
-  // Whether the person can see the picture, or nearly: one a quarter of a screen away is drawn before it is scrolled to.
+  // Whether the person can see the picture, or nearly: one a quarter of a screen above or below the window is drawn before
+  // it is scrolled to. In a box that scrolls by itself it is drawn once it shows.
   type Place = "Near" | "Away"
 
   type Shown = { readonly say: (props: string) => void; readonly gone: () => void }
@@ -126,7 +127,10 @@ export namespace canvas {
     const still = matchMedia("(prefers-reduced-motion: reduce)")
     const style = getComputedStyle(box)
     const said = (name: string): string => style.getPropertyValue(name).trim()
-    const moving = (stands: () => boolean) => (): boolean => (typeof picture === "function" && still.matches) || stands()
+    const holds = (): boolean => typeof picture === "function" && still.matches
+    const moving = (stands: () => boolean) => (): boolean => holds() || stands()
+    // A cell that is set wakes no decoration that is held, so one set at each frame asks for none.
+    const moved = (): void => (holds() ? undefined : ask())
     let props = first
     let place: Place = "Away"
     // The frame asked for, 0 while none is.
@@ -162,7 +166,7 @@ export namespace canvas {
           return colour(name, text)
         },
         read: cell => {
-          const { value, stands, letGo } = cell[heard](ask)
+          const { value, stands, letGo } = cell[heard](moved)
           checks.push(moving(stands))
           letGos.push(letGo)
           return value

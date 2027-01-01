@@ -513,12 +513,12 @@ its corners, so a hand has a round end and a circle is a square whose corners ar
 gives them as numbers, twelve for each fill, in the order `each_drawn` names them
 (`the_words_are_the_fills_that_are_drawn`). `web/src/prosopon/canvas.ts` draws them. A program places the picture with
 `foreign("dial", key, props)`, and its page names the function that answers with the numbers:
-`plain.mount({ parts: canvas.parts({ dial: ({ props, wide, high, now, ink, read }) => … }) })`. So a picture is a function
+`plain.mount({ parts: canvas.parts({ dial: ({ props, wide, high, ink }) => … }) })`. So a picture is a function
 of what it reads: its props, its size, the screen's pixels, the stylesheet's colours, the page's cells and the time. It
 holds nothing between frames.
 
 **A picture that does not move costs nothing.** It is drawn again when something it read is no longer what it was. The
-time never is, so a picture that reads `now` is drawn at each frame, and one that does not stands until what it is made
+time never is, so a picture that reads `now` is drawn at each frame while it is seen, and one that does not stands until what it is made
 from changes, and asks for no frame meanwhile. A value that lives outside the props, such as the sound that plays, is a
 `canvas.cell(value)`, which the picture reads with `read(cell)` and the page moves with `cell.set(value)`. What a picture
 takes from anywhere else is not seen to change. A picture that is far from the screen is not asked at all. A theme has no
