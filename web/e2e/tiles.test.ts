@@ -347,9 +347,9 @@ for (const [size, pages] of [
     await shows(...note);
     await go("forward");
     await shows(...letter);
-    // A link to no page leaves the windows and the history as they are.
+    // A link to no page, which the letter being read is given here, leaves the windows and the history as they are.
     await app.page.evaluate(`(async () => {
-      const a = document.querySelector('.prosopon-tile a[href^="#%2F"]');
+      const a = [...document.querySelectorAll(".prosopon-tile")].find((t) => t.textContent.includes("Dear Ada")).querySelector('a[href^="#%2F"]');
       a.setAttribute("href", "#/note/9");
       // The host reads the link, which leads nowhere, and it is words from then on.
       await new Promise((done) => requestAnimationFrame(done));
