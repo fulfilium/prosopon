@@ -291,7 +291,7 @@ impl<P: Dressed> Stage<P> {
 }
 ```
 
-A `Stage` is a desktop on a screen of some size, with the desktop of the history entry before and the hand at a line. `on` is the key of a line: the pages where the windows on its two sides begin, so it stays the same when the focus moves. Escape is a key, and is heard wherever the keyboard is. The hand is the press that is going on. It is not in the desktop and is not kept, and a change of the desktop or the size lets it go. A press that went further than 4 px stays a drag when it comes back, so a drag can be undone by dragging back. `Point` is a place on the screen here. No host without a browser is part of this work.
+A `Stage` is a desktop on a screen of some size, with the desktop of the history entry before, whether Home is over it (`Front`) and the hand at a line. `on` is the key of a line: the pages where the windows on its two sides begin, so it stays the same when the focus moves. Escape is a key, and is heard wherever the keyboard is. The hand is the press that is going on. It is not in the desktop and is not kept, and a change of the desktop or the size lets it go. A press that went further than 4 px stays a drag when it comes back, so a drag can be undone by dragging back. `Point` is a place on the screen here. No host without a browser is part of this work.
 
 ## The parts
 
@@ -302,7 +302,7 @@ A `Stage` is a desktop on a screen of some size, with the desktop of the history
 | **Mention** | The words, the page, and what is behind it | `components::mention` |
 | **The line at the bottom** | An `Offers` for the page in focus | `components::Offers` gives the button, the key and the help. The desktop adds `‹`, ↑, ↓, Take out and Fill with `Offers::then` |
 
-Home is a column where the screen is wider than high, else a bar whose first button shows the same column over the screen. In the line at the bottom, the name goes first when room is short, then "1 of 7", then the line scrolls.
+Home is a column where the screen is wider than high, else a bar whose first button shows the same column over the screen. An application shows as many things as it gives, the open ones before the others, so a name below moves only where more of its pages are open than that. In the line at the bottom, the name goes first when room is short, then "1 of 7", then the line scrolls.
 
 ## What becomes of what is there
 

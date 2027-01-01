@@ -231,8 +231,8 @@ impl Desk {
         let (count, things): (usize, Vec<Screen>) = match root {
             Screen::Todos(_) => {
                 let undone = (0..).zip(&story.todos).filter(|(_, t)| !t.done);
-                let undone: Vec<Screen> = undone.map(|(n, _)| TodoPage::Todo(n).into()).collect();
-                (undone.len(), undone)
+                let undone = undone.map(|(n, _)| TodoPage::Todo(n).into()).collect();
+                (story.todos.len(), undone)
             }
             Screen::Inbox(_) => (
                 CARDS.len(),
