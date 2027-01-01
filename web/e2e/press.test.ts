@@ -146,6 +146,15 @@ scene("a held key presses once, and a click with no pointer presses", async () =
   assert.deepEqual(await acts(), ["down", "down", "down", "release"]);
 });
 
+scene("a held Enter presses a button that acts as it is left once", async () => {
+  await open();
+  for (const id of ["release", "plain"]) {
+    await page.evaluate(`document.getElementById("${id}").focus()`);
+    for (const step of ["Down", "Repeat", "Repeat", "Up"] as const) await page.key(step, "Enter");
+  }
+  assert.deepEqual(await acts(), ["release", "plain"]);
+});
+
 scene("the press that acted as it began does nothing to the button that stands there next", async () => {
   await open();
   await page.clickText("button", "Record");

@@ -11,6 +11,9 @@ export type PressOn = "press" | "down"
 
 const activates = (ev: KeyboardEvent): boolean => ev.key === "Enter" || ev.key === " "
 
+// What the browser clicks as Enter goes down, and again at each repeat of a held one. A link keeps the browser's own.
+const ENTERED = "button, summary, input:is([type=button], [type=submit], [type=reset], [type=file], [type=image])"
+
 // The wall clock's milliseconds at an event, from how long ago it was: `timeStamp` alone counts from the page's start on
 // a clock that a sleeping device may stop.
 const moment = (stamp: number): number => Math.round(Date.now() - (performance.now() - stamp))
@@ -170,6 +173,8 @@ export function listen(): void {
   addEventListener("keyup", ev => {
     if (ev.key === spent.key?.name) (drop(ev), (spent.key = null))
   }, true)
+  // A held key presses once.
+  addEventListener("keydown", ev => void (ev.repeat && ev.key === "Enter" && ev.target instanceof Element && ev.target.matches(ENTERED) && ev.preventDefault()), true)
   presses()
 }
 
