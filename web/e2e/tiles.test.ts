@@ -822,3 +822,23 @@ app.scene("at 390 px a list read half way keeps its line when a sentence hangs a
   assert.deepEqual(await walk(SENTENCE), walked);
   await app.page.viewport(...WIDE);
 });
+
+app.scene("at 1440 px a list read half way keeps its line when a window opens beside it under a sentence", async () => {
+  const row = `Math.round([...document.querySelectorAll(".prosopon-tile a")].find((a) => a.textContent.startsWith("Repair the garden lamp")).getBoundingClientRect().top)`;
+  const walk = async (words: string | null): Promise<number> => {
+    await app.page.viewport(1440, 600);
+    await open("/todos/");
+    await shows("Todos");
+    await topped();
+    await app.page.evaluate(`scrollTo(0, 150); true`);
+    await say(words);
+    await follow(TODO);
+    await shows("Todos", TODO);
+    await tiledIs(true);
+    await frame();
+    return app.page.evaluate<number>(row);
+  };
+  const walked = await walk(null);
+  assert.equal(await walk(SENTENCE), walked);
+  await app.page.viewport(...WIDE);
+});
