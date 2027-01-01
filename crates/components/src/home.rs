@@ -3,6 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use partnames::Attr::{AriaExpanded, AriaLabel, Class, Data, Href, Role, Type};
 use partnames::node::{el, text};
 use partnames::{Node, Tag, view};
+use prodrome_json::FromJson;
+use serde::{Deserialize, Serialize};
 
 use crate::catalogue::Catalogued;
 use crate::disclosure::Fold;
@@ -10,21 +12,21 @@ use crate::label::Count;
 use crate::senses::heard_only;
 
 /// A page: its name and address.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson)]
 pub struct Listed {
     pub name: String,
     pub href: String,
 }
 
 /// An application.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson)]
 pub struct Application {
     pub name: String,
     pub href: String,
     pub panel: Panel,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson)]
 pub enum Panel {
     /// The name alone, as of the settings.
     None,
@@ -35,7 +37,7 @@ pub enum Panel {
 /// An open page.
 ///
 /// `under` is the `href` of the application that it is one of.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson)]
 pub struct Opened {
     pub under: String,
     pub page: Listed,

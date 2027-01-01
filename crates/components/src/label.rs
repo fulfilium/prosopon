@@ -3,6 +3,8 @@ use partnames::Attr::{AriaLabel, Class};
 use partnames::node::el;
 use partnames::node::{El, Never};
 use partnames::{Node, Tag, view};
+use prodrome_json::FromJson;
+use serde::{Deserialize, Serialize};
 
 /// What an option says: words, and perhaps a count that a screen reader names in words.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -11,7 +13,7 @@ pub struct Label {
     count: Option<Count>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson)]
 pub struct Count {
     pub shown: String,
     pub said: String,

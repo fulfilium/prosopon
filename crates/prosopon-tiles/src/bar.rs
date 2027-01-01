@@ -1,7 +1,7 @@
 //! Home, and what can be done with the page in focus, which stands where the line at the bottom will (`docs/windows.md`,
 //! step 3).
 
-use components::{Application, Count, Fold, Go, Listed, Opened, Panel, button, home, row};
+use components::{Fold, Go, button, home, row};
 use prosopon::Never;
 use serde::Serialize;
 use viewtree::asks::Handle;
@@ -10,7 +10,7 @@ use viewtree::{Node, Program};
 
 use tileshost::Front;
 
-use crate::desk::{Act, Beside, Few, Link};
+use crate::desk::{Act, Beside};
 use crate::views::Sent;
 
 pub struct Bar;
@@ -82,35 +82,6 @@ impl Program for Bar {
             Act::Ask => ("ask", button("Ask", Go::Act(Msg::Ask))),
             Act::TakeOut => ("out", button("Take out", Go::Act(Msg::TakeOut))),
         });
-        let applications: Vec<Application> = model
-            .applications
-            .iter()
-            .map(|a| {
-                let panel = match &a.few {
-                    Few::None => Panel::None,
-                    Few::Things { count, things } => Panel::Things {
-                        count: Count {
-                            shown: count.to_string(),
-                            said: format!("{count} in all"),
-                        },
-                        things: things.iter().map(listed).collect(),
-                    },
-                };
-                Application {
-                    name: a.page.name.clone(),
-                    href: format!("#{}", a.page.address),
-                    panel,
-                }
-            })
-            .collect();
-        let opened: Vec<Opened> = model
-            .open
-            .iter()
-            .map(|o| Opened {
-                under: format!("#{}", o.under),
-                page: listed(&o.page),
-            })
-            .collect();
         let over = match model.front {
             Front::Windows => Fold::Shut,
             Front::Home => Fold::Open,
@@ -119,16 +90,15 @@ impl Program for Bar {
             ("acts", row(acts)),
             (
                 "home",
-                home("Applications", &applications, &opened, over, Msg::Home),
+                home(
+                    "Applications",
+                    &model.applications,
+                    &model.open,
+                    over,
+                    Msg::Home,
+                ),
             ),
         ])
-    }
-}
-
-fn listed(link: &Link) -> Listed {
-    Listed {
-        name: link.name.clone(),
-        href: format!("#{}", link.address),
     }
 }
 

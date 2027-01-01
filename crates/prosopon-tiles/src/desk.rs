@@ -1,5 +1,6 @@
 //! The desktop with the story on it, and what the bar and each page are told.
 
+use components::{Application, Count, Listed, Opened, Panel};
 use prosopon_todos::{Page as TodoPage, RULES};
 use serde::{Deserialize, Serialize};
 use tiles::{Address, Saved, application, named};
@@ -17,37 +18,11 @@ use crate::views::{Around, Asked};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, prodrome_json::FromJson)]
 pub struct Beside {
     /// The applications, in the order of the bar.
-    pub applications: Vec<Listing>,
+    pub applications: Vec<Application>,
     /// Every page that stands on the desktop, in sight or not.
-    pub open: Vec<Open>,
+    pub open: Vec<Opened>,
     pub front: Front,
     pub acts: Vec<Act>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, prodrome_json::FromJson)]
-pub struct Listing {
-    pub page: Link,
-    pub few: Few,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, prodrome_json::FromJson)]
-pub enum Few {
-    None,
-    Things { count: u32, things: Vec<Link> },
-}
-
-/// A page's name and address.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, prodrome_json::FromJson)]
-pub struct Link {
-    pub name: String,
-    pub address: String,
-}
-
-/// An open page, and the address of the application that it is one of.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, prodrome_json::FromJson)]
-pub struct Open {
-    pub under: String,
-    pub page: Link,
 }
 
 /// One thing the person can do with the page in focus.
@@ -197,19 +172,17 @@ impl Desk {
     #[must_use]
     pub fn beside(&self) -> Beside {
         let open = self.open().into_iter().filter_map(|address| {
-            let under = application(&Screen::parse(&address)?).print();
-            let page = self.link(address);
-            Some(Open { under, page })
+            let under = href(&application(&Screen::parse(&address)?).print());
+            let page = self.listed(&address);
+            Some(Opened { under, page })
         });
         Beside {
             applications: applications()
                 .into_iter()
-                .map(|(name, root)| Listing {
-                    page: Link {
-                        name: name.into(),
-                        address: root.print(),
-                    },
-                    few: self.few(&root),
+                .map(|(name, root)| Application {
+                    name: name.into(),
+                    href: href(&root.print()),
+                    panel: self.panel(&root),
                 })
                 .collect(),
             open: open.collect(),
@@ -218,15 +191,15 @@ impl Desk {
         }
     }
 
-    fn link(&self, address: String) -> Link {
-        Link {
-            name: self.name(&address),
-            address,
+    fn listed(&self, address: &str) -> Listed {
+        Listed {
+            name: self.name(address),
+            href: href(address),
         }
     }
 
     /// The few things of the application whose page is `root`, and how many there are.
-    fn few(&self, root: &Screen) -> Few {
+    fn panel(&self, root: &Screen) -> Panel {
         let story = &self.story;
         let (count, things): (usize, Vec<Screen>) = match root {
             Screen::Todos(_) => {
@@ -262,14 +235,17 @@ impl Desk {
                     .collect();
                 (all.len(), all)
             }
-            Screen::Settings(_) => return Few::None,
+            Screen::Settings(_) => return Panel::None,
         };
-        Few::Things {
-            count: u32::try_from(count).unwrap_or(u32::MAX),
+        Panel::Things {
+            count: Count {
+                shown: count.to_string(),
+                said: format!("{count} in all"),
+            },
             things: things
                 .into_iter()
                 .take(2)
-                .map(|page| self.link(page.print()))
+                .map(|page| self.listed(&page.print()))
                 .collect(),
         }
     }
@@ -337,6 +313,10 @@ impl Desk {
             todo.done = !todo.done;
         }
     }
+}
+
+fn href(address: &str) -> String {
+    format!("#{address}")
 }
 
 fn take_out(page: &Screen) -> Press {
