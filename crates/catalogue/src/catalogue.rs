@@ -129,6 +129,7 @@ const HOST_SIDE: &[(&str, &str)] = &[
     ("components", "stylesheet"),
     ("components", "talk::Filling"),
     ("prosopon", "verdict"),
+    ("prosopon-store", "server::opening_named"),
     ("viewtree", "answer"),
     ("viewtree", "application"),
     ("viewtree", "asks"),

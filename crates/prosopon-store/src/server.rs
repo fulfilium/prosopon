@@ -134,13 +134,15 @@ pub(crate) fn named_words(
     read.collect()
 }
 
-/// The store that `genesis` began, before any write, in `R`'s schema: every history of it is written over that.
+/// What a server of the store named `store` answers before anything is written, in `R`'s schema, as
+/// [`Office::open`](crate::office::Office::open) begins it. A device that the server has not answered opens with
+/// [`Shelf::kept`] instead.
 ///
-/// A page opens with it where the server does not answer, so a host keeps the genesis that it heard.
-#[must_use]
-pub fn opening<R: Recorded>(genesis: &Genesis) -> Stored {
-    let genesis = Envelope::<R::Kind>::Genesis(genesis.clone());
-    Stored {
+/// # Errors
+/// The name has no honest genesis.
+pub fn opening_named<R: Recorded>(store: &str) -> Result<Stored, String> {
+    let genesis = Envelope::<R::Kind>::Genesis(genesis_named(store)?);
+    Ok(Stored {
         letter: Posted(Letter {
             report: Report::Begin {
                 place: Place {
@@ -156,15 +158,7 @@ pub fn opening<R: Recorded>(genesis: &Genesis) -> Stored {
         refused: BTreeMap::new(),
         values: BTreeMap::new(),
         before: BTreeSet::new(),
-    }
-}
-
-/// [`opening`] of the store named `store`, as [`Office::open`](crate::office::Office::open) begins it.
-///
-/// # Errors
-/// The name has no honest genesis.
-pub fn opening_named<R: Recorded>(store: &str) -> Result<Stored, String> {
-    Ok(opening::<R>(&genesis_named(store)?))
+    })
 }
 
 /// The server, as a page knows it.
@@ -355,8 +349,8 @@ impl<P: Proves> Believes<P> for Server {
 }
 
 impl<R: Recorded, P: Proves> Shelf<R, P, Server> {
-    /// The store that `opening`, an answer of the server or [`opening`], begins, with what `device` kept of it. The writes
-    /// are `writer`'s. A history that began again is another store, so what the device kept of the older one stays there.
+    /// The store that `opening`, an answer of the server, begins, with what `device` kept of it. The writes are
+    /// `writer`'s. A history that began again is another store, so what the device kept of the older one stays there.
     ///
     /// # Errors
     /// The opening does not have one genesis, or has an object with no honest reading.
