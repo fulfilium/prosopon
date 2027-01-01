@@ -1979,6 +1979,7 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
   position: absolute;
   inset: auto 0 100% 0;
   background: var(--sheet);
+  border-block-start: 1px solid var(--rule);
 }
 
 /* Home (`home`): the applications and a few of their things, with a dot on what is open. One element in two places: where
@@ -2014,6 +2015,11 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
 
 .home-names:has(:focus-visible) > * {
   background: var(--sheet);
+}
+
+/* Where the line at the bottom stands over the names, the rows that did not fit stand over it, and it stays whole. */
+.bottom ~ .home .home-names:has(:focus-visible) {
+  row-gap: calc(var(--tap) + var(--s-with));
 }
 
 .home-button,
