@@ -21,14 +21,14 @@ const DRAWN = `location.href.startsWith(${JSON.stringify(BASE)}) && document.que
 
 // A new document on a device that keeps no desktop. It is forgotten while no document runs: one that still runs would
 // keep it again.
-const open = async (address: string): Promise<void> => {
-  await app.page.navigate("about:blank");
-  await app.page.forget(new URL(BASE).origin);
-  await app.page.navigate(`${BASE}#${encodeURIComponent(address)}`, DRAWN);
+const open = async (address: string, page = app.page): Promise<void> => {
+  await page.navigate("about:blank");
+  await page.forget(new URL(BASE).origin);
+  await page.navigate(`${BASE}#${encodeURIComponent(address)}`, DRAWN);
   // The bar is drawn after the windows, and they are arranged again for the room it leaves within two frames. A press
   // before that places a window as in the taller room.
-  await app.page.waitFor(`document.querySelector("#bar button, #bar a") !== null`);
-  await frame();
+  await page.waitFor(`document.querySelector("#bar button, #bar a") !== null`);
+  await frame(page);
 };
 
 // A todo, the letter it came from, that letter's event, and the talk about the todo.
@@ -75,7 +75,7 @@ const handle = async (): Promise<[number, number]> => {
 const widths = (): Promise<number[]> =>
   app.page.evaluate<number[]>(`[...document.querySelectorAll("#view > .prosopon-tile")].map((t) => Math.round(t.getBoundingClientRect().width))`);
 // A finger's move reaches the page with the next frame.
-const frame = (): Promise<unknown> => app.page.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`);
+const frame = (page = app.page): Promise<unknown> => page.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`);
 
 for (const [size, pages] of [
   [[412, 860], [["Todos"], [TODO], [LETTER], [EVENT]]],
@@ -627,26 +627,39 @@ const CUT = `(() => {
       return b.height > 0 && (b.top < held.top - 0.5 || b.bottom > held.bottom + 0.5 || held.bottom > innerHeight + 0.5 || b.left < held.left - 0.5 || b.right > held.right + 0.5);
     }).map((part) => button.textContent + " cuts " + part.textContent));
 })()`;
+// The height of the row, how far the arrow down ends above the row's end, and whether a key is named.
+const STANDS = `(() => {
+  const row = document.querySelector("#bar .prosopon-bottom-row").getBoundingClientRect();
+  const down = document.querySelector('#bar button[aria-label^="Next"]').getBoundingClientRect();
+  return { tall: row.height, under: Math.round(row.bottom - down.bottom), keyed: getComputedStyle(document.querySelector("#bar .prosopon-bottom-row .prosopon-key")).display !== "none" };
+})()`;
+
+// A computer with a mouse, where the line names its keys. The browser of the other scenes says it has no pointer.
+const mouse = await suite("tiles-mouse", WIDE, ["--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4"]);
 
 for (const [width, height] of [[360, 515], [412, 860], [1440, 900]] as const) {
   app.scene(`at ${width} px nothing in the line at the bottom is cut, with a key named and on a touch screen, and it keeps one height`, async () => {
-    await app.page.viewport(width, height);
     for (const touch of [false, true]) {
-      await app.page.touchscreen(touch);
+      const page = touch ? app.page : mouse.page;
+      const kind = touch ? "touch" : "mouse";
+      await page.viewport(width, height);
+      await page.touchscreen(touch);
       try {
-        // The first of the todos, so the arrow up says why it is pale, under its key.
-        await open("/todos/0");
-        await app.page.waitFor(`document.querySelector('${ARROW_UP}')?.textContent.includes("First")`);
-        assert.deepEqual(await app.page.evaluate(CUT), [], touch ? "touch" : "mouse");
-        const tall = (): Promise<number> => app.page.evaluate<number>(`document.querySelector("#bar .prosopon-bottom-row").getBoundingClientRect().height`);
-        const before = await tall();
-        await app.page.screenshot(join(SHOTS, `tiles-line-${width}-${touch ? "touch" : "mouse"}.png`));
+        // The first of the todos, so the arrow up says why it is pale.
+        await open("/todos/0", page);
+        await page.waitFor(`document.querySelector('${ARROW_UP}')?.textContent.includes("First")`);
+        assert.deepEqual(await page.evaluate(CUT), [], kind);
+        const before = await page.evaluate<{ tall: number; under: number; keyed: boolean }>(STANDS);
+        assert.equal(before.keyed, !touch, kind);
+        await page.screenshot(join(SHOTS, `tiles-line-${width}-${kind}.png`));
         // The second has no reason under its arrows.
-        await act("Next");
-        await app.page.waitFor(`!document.querySelector('${ARROW_UP}')?.textContent.includes("First")`);
-        assert.deepEqual([await app.page.evaluate(CUT), await tall()], [[], before], touch ? "touch" : "mouse");
+        await page.click(line("Next"));
+        await page.waitFor(`!document.querySelector('${ARROW_UP}')?.textContent.includes("First")`);
+        assert.deepEqual([await page.evaluate(CUT), await page.evaluate(`${STANDS}.tall`)], [[], before.tall], kind);
+        // The arrows' row is the one at the foot, so a second row comes over them and does not move them.
+        assert.ok(before.under < 20, `${kind}: ${before.under} px under the arrow down`);
       } finally {
-        await app.page.touchscreen(false);
+        await page.touchscreen(false);
       }
     }
     await app.page.viewport(...WIDE);

@@ -1904,8 +1904,9 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
   display: none;
 }
 
-/* The line at the bottom (`bottom_line`): as high as its tallest action, and nothing in it is cut. Where it is short of
-   room the name goes first, then the place in the list, and then the actions that do not fit go to a second line. */
+/* The line at the bottom (`bottom_line`): each of its rows is as high as its tallest action, and no action is cut. The
+   name and the place in the list have what room the actions leave, and a long name ends in an ellipsis. Actions that do
+   not fit one row go to a second over it, so that the first, with the arrows, stays at the foot. */
 .bottom {
   position: relative;
   container-type: inline-size;
@@ -1920,7 +1921,7 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
 
 .bottom-row {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: wrap-reverse;
   align-items: center;
   justify-content: flex-end;
   gap: var(--s-near);
@@ -2060,7 +2061,8 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
   background: var(--sheet);
 }
 
-/* Where the line at the bottom stands over the names, the rows that did not fit stand over it, and it stays whole. */
+/* Where the line at the bottom stands over the names, the rows that did not fit stand over one row of it. The line's
+   first row stays whole. */
 .bottom ~ .home .home-names:has(:focus-visible) {
   row-gap: calc(var(--tap) + var(--s-with));
 }

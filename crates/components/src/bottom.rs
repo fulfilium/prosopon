@@ -39,11 +39,12 @@ const PLACED: [Verb; 7] = [
     Verb::HELP,
 ];
 
-/// One row, always there, as high as its tallest action: `‹`, ↑, ↓, the place in the list, the name, the actions of the
-/// page, Take out and Fill. Each is there while the page offers it. Where the row is short of room the name goes first,
-/// then the place in the list, and then the actions that do not fit go to a second line.
+/// Always there, each row as high as its tallest action: `‹`, ↑, ↓, the place in the list, the name, the actions of the
+/// page, Take out and Fill. Each is there while the page offers it. The name and the place have what room the actions
+/// leave. Actions that do not fit one row go to a second over it.
 ///
-/// The arrows keep their width when they cannot be used, so a finger that presses ↓ again finds ↓.
+/// The arrows keep their width when they cannot be used, and their row stays at the foot, so a finger that presses ↓
+/// again finds ↓.
 ///
 /// ```
 /// use components::{Above, Can, Here, Keyboard, Verb, bottom_line, offers};
