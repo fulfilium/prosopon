@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use super::act::Between;
 use super::desktop::{Desktop, Rank, Window};
-use super::divider::{Divider, Drawn, Gaps, Still};
+use super::divider::{Divider, Divides, Drawn, Gaps, Still};
 use super::home::chain;
 use super::layout::{Cut, Laid, lay, opens};
 use super::measures::Measures;
@@ -168,7 +168,7 @@ fn stills<P: Home>(
     let stills = lines.map(|(cut, at)| Still {
         line: between(desktop, &cut),
         at,
-        room: cut.rect.start(axis)..cut.rect.end(axis),
+        divides: Divides::Split(cut.rect.start(axis)..cut.rect.end(axis)),
         moves,
     });
     stills.collect()

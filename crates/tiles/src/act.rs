@@ -228,7 +228,8 @@ fn beside<P: Home>(desktop: Desktop<P>, new: Window<P>, spot: &Spot<P>) -> Deskt
     let last = last.filter(|last| usize::from(*last) + 1 >= MOST);
     let opened = desktop.opened(new, half, spot.line);
     match goes.or(last) {
-        Some(rank) => opened.without(rank + 1),
+        // Its list remembers first where the focus went, as where a person closes it.
+        Some(rank) => opened.settled().without(rank + 1),
         None => opened,
     }
 }
