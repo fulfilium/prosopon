@@ -240,12 +240,12 @@ proptest! {
                     let backed = step.entry == Entry::Back;
                     history.takes(&mut stage, step);
                     prop_assert_eq!(stage.front(), Front::Windows);
-                    prop_assert_eq!(history.at, match (front, backed) {
-                        (Front::Home, true) => at - 1,
-                        (Front::Home, false) => at,
-                        (Front::Windows, true) => at - 1,
-                        (Front::Windows, false) => history.at,
-                    });
+                    // Back is the entry before; else from Home the press takes Home's entry.
+                    if backed {
+                        prop_assert_eq!(history.at, at - 1);
+                    } else if front == Front::Home {
+                        prop_assert_eq!(history.at, at);
+                    }
                 }
                 Did::Back if history.at > 0 => history.back(&mut stage),
                 Did::Forward if history.at + 1 < history.entries.len() => {
