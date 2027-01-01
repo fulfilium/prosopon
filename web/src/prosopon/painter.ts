@@ -109,6 +109,8 @@ export namespace painter {
     // Each block's key, so an answer for a key the block no longer shows is dropped.
     const keys = new Map<number, string>()
     const heard = new Map<string, () => void>() // how to stop hearing
+    // A stop can hold its element (`strokes` keeps it in a map), so an entry leaves only by being called.
+    const hush = (key: string): void => (heard.get(key)?.(), void heard.delete(key))
 
     // What this step made, and of that what came: a thing put into one that stood before the step. The parts of a new
     // thing come with it.
@@ -166,7 +168,7 @@ export namespace painter {
       const id = ids.get(n)
       if (id === undefined) return
       nodes.delete(id)
-      for (const e of EVENTS) heard.delete(`${id}:${e}`)
+      for (const e of EVENTS) hush(`${id}:${e}`)
       const part = foreigns.get(id)
       if (part !== undefined) {
         foreigns.delete(id)
@@ -345,10 +347,8 @@ export namespace painter {
           case OP.Unlisten: {
             const id = varint(r)
             const name = EVENTS[byte(r)]
-            const stop = heard.get(`${id}:${name ?? ""}`)
-            if (name === undefined || stop === undefined) throw new Error(`node ${id} does not hear that event`)
-            stop()
-            heard.delete(`${id}:${name}`)
+            if (name === undefined || !heard.has(`${id}:${name}`)) throw new Error(`node ${id} does not hear that event`)
+            hush(`${id}:${name}`)
             break
           }
           case OP.Block: {
@@ -371,7 +371,7 @@ export namespace painter {
       enter()
     }
 
-    return { apply, id: n => ids.get(n), node: id => nodes.get(id), destroy: () => (foreigns.forEach((part, id) => gone(node(id), ...part)), held.forEach(e => e.remove()), root.replaceChildren()) }
+    return { apply, id: n => ids.get(n), node: id => nodes.get(id), destroy: () => (heard.forEach((_, key) => hush(key)), foreigns.forEach((part, id) => gone(node(id), ...part)), held.forEach(e => e.remove()), root.replaceChildren()) }
   }
 }
 export default painter
