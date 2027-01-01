@@ -1904,9 +1904,9 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
   display: none;
 }
 
-/* The line at the bottom (`bottom_line`): each of its rows is as high as its tallest action, and no action is cut. The
-   name and the place in the list have what room the actions leave, and a long name ends in an ellipsis. Actions that do
-   not fit one row go to a second over it, so that the first, with the arrows, stays at the foot. */
+/* The line at the bottom (`bottom_line`): one row of one height, whatever the page in focus offers, so the foot never
+   moves what stands above it. Where it is narrow it names no key. Where it is short of room the name goes first, then
+   the place in the list, and then the row scrolls, with a shade at the edge behind which there is more. */
 .bottom {
   position: relative;
   container-type: inline-size;
@@ -1921,19 +1921,33 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
 
 .bottom-row {
   display: flex;
-  flex-wrap: wrap-reverse;
   align-items: center;
-  justify-content: flex-end;
   gap: var(--s-near);
-  min-height: var(--tap);
+  height: var(--tap);
+  overflow: auto hidden;
+  scrollbar-width: none;
+  background-image:
+    linear-gradient(to right, var(--sheet) 40%, transparent),
+    linear-gradient(to left, var(--sheet) 40%, transparent),
+    radial-gradient(farthest-side at 0 50%, var(--rule), transparent),
+    radial-gradient(farthest-side at 100% 50%, var(--rule), transparent);
+  background-position: left, right, left, right;
+  background-size: 2rem 100%, 2rem 100%, 0.75rem 100%, 0.75rem 100%;
+  background-repeat: no-repeat;
+  background-attachment: local, local, scroll, scroll;
 }
 
 .bottom-row > .button {
-  min-height: var(--tap);
+  height: var(--tap);
   min-width: var(--tap);
   padding-block: 0;
   padding-inline: var(--s-near);
   white-space: nowrap;
+}
+
+/* The row scrolls and so clips: the ring of a button the keyboard is on is drawn inside it. */
+.bottom-row > .button:focus-visible {
+  outline-offset: -3px;
 }
 
 /* "Show more" takes the place of "Fill", so the button is as wide as the longer of the two with its key, and what
@@ -2000,7 +2014,7 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
   text-overflow: ellipsis;
 }
 
-/* A key is named where there is a keyboard to press it. */
+/* A key is named where there is a keyboard to press it and the line is wide. */
 .bottom-row .key {
   display: none;
   font: var(--t-note);
@@ -2008,8 +2022,17 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .bottom-row .key {
-    display: inline;
+  @container (width >= 40rem) {
+    .bottom-row .key {
+      display: inline;
+    }
+  }
+}
+
+/* The narrowest line has no room between its buttons: their own padding parts the words. */
+@container (width < 24rem) {
+  .bottom-row {
+    gap: 0;
   }
 }
 
@@ -2061,8 +2084,7 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
   background: var(--sheet);
 }
 
-/* Where the line at the bottom stands over the names, the rows that did not fit stand over one row of it. The line's
-   first row stays whole. */
+/* Where the line at the bottom stands over the names, the rows that did not fit stand over it, and it stays whole. */
 .bottom ~ .home .home-names:has(:focus-visible) {
   row-gap: calc(var(--tap) + var(--s-with));
 }

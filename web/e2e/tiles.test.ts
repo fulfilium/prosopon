@@ -627,18 +627,20 @@ const CUT = `(() => {
       return b.height > 0 && (b.top < held.top - 0.5 || b.bottom > held.bottom + 0.5 || held.bottom > innerHeight + 0.5 || b.left < held.left - 0.5 || b.right > held.right + 0.5);
     }).map((part) => button.textContent + " cuts " + part.textContent));
 })()`;
-// The height of the row, how far the arrow down ends above the row's end, and whether a key is named.
+// The height of the row, and whether a key is named.
 const STANDS = `(() => {
-  const row = document.querySelector("#bar .prosopon-bottom-row").getBoundingClientRect();
-  const down = document.querySelector('#bar button[aria-label^="Next"]').getBoundingClientRect();
-  return { tall: row.height, under: Math.round(row.bottom - down.bottom), keyed: getComputedStyle(document.querySelector("#bar .prosopon-bottom-row .prosopon-key")).display !== "none" };
+  const row = document.querySelector("#bar .prosopon-bottom-row");
+  return { tall: row.getBoundingClientRect().height, keyed: getComputedStyle(row.querySelector(".prosopon-key")).display !== "none" };
 })()`;
+// The height of the row, and where each window begins and ends.
+const EDGES = `[document.querySelector("#bar .prosopon-bottom-row").getBoundingClientRect().height,
+  ...[...document.querySelectorAll("#view > .prosopon-tile")].map((t) => [t.getBoundingClientRect().top, t.getBoundingClientRect().bottom])]`;
 
 // A computer with a mouse, where the line names its keys. The browser of the other scenes says it has no pointer.
 const mouse = await suite("tiles-mouse", WIDE, ["--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4"]);
 
 for (const [width, height] of [[360, 515], [412, 860], [1440, 900]] as const) {
-  app.scene(`at ${width} px nothing in the line at the bottom is cut, with a key named and on a touch screen, and it keeps one height`, async () => {
+  app.scene(`at ${width} px nothing in the line at the bottom is cut, with a mouse and on a touch screen, and it keeps one height`, async () => {
     for (const touch of [false, true]) {
       const page = touch ? app.page : mouse.page;
       const kind = touch ? "touch" : "mouse";
@@ -649,15 +651,34 @@ for (const [width, height] of [[360, 515], [412, 860], [1440, 900]] as const) {
         await open("/todos/0", page);
         await page.waitFor(`document.querySelector('${ARROW_UP}')?.textContent.includes("First")`);
         assert.deepEqual(await page.evaluate(CUT), [], kind);
-        const before = await page.evaluate<{ tall: number; under: number; keyed: boolean }>(STANDS);
-        assert.equal(before.keyed, !touch, kind);
+        const before = await page.evaluate<{ tall: number; keyed: boolean }>(STANDS);
+        // Where the line is narrow it names no key, also with a mouse.
+        assert.equal(before.keyed, !touch && width > 900, kind);
         await page.screenshot(join(SHOTS, `tiles-line-${width}-${kind}.png`));
         // The second has no reason under its arrows.
         await page.click(line("Next"));
         await page.waitFor(`!document.querySelector('${ARROW_UP}')?.textContent.includes("First")`);
         assert.deepEqual([await page.evaluate(CUT), await page.evaluate(`${STANDS}.tall`)], [[], before.tall], kind);
-        // The arrows' row is the one at the foot, so a second row comes over them and does not move them.
-        assert.ok(before.under < 20, `${kind}: ${before.under} px under the arrow down`);
+
+        // Two windows, one above the other where the screen is narrow. The letter's page offers fewer actions than
+        // the todo's, and Home over the windows offers none.
+        await page.viewport(width, width > 900 ? height : 1400);
+        await open("/todos/0", page);
+        await page.evaluate(`[...document.querySelectorAll(".prosopon-tile a")].find((a) => a.textContent.startsWith("The mail it came from")).click(); true`);
+        await page.waitFor(`document.querySelector('${line("Done")}') === null && document.querySelectorAll("#view > .prosopon-tile").length === 2`);
+        await page.still();
+        await frame(page);
+        const edges = await page.evaluate<unknown[]>(EDGES);
+        await page.click("#view > .prosopon-tile h1");
+        await page.waitFor(`document.querySelector('${line("Done")}') !== null`);
+        await page.still();
+        await frame(page);
+        assert.deepEqual(await page.evaluate(EDGES), edges, kind);
+        if (width < 900) {
+          await page.click(`#bar button[aria-label="Home"]`);
+          await page.waitFor(`document.querySelector("#bar [data-over]") !== null`);
+          assert.equal(await page.evaluate(`${STANDS.replace('row.querySelector(".prosopon-key")', "row")}.tall`), before.tall, kind);
+        }
       } finally {
         await page.touchscreen(false);
       }

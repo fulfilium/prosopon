@@ -302,9 +302,9 @@ A `Stage` is a desktop on a screen of some size, which is also told where Home s
 | **Mention** | The words, the page, and what is behind it | `components::mention` |
 | **The line at the bottom** | An `Offers` for the page in focus | `components::bottom_line` draws it. `tileshost`'s `Standing` says what of `‹`, ↑, ↓, Take out and Fill there is, and adds that to the application's own with `Offers::then` |
 
-Home is a column where the screen is wider than high, else a bar whose first button shows the same column over the screen. An application shows as many things as it gives, in the order it gives them. An open page that is not among them takes the place of the last one that is shut, so the others stay where they are, and a name below moves only where more of its pages are open than that. In the line at the bottom, the name and "1 of 7" have what room the actions leave, and actions that do not fit one row go to a second over it.
+Home is a column where the screen is wider than high, else a bar whose first button shows the same column over the screen. An application shows as many things as it gives, in the order it gives them. An open page that is not among them takes the place of the last one that is shut, so the others stay where they are, and a name below moves only where more of its pages are open than that. In the line at the bottom, a narrow one names no key, then the name goes first, then "1 of 7", then the line scrolls.
 
-The line has a button for each action and no other. So `‹` is a button where it goes somewhere: to a level above, or to Home where Home comes over the windows. While Home is over them, nothing of the page is offered, and no key of it does anything. ↑ and ↓ are the keys of a list that has the focus. On a thing they scroll the page, as everywhere, and J and K turn it; the buttons say ↑ and ↓ in both.
+The line has a button for each action and no other. So `‹` is a button where it goes somewhere: to a level above, or to Home where Home comes over the windows. While Home is over them, nothing of the page is offered, and no key of it does anything; the line keeps its height. ↑ and ↓ are the keys of a list that has the focus. On a thing they scroll the page, as everywhere, and J and K turn it; the buttons say ↑ and ↓ in both.
 
 ## What becomes of what is there
 
