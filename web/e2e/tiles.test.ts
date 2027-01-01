@@ -753,6 +753,10 @@ app.scene("at 390 px a sentence that comes and goes over two windows moves none 
   await app.page.screenshot(join(SHOTS, "tiles-sentence-before.png"));
   await say(SENTENCE);
   assert.deepEqual(await heads(), before, "while it hangs");
+  assert.equal(await app.page.evaluate(`(() => {
+    const r = document.querySelector(".prosopon-names button").getBoundingClientRect();
+    return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).closest(".prosopon-topline-says") !== null;
+  })()`), true, "the sentence covers the window's ×, and takes the press there");
   await app.page.screenshot(join(SHOTS, "tiles-sentence-hangs.png"));
   await say(null);
   assert.deepEqual(await heads(), before, "after it went");
