@@ -35,7 +35,9 @@ impl Switch {
     }
 }
 
-/// What the page says a toggle is to a screen reader: a button that is held down, or a switch.
+/// How a toggle is heard.
+///
+/// A screen reader hears a button that is held down, or a switch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
     Pressed,

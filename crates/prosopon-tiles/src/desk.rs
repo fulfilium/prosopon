@@ -1,48 +1,53 @@
 //! The desktop with the story on it, and what the bar and each page are told.
 
-use components::Here;
 use prosopon_todos::{Page as TodoPage, RULES};
 use serde::{Deserialize, Serialize};
 use tiles::{Address, Saved, application, named};
-use tileshost::{At, Press, Stage, Step};
+use tileshost::{Front, Press, Stage, Step};
 
 use crate::apps::{
     calendar::Calendar, inbox::Inbox, mail::Mail, secretary::Secretary, settings::Settings,
 };
 use crate::screen::Screen;
-use crate::story::{About, BRIEF, DAYS, LETTERS, SETTINGS, Story, event_of};
+use crate::story::{About, BRIEF, CARDS, DAYS, LETTERS, SETTINGS, Story, event_of};
 use crate::views::{Around, Asked};
 
-/// What the bar is told: where each application is, and what can be done with the page in focus.
+/// What the bar and Home are told: the applications with a few of their things, the pages that are open, whether Home
+/// stands over the windows, and what can be done with the page in focus.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, prodrome_json::FromJson)]
 pub struct Beside {
-    /// The applications, in the order of the bar: name, address, and whether the person is in it, sees it, or not.
-    pub places: Vec<Place>,
+    /// The applications, in the order of the bar.
+    pub applications: Vec<Listing>,
+    /// Every page that stands on the desktop, in sight or not.
+    pub open: Vec<Open>,
+    pub front: Front,
     pub acts: Vec<Act>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, prodrome_json::FromJson)]
-pub struct Place {
+pub struct Listing {
+    pub page: Link,
+    pub few: Few,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, prodrome_json::FromJson)]
+pub enum Few {
+    None,
+    Things { count: u32, things: Vec<Link> },
+}
+
+/// A page's name and address.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, prodrome_json::FromJson)]
+pub struct Link {
     pub name: String,
     pub address: String,
-    pub at: Stands,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, prodrome_json::FromJson)]
-pub enum Stands {
-    Focused,
-    Shown,
-    Away,
-}
-
-impl From<Stands> for Here {
-    fn from(stands: Stands) -> Here {
-        match stands {
-            Stands::Focused => Here::Focused,
-            Stands::Shown => Here::Shown,
-            Stands::Away => Here::Away,
-        }
-    }
+/// An open page, and the address of the application that it is one of.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, prodrome_json::FromJson)]
+pub struct Open {
+    pub under: String,
+    pub page: Link,
 }
 
 /// One thing the person can do with the page in focus.
@@ -188,34 +193,84 @@ impl Desk {
         }
     }
 
-    /// What the bar is told.
+    /// What the bar and Home are told.
     #[must_use]
     pub fn beside(&self) -> Beside {
-        let drawing = self.stage.drawing();
-        let places = applications().map(|(name, root)| {
-            let its = |page: &str| Screen::parse(page).is_some_and(|p| application(&p) == root);
-            let stands: Vec<At> = drawing
-                .open
-                .iter()
-                .filter(|n| its(&n.page))
-                .map(|n| n.at)
-                .collect();
-            let at = if stands.contains(&At::Focus) {
-                Stands::Focused
-            } else if stands.contains(&At::Drawn) {
-                Stands::Shown
-            } else {
-                Stands::Away
-            };
-            Place {
-                name: name.into(),
-                address: root.print(),
-                at,
-            }
+        let open = self.open().into_iter().filter_map(|address| {
+            let under = application(&Screen::parse(&address)?).print();
+            let page = self.link(address);
+            Some(Open { under, page })
         });
         Beside {
-            places: places.into(),
+            applications: applications()
+                .into_iter()
+                .map(|(name, root)| Listing {
+                    page: Link {
+                        name: name.into(),
+                        address: root.print(),
+                    },
+                    few: self.few(&root),
+                })
+                .collect(),
+            open: open.collect(),
+            front: self.stage.front(),
             acts: self.acts(),
+        }
+    }
+
+    fn link(&self, address: String) -> Link {
+        Link {
+            name: self.name(&address),
+            address,
+        }
+    }
+
+    /// The few things of the application whose page is `root`, and how many there are.
+    fn few(&self, root: &Screen) -> Few {
+        let story = &self.story;
+        let (count, things): (usize, Vec<Screen>) = match root {
+            Screen::Todos(_) => {
+                let undone = (0..).zip(&story.todos).filter(|(_, t)| !t.done);
+                let undone: Vec<Screen> = undone.map(|(n, _)| TodoPage::Todo(n).into()).collect();
+                (undone.len(), undone)
+            }
+            Screen::Inbox(_) => (
+                CARDS.len(),
+                (0..)
+                    .take(CARDS.len())
+                    .map(|n| Inbox::Card(n).into())
+                    .collect(),
+            ),
+            Screen::Mail(_) => (
+                LETTERS.len(),
+                (0..)
+                    .take(LETTERS.len())
+                    .map(|n| Mail::Letter(n).into())
+                    .collect(),
+            ),
+            Screen::Calendar(_) => (
+                DAYS.len(),
+                (0..)
+                    .take(DAYS.len())
+                    .map(|d| Calendar::Day(d).into())
+                    .collect(),
+            ),
+            Screen::Secretary(_) => {
+                let talks = story.talks.iter().map(|t| Secretary::Talk(t.about).into());
+                let all: Vec<Screen> = std::iter::once(Secretary::Brief.into())
+                    .chain(talks)
+                    .collect();
+                (all.len(), all)
+            }
+            Screen::Settings(_) => return Few::None,
+        };
+        Few::Things {
+            count: u32::try_from(count).unwrap_or(u32::MAX),
+            things: things
+                .into_iter()
+                .take(2)
+                .map(|page| self.link(page.print()))
+                .collect(),
         }
     }
 
@@ -286,4 +341,73 @@ impl Desk {
 
 fn take_out(page: &Screen) -> Press {
     Press::TakeOut { page: page.print() }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use proptest::prelude::*;
+    use viewtree::{Attr, Program};
+
+    use super::*;
+    use crate::bar::Bar;
+
+    const PAGES: [&str; 8] = [
+        "/todos/",
+        "/todos/0",
+        "/todos/5",
+        "/mail/0",
+        "/mail/6",
+        "/calendar/d/1",
+        "/secretary/b",
+        "/settings/",
+    ];
+
+    /// The links of the bar and Home that have a dot, and all their links.
+    fn links(desk: &Desk) -> (BTreeSet<String>, BTreeSet<String>) {
+        let (mut marked, mut all) = (BTreeSet::new(), BTreeSet::new());
+        Bar::view(&desk.beside()).elements(&mut |_, e| {
+            if let Some((_, href)) = e.attrs.iter().find(|(a, _)| *a == Attr::Href) {
+                all.insert(href.clone());
+                if e.attrs.iter().any(|(a, _)| *a == Attr::Data("open")) {
+                    marked.insert(href.clone());
+                }
+            }
+        });
+        (marked, all)
+    }
+
+    proptest! {
+        #[test]
+        fn home_marks_the_pages_on_the_desktop_and_their_applications(
+            presses in proptest::collection::vec((0..4u8, 0..PAGES.len()), 0..12),
+            wide in proptest::bool::ANY,
+        ) {
+            let mut desk = desk(None);
+            let (w, h) = if wide { (1200, 800) } else { (400, 800) };
+            desk.stage.room(tiles::Size { w: tiles::Px(w), h: tiles::Px(h) });
+            for (press, page) in presses {
+                let page = PAGES[page].to_owned();
+                desk.stage.pressed(&match press {
+                    0 | 1 => Press::Open { page },
+                    2 => Press::Close { page },
+                    _ => Press::TakeOut { page },
+                });
+            }
+            let open: BTreeSet<String> = desk
+                .stage
+                .drawing()
+                .open
+                .iter()
+                .flat_map(|name| {
+                    let page = Screen::parse(&name.page).expect("the drawing prints its pages");
+                    [format!("#{}", name.page), format!("#{}", application(&page).print())]
+                })
+                .collect();
+            let (marked, all) = links(&desk);
+            prop_assert!(open.is_subset(&all), "{open:?} {all:?}");
+            prop_assert_eq!(marked, open);
+        }
+    }
 }

@@ -25,7 +25,9 @@ pub struct Stage<P: Dressed> {
 
 /// What is in front: the windows, or Home over them. It is a fact of the history's entry and not of the desktop, so Back
 /// closes Home and a reload shows it again.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, prodrome_json::FromJson,
+)]
 pub enum Front {
     #[default]
     Windows,

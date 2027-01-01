@@ -57,9 +57,11 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   always has its value among the options, and its lit option takes no touch when it is an act; `Chosen::Optional` may hold none,
   and the lit one sends whatever `go` gives it, which the caller makes the act that clears. `choice_of_lines` is the same
   for options that are sentences: they stand under each other.
-- `destinations(said, places)` names the places a person can go to, each a link that is always there. Each says where it
-  stands (`Here`): the one the person is in is filled as a chosen option is, one that is on the screen beside it has the
-  edge alone, and a screen reader says that it is on the screen too.
+- `home(said, applications, opened, over, press)` is Home: for each `Application` its name, a count, a few of its things and a
+  dot on what is open, which is what `opened` holds and nothing the application says. One element stands in two places: a
+  column at the side where the screen is wider than high, else a bar of one row whose first button shows the column over
+  the screen (`over`), with a press that the caller decides. Each name and thing is a link.
+- `mention(words, leads, behind)` is one link that says what is behind it; with `Leads::Nowhere` it takes no press.
 - What is chosen, lit, ticked or on has one ground, `--chosen`, and its words are ink, or a note's tone in a
   list's finished row; the chosen option has the edge of a control as well. While a press on an option, a toggle or a
   checkbox waits, its state stays drawn and it dims; a button shows a ring instead.

@@ -54,7 +54,9 @@ pub fn choice<T: PartialEq, A: Clone + 'static>(
     one_of("choice", said, chosen, options, go)
 }
 
-/// A [`choice`] whose options are sentences: they stand under each other.
+/// A [`choice`] of sentences.
+///
+/// The options stand under each other.
 ///
 /// ```
 /// use components::{Chosen, Go, choice_of_lines};

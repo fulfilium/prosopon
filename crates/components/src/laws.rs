@@ -1,6 +1,7 @@
 //! The laws every part obeys, as checks a part's standing test runs over its own views.
 
 use std::cell::Cell;
+use std::collections::BTreeSet;
 use std::fmt::Debug;
 use std::hash::Hash;
 
@@ -10,9 +11,9 @@ use partnames::optic::{Draw, Optic, Prism, Put, Then, over};
 use partnames::part::LIBRARY;
 use partnames::{Attr, Moment, Node, Painter, Patch, view};
 
-use crate::destinations::Here;
 use crate::disclosure::Fold;
 use crate::field::{AnyKind, Case, Keyed, Said};
+use crate::home::{Application, Opened};
 use crate::layout::{Layout, numbered, rows, section};
 use crate::mention::Leads;
 
@@ -100,7 +101,7 @@ pub fn draw_is_idempotent<M: Clone + 'static>(view: impl Fn() -> Node<M>) {
     assert!(again.is_empty(), "a second view painted {again:?}");
 }
 
-/// A mention is one link that says its words and what is behind it; with nowhere to lead it takes no press.
+/// A mention is one link; with nowhere to lead it takes no press.
 #[doc(alias = "mention")]
 pub fn mention_is_one_link<M>(node: &Node<M>, words: &str, behind: &str, leads: &Leads) {
     let mut all = Vec::new();
@@ -124,27 +125,31 @@ pub fn mention_is_one_link<M>(node: &Node<M>, words: &str, behind: &str, leads: 
     }
 }
 
-/// Each place is a link, and a screen reader says which are filled or outlined.
-#[doc(alias = "destinations")]
-pub fn destinations_say_where_they_stand<M>(node: &Node<M>, stand: &[Here]) {
+/// What is open is marked, and heard so.
+///
+/// No other link is, and each open page of an application has a link.
+#[doc(alias = "home")]
+pub fn home_marks_what_is_open<M>(node: &Node<M>, applications: &[Application], opened: &[Opened]) {
     let mut all = Vec::new();
     elements(node, &mut all);
-    let links = all.iter().filter(|e| e.touch == Some(Touch::Link));
-    let seen: Vec<Here> = links
-        .map(|e| {
-            let has = |a| e.attrs.iter().any(|(b, _)| *b == a);
-            match (has(Attr::AriaCurrent), has(Attr::Data("shown"))) {
-                (true, false) => Here::Focused,
-                (false, true) => {
-                    assert!(e.text.contains("on the screen"), "{}", e.text);
-                    Here::Shown
-                }
-                (false, false) => Here::Away,
-                (true, true) => panic!("{} is filled and outlined", e.text),
-            }
-        })
+    let listed = |o: &&Opened| applications.iter().any(|a| a.href == o.under);
+    let open: BTreeSet<&str> = opened
+        .iter()
+        .filter(listed)
+        .flat_map(|o| [o.under.as_str(), o.page.href.as_str()])
         .collect();
-    assert_eq!(seen, stand);
+    let mut seen = BTreeSet::new();
+    for link in all.iter().filter(|e| e.touch == Some(Touch::Link)) {
+        let href = link.attrs.iter().find(|(a, _)| *a == Attr::Href);
+        let href = href.map_or("", |(_, v)| v.as_str());
+        let marked = link.attrs.iter().any(|(a, _)| *a == Attr::Data("open"));
+        assert_eq!(marked, open.contains(href), "{href}");
+        assert_eq!(link.text.ends_with(", open"), marked, "{}", link.text);
+        seen.insert(href.to_owned());
+    }
+    for page in open {
+        assert!(seen.contains(page), "{page} is open and has no link");
+    }
 }
 
 /// Law 3: every node that takes a tap, a handler or a link carries the `tap` class, which sets `min-height: var(--tap)`.
@@ -839,9 +844,9 @@ pub fn layout_associates<M: Clone + Debug>(a: &Layout<M>, b: &Layout<M>, c: &Lay
     assert_eq!(drawn(left), drawn(right));
 }
 
-/// An absent view is the unit too: a run missing a part is the run without it.
+/// An absent view is the unit too.
 ///
-/// So a part that comes or goes renames no other.
+/// A run missing a part is the run without it, so a part that comes or goes renames no other.
 #[doc(alias = "column")]
 #[doc(alias = "halves")]
 #[doc(alias = "row")]

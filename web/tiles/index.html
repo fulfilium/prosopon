@@ -9,6 +9,10 @@
 <style>
   body { margin: 0; }
   #bar { background: var(--sheet); border-top: 1px solid var(--rule); padding: var(--s-with); }
+  /* Under Home the windows are neither seen nor reached, and keep their room. */
+  @media (orientation: portrait) {
+    body:has(#bar [data-over]) > :is(#view, #layers) { visibility: hidden; }
+  }
   .unloaded { padding: var(--s-apart); }
   .unloaded a { display: inline-flex; align-items: center; min-height: var(--tap); color: var(--act); }
 </style>

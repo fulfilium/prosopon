@@ -1,14 +1,16 @@
-//! The window's bar: a button for each application, and what can be done with the page in focus. It stands where the line
-//! at the bottom and Home will (`docs/windows.md`, step 3).
+//! Home, and what can be done with the page in focus, which stands where the line at the bottom will (`docs/windows.md`,
+//! step 3).
 
-use components::{Go, button, destinations, row};
+use components::{Application, Count, Fold, Go, Listed, Opened, Panel, button, home, row};
 use prosopon::Never;
 use serde::Serialize;
 use viewtree::asks::Handle;
 use viewtree::host::Hosted;
 use viewtree::{Node, Program};
 
-use crate::desk::{Act, Beside};
+use tileshost::Front;
+
+use crate::desk::{Act, Beside, Few, Link};
 use crate::views::Sent;
 
 pub struct Bar;
@@ -19,6 +21,7 @@ pub enum Msg {
     Done(u8),
     Ask,
     TakeOut,
+    Home,
     Sent,
 }
 
@@ -26,9 +29,13 @@ pub enum Msg {
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type")]
 pub enum Does {
-    Done { todo: u8 },
+    Done {
+        todo: u8,
+    },
     Ask,
     TakeOut,
+    /// A press on Home's button.
+    Home,
 }
 
 type Effect = prosopon::Effect<Sent, Does, Never>;
@@ -60,19 +67,13 @@ impl Program for Bar {
             Msg::Done(todo) => return post(Does::Done { todo }),
             Msg::Ask => return post(Does::Ask),
             Msg::TakeOut => return post(Does::TakeOut),
+            Msg::Home => return post(Does::Home),
             Msg::Sent => {}
         }
         Vec::new()
     }
 
     fn view(model: &Beside) -> Node<Msg> {
-        let places = model.places.iter().map(|p| {
-            (
-                p.at.into(),
-                p.name.clone().into(),
-                format!("#{}", p.address),
-            )
-        });
         let acts = model.acts.iter().map(|act| match act {
             Act::Done { todo, done } => {
                 let words = if *done { "Not done" } else { "Done" };
@@ -81,10 +82,53 @@ impl Program for Bar {
             Act::Ask => ("ask", button("Ask", Go::Act(Msg::Ask))),
             Act::TakeOut => ("out", button("Take out", Go::Act(Msg::TakeOut))),
         });
+        let applications: Vec<Application> = model
+            .applications
+            .iter()
+            .map(|a| {
+                let panel = match &a.few {
+                    Few::None => Panel::None,
+                    Few::Things { count, things } => Panel::Things {
+                        count: Count {
+                            shown: count.to_string(),
+                            said: format!("{count} in all"),
+                        },
+                        things: things.iter().map(listed).collect(),
+                    },
+                };
+                Application {
+                    name: a.page.name.clone(),
+                    href: format!("#{}", a.page.address),
+                    panel,
+                }
+            })
+            .collect();
+        let opened: Vec<Opened> = model
+            .open
+            .iter()
+            .map(|o| Opened {
+                under: format!("#{}", o.under),
+                page: listed(&o.page),
+            })
+            .collect();
+        let over = match model.front {
+            Front::Windows => Fold::Shut,
+            Front::Home => Fold::Open,
+        };
         components::column([
             ("acts", row(acts)),
-            ("places", destinations("Applications", places)),
+            (
+                "home",
+                home("Applications", &applications, &opened, over, Msg::Home),
+            ),
         ])
+    }
+}
+
+fn listed(link: &Link) -> Listed {
+    Listed {
+        name: link.name.clone(),
+        href: format!("#{}", link.address),
     }
 }
 
