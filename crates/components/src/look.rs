@@ -38,12 +38,12 @@ impl Colour {
 
 impl std::fmt::Display for Colour {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let [r, g, b, a] = self.0;
-        write!(f, "#{r:02x}{g:02x}{b:02x}")?;
-        if a == u8::MAX {
+        let [red, green, blue, alpha] = self.0;
+        write!(f, "#{red:02x}{green:02x}{blue:02x}")?;
+        if alpha == u8::MAX {
             Ok(())
         } else {
-            write!(f, "{a:02x}")
+            write!(f, "{alpha:02x}")
         }
     }
 }
@@ -915,10 +915,11 @@ fn colours(look: &Look, theme: Theme) -> Vec<Token> {
 #[must_use]
 pub fn tokens_typ(look: &Look) -> String {
     let theme = |name: &str, theme| {
-        let lines: String = palette(look, theme)
+        let lines = palette(look, theme)
             .named()
             .map(|(role, colour)| format!("  {role}: rgb(\"{colour}\"),\n"))
-            .collect();
+            .collect::<Vec<_>>()
+            .concat();
         format!("#let {name} = (\n{lines})\n")
     };
     format!(
