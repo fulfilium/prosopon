@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use super::act::Between;
 use super::desktop::Desktop;
-use super::divider::{Divider, Divides, Drawn, ROUNDED, Still};
+use super::divider::{Divider, Divides, Drawn, Still, enough};
 use super::measures::Measures;
 use super::page::Home;
 use super::picture::{Bar, Placed, bar, gaps};
@@ -58,7 +58,7 @@ impl<P: Home> Stretch<'_, P> {
         let around = [Side::First, Side::Second].map(|s| bars.iter().any(|b| b.is_at(axis, s)));
         let run = self.chosen(body, around);
         for side in [Side::First, Side::Second] {
-            if let Some(own) = self.waits(&run, body, side, around) {
+            if let Some(own) = self.waits(&run, side, around) {
                 bars.retain(|b| !b.is_at(axis, side));
                 bars.push(own);
             }
@@ -143,7 +143,7 @@ impl<P: Home> Stretch<'_, P> {
         let have = |least: &dyn Fn(usize) -> Px| {
             [i - 1, i].into_iter().all(|i| {
                 let page = run.page(i, self.m.divider);
-                page.end - page.start + ROUNDED >= least(run.first + i)
+                enough(page.end - page.start, least(run.first + i))
             })
         };
         match self.between(run.first + i - 1) {
@@ -155,7 +155,7 @@ impl<P: Home> Stretch<'_, P> {
 
     /// The bar of the page that waits next to `run` on `side`, where there is a place for the line
     /// at which it and the page beside it would both stand.
-    fn waits(&self, run: &Run, body: Rect, side: Side, around: [bool; 2]) -> Option<Divider<P>> {
+    fn waits(&self, run: &Run, side: Side, around: [bool; 2]) -> Option<Divider<P>> {
         let axis = self.axis;
         let last = run.count() - 1;
         let end = run.first + run.count();
@@ -180,9 +180,8 @@ impl<P: Home> Stretch<'_, P> {
         if second == 0 || second == self.pages.len() {
             return None;
         }
-        // What `stands` asks of a put line.
-        let least = self.m.tight.length(axis) - ROUNDED;
-        (sides.start + least + self.m.divider + least <= sides.end).then(|| {
+        let gaps = gaps(self.m, axis);
+        enough(gaps.half(&sides), gaps.tight).then(|| {
             bar(Bar {
                 axis,
                 waits: side,
@@ -201,8 +200,7 @@ impl<P: Home> Stretch<'_, P> {
         let (axis, gaps) = (self.axis, gaps(self.m, self.axis));
         let (before, after) = gaps.divider.halves();
         let at = run.edges[i];
-        let first = run.page(i - 1, gaps.divider).start + gaps.tight + before;
-        let second = run.page(i, gaps.divider).end - gaps.tight - after;
+        let sides = run.page(i - 1, gaps.divider).start..run.page(i, gaps.divider).end;
         let own = self.weights(run.first + i - 1);
         let inside = [
             self.still(run, i - 1, Side::Second, (own.0, own.0 + own.1)),
@@ -214,7 +212,7 @@ impl<P: Home> Stretch<'_, P> {
             line: self.name(run.first + i),
             drawn: Drawn::Between,
             at,
-            range: first..second,
+            range: gaps.places(sides),
             room: run.edges[i - 1]..run.edges[i + 1],
             still: inside.concat(),
             gaps,

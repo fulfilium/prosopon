@@ -194,28 +194,21 @@ pub(crate) struct Bar<'m, P> {
 
 /// The grey bar of a line at its end. Each window that shows it says where.
 pub(crate) fn bar<P>(bar: Bar<'_, P>) -> Divider<P> {
-    let tight = bar.m.tight.length(bar.axis);
-    let (before, after) = bar.m.divider.halves();
+    let gaps = gaps(bar.m, bar.axis);
     let at = match bar.waits {
         Side::First => bar.room.start,
         Side::Second => bar.room.end,
     };
-    let mut range = bar.sides.start + tight + before..bar.sides.end - tight - after;
-    // Only the pixel that `ROUNDED` allows is left: each side misses half of it.
-    if range.start > range.end {
-        let between = Px(range.start.0.midpoint(range.end.0));
-        range = between..between;
-    }
     Divider {
         rect: whole(Size { w: Px(0), h: Px(0) }),
         axis: bar.axis,
         line: bar.line,
         drawn: Drawn::Waits(bar.waits),
         at,
-        range,
+        range: gaps.places(bar.sides),
         room: bar.room,
         still: bar.still,
-        gaps: gaps(bar.m, bar.axis),
+        gaps,
     }
 }
 
