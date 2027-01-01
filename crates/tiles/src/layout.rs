@@ -36,7 +36,7 @@ pub(crate) fn lay<'t>(tree: &'t Tree<Rank>, rect: Rect, m: &Measures) -> Laid<'t
 }
 
 /// Whether both sides of a line at `at` have `least` or more along `axis`.
-fn has_room(rect: Rect, axis: Axis, at: Px, gap: Px, least: Px) -> bool {
+pub(crate) fn has_room(rect: Rect, axis: Axis, at: Px, gap: Px, least: Px) -> bool {
     let (first, second) = rect.parted(axis, at, gap);
     first.length(axis) >= least && second.length(axis) >= least
 }

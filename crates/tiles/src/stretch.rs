@@ -5,6 +5,7 @@ use std::ops::Range;
 use super::act::Between;
 use super::desktop::Desktop;
 use super::divider::{Divider, Divides, Drawn, Still, enough};
+use super::layout::has_room;
 use super::measures::Measures;
 use super::page::Home;
 use super::picture::{Bar, Placed, bar, gaps};
@@ -58,7 +59,7 @@ impl<P: Home> Stretch<'_, P> {
         let around = [Side::First, Side::Second].map(|s| bars.iter().any(|b| b.is_at(axis, s)));
         let run = self.chosen(body, around);
         for side in [Side::First, Side::Second] {
-            if let Some(own) = self.waits(&run, side, around) {
+            if let Some(own) = self.waits(&run, body, side, around) {
                 bars.retain(|b| !b.is_at(axis, side));
                 bars.push(own);
             }
@@ -153,9 +154,10 @@ impl<P: Home> Stretch<'_, P> {
         }
     }
 
-    /// The bar of the page that waits next to `run` on `side`, where there is a place for the line
-    /// at which it and the page beside it would both stand.
-    fn waits(&self, run: &Run, side: Side, around: [bool; 2]) -> Option<Divider<P>> {
+    /// The bar of the page that waits next to `run` on `side`, where it and the page beside it would
+    /// both have the smallest size: with the line in the middle, or, where a person sent the line to
+    /// its end, with the line anywhere, so that they can take that back.
+    fn waits(&self, run: &Run, body: Rect, side: Side, around: [bool; 2]) -> Option<Divider<P>> {
         let axis = self.axis;
         let last = run.count() - 1;
         let end = run.first + run.count();
@@ -181,7 +183,15 @@ impl<P: Home> Stretch<'_, P> {
             return None;
         }
         let gaps = gaps(self.m, axis);
-        enough(gaps.half(&sides), gaps.tight).then(|| {
+        let stands = match self.between(second - 1) {
+            Line::End => enough(gaps.half(&sides), gaps.tight),
+            Line::Free | Line::Put(_) => {
+                let middle = room.start + Place::HALF.along(room.end - room.start);
+                let rect = body.part(axis, sides.start, sides.end);
+                has_room(rect, axis, middle, gaps.divider, gaps.tight)
+            }
+        };
+        stands.then(|| {
             bar(Bar {
                 axis,
                 waits: side,
