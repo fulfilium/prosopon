@@ -84,6 +84,7 @@ plain.mount({
   page: "bar",
   root: bar,
   make: flags => new BarPage(flags),
+  flags: () => desk.beside(),
   surroundings: { input: () => ({ type: "Context", ...JSON.parse(desk.beside()) }), hear: [hear] },
   ports: { post },
 })

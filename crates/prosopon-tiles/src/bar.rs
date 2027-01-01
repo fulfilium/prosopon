@@ -45,16 +45,13 @@ impl Program for Bar {
     type Model = Beside;
     type Msg = Msg;
     type Effect = Effect;
-    type Flags = ();
+    /// What it is told first, so it has its height before the windows are given their room.
+    type Flags = Beside;
     type Slot = prosopon::Slot<Never, Sent, Never>;
     type Sub = viewtree::node::Never;
 
-    fn init((): ()) -> (Beside, Vec<Effect>) {
-        let none = Beside {
-            places: Vec::new(),
-            acts: Vec::new(),
-        };
-        (none, Vec::new())
+    fn init(beside: Beside) -> (Beside, Vec<Effect>) {
+        (beside, Vec::new())
     }
 
     fn update(model: &mut Beside, msg: Msg) -> Vec<Effect> {
