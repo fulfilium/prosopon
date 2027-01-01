@@ -1,6 +1,7 @@
 // What both pages of the tiles example do with their desk: the host of `prosopon/tiles.ts`, the desktop's address in the
 // URL's fragment, the desktop kept on the device, and each page a program in an element of its own.
 
+import type host from "../prosopon/host"
 import plain from "../prosopon/plain"
 import tiles from "../prosopon/tiles"
 import type program from "../prosopon/program"
@@ -27,7 +28,7 @@ export type Program = {
   readonly Page: new (flags: string) => program.Program
   readonly flags: unknown
   readonly around: () => object
-} & Pick<plain.Spec<never, never>, "device" | "listen" | "ports">
+} & Pick<plain.Spec<host.Input, never>, "device" | "listen" | "ports">
 
 const text = (tag: string, words: string): HTMLElement => Object.assign(document.createElement(tag), { textContent: words })
 
