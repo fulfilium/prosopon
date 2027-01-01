@@ -155,7 +155,6 @@ pub fn home_marks_what_is_open<M>(node: &Node<M>, applications: &[Application], 
 /// The line at the bottom has one button for each action it was given, and no other, so none is lost where the row is
 /// short of room. One that cannot be done is said to be so, with why. `offered` is each action by the name a screen
 /// reader says, with why not.
-#[doc(alias = "bottom_line")]
 pub fn the_line_offers_what_the_page_does<M>(node: &Node<M>, offered: &[(String, Option<String>)]) {
     let mut all = Vec::new();
     elements(node, &mut all);

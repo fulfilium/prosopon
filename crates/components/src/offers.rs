@@ -37,11 +37,9 @@ impl Verb {
     pub const PREVIOUS: Verb = Verb::new("Previous", &[Stroke::Char('k'), Stroke::Up]).repeating();
     pub const OPEN: Verb = Verb::new("Open", &[Stroke::Enter, Stroke::Char('l')]);
     pub const BACK: Verb = Verb::new("Back", &[Stroke::Char('h')]);
-    /// One level up, as the line at the bottom has it ([`bottom_line`](crate::bottom_line)).
     pub const UP: Verb = Verb::new("Up", &[Stroke::Left]);
     pub const TAKE_OUT: Verb = Verb::new("Take out", &[Stroke::Char('o')]);
     pub const FILL: Verb = Verb::new("Fill", &[Stroke::Char('z')]);
-    /// What takes [`Verb::FILL`] back.
     pub const SHOW_BESIDE: Verb = Verb::new("Show more", &[Stroke::Char('z')]);
     pub const CLOSE: Verb = Verb::new("Close", &[Stroke::Escape]);
     pub const NEW: Verb = Verb::new("New", &[Stroke::Char('n')]);

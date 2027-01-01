@@ -44,6 +44,14 @@ const PLACED: [Verb; 7] = [
 /// the list, and then the row scrolls.
 ///
 /// The arrows keep their width when they cannot be used, so a finger that presses ↓ again finds ↓.
+///
+/// ```
+/// use components::{Above, Can, Here, Keyboard, Verb, bottom_line, offers};
+///
+/// let keys = Keyboard::default().over(offers![Verb::UP => Can::now(())], |_| ());
+/// let here = Here { above: Above::Page("Errands"), of: Some((1, 7)), name: "Book the ferry" };
+/// let line = bottom_line(&keys, here);
+/// ```
 #[must_use]
 pub fn bottom_line<M: Clone + 'static>(keys: &Keys<M>, here: Here<'_>) -> Node<M> {
     let up = match here.above {

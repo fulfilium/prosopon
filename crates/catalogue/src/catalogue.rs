@@ -105,6 +105,7 @@ const SUPPORT: &[&str] = &["clocked-derive", "tiles-derive", "viewtree-derive"];
 /// Modules and items, by crate and path, that a host, a painter, a test or a part's own circuit uses and a page never names. The catalogue goes to the
 /// author of a page, so they are left out; their items stay public.
 const HOST_SIDE: &[(&str, &str)] = &[
+    ("components", "bottom"),
     ("components", "catalogue"),
     ("components", "disclosure::Press"),
     ("components", "field::Kind"),
