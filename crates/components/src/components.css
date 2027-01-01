@@ -2984,7 +2984,8 @@ body {
 
 /* The bar of an app over its page (`Topline`). It stays at the head of the window, and its hairline takes no height. A
    page to write on ends at the foot of the window under it too. The page begins with the room of a sentence that comes
-   over it (`floor.ts`), and is as much higher than the window, so that a short one scrolls by the room. */
+   over it (`floor.ts`, which gives none where the document does not scroll), and is as much higher than the window, so
+   that a short one scrolls by the room. */
 .topped {
   display: flex;
   flex-direction: column;
