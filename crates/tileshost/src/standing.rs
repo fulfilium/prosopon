@@ -151,7 +151,7 @@ impl<P: Dressed> Stage<P> {
 
     /// What stands beside `page` in its window on `desktop`, each with the pull that gives `page` that page's room, or
     /// brings it back, the pages in sight first. One that only waits for lack of room is neither.
-    pub(crate) fn beside(&self, desktop: &Desktop<P>, page: &P) -> Vec<(Beside, Option<Act<P>>)> {
+    pub(crate) fn beside(&self, desktop: &Desktop<P>, page: &P) -> Vec<(Beside, Act<P>)> {
         let lines = picture(desktop, self.size, &self.rules.measures).lines;
         let beside = lines.into_iter().filter_map(|line| {
             let other = match &line.line {
@@ -164,7 +164,7 @@ impl<P: Dressed> Stage<P> {
                 Drawn::Waits(_) if desktop.ended(&line.line) => (Beside::PushedOut, Pull::Round),
                 Drawn::Waits(_) => return None,
             };
-            Some((beside, line.pulled(pull)))
+            Some((beside, line.pulled(pull)?))
         });
         let mut beside: Vec<_> = beside.collect();
         beside.sort_by_key(|(beside, _)| *beside);

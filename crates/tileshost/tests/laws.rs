@@ -4,7 +4,7 @@
 use proptest::prelude::*;
 use tiles::{Act, Home, Pull, Px, act, picture, print};
 use tileshost::{
-    Answer, Area, At, Drawing, Dressed, Entry, Front, Held, HomeStands, Name, Point,
+    Answer, Area, At, Drawing, Dressed, Entry, Filling, Front, Held, HomeStands, Name, Point,
     Press as Pressed, Rules, Stage, Step, Touch, Turns,
 };
 
@@ -396,6 +396,23 @@ proptest! {
         };
         if stands(&after) == stands(&drawing) {
             prop_assert_eq!(keys(&after), keys(&drawing));
+        }
+    }
+
+    /// A button that fills or shows more is never there and does nothing, and a page that was filled offers to show more.
+    #[test]
+    fn fill_and_show_more_are_steps((mut stage, _) in stages()) {
+        let fill = |stage: &Stage<Pg>| stage.standing(among, |page| format!("{page:?}")).fill;
+        match fill(&stage) {
+            Filling::Nothing => {}
+            Filling::Fill { press } => {
+                prop_assert!(stage.pressed(&press).is_some());
+                let Filling::Show { press } = fill(&stage) else {
+                    return Err(TestCaseError::fail("a page that was filled offers to show more"));
+                };
+                prop_assert!(stage.pressed(&press).is_some());
+            }
+            Filling::Show { press } => prop_assert!(stage.pressed(&press).is_some()),
         }
     }
 

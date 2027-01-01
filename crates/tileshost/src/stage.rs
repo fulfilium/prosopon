@@ -274,11 +274,10 @@ impl<P: Dressed> Stage<P> {
     /// `page` gets its window, or the pages that were pushed out of it come back: both lines beside it in one step.
     fn fills(&mut self, page: &P) -> Option<Step> {
         let (beside, first) = self.beside(&self.desktop, page).into_iter().next()?;
-        let first = first?;
         let mut to = act(self.desktop.clone(), first.clone());
         // A window is one row or column of pages, so a page has no third line.
         let mut still = self.beside(&to, page).into_iter();
-        if let Some((_, Some(second))) = still.find(|(next, _)| *next == beside) {
+        if let Some((_, second)) = still.find(|(next, _)| *next == beside) {
             to = act(to, second);
         }
         self.comes_to(to, &first)
