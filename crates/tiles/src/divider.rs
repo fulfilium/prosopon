@@ -16,8 +16,9 @@ pub struct Divider<P> {
     pub drawn: Drawn,
     /// Where it is, along `axis`.
     pub at: Px,
-    /// Where it may be put, with every side at the smallest size or more. Where a window has another
-    /// line between two pages of the same kinds, that one moves too, and this holds for neither.
+    /// Where it may be put, with every side at the smallest size or more, or at half of what the two have where that
+    /// is less. Where a window has another line between two pages of the same kinds, that one moves too, and this
+    /// holds for neither.
     pub range: Range<Px>,
     /// What it divides, along `axis`.
     pub(crate) room: Range<Px>,
@@ -72,7 +73,7 @@ pub(crate) struct Gaps {
 impl Gaps {
     /// The most that both sides of a line in `sides` can have.
     pub(crate) fn half(self, sides: &Range<Px>) -> Px {
-        Px((sides.end - sides.start - self.divider).0 / 2)
+        (sides.end - sides.start - self.divider).halves().0
     }
 
     /// Where a line in `sides` may be put: each side keeps `tight`, or half of what the two have
