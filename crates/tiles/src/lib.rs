@@ -9,6 +9,9 @@
 
 mod act;
 mod address;
+mod application;
+#[doc(hidden)]
+pub mod derived;
 mod desktop;
 mod divider;
 mod entry;
@@ -28,6 +31,7 @@ mod up;
 
 pub use act::{Act, Between, Room, Slide, Spot, To, act};
 pub use address::{Asked, parse, print};
+pub use application::{Application, named};
 pub use desktop::{Desktop, Saved, Unfit, load, save};
 pub use divider::{Divider, Drawn, Pull};
 pub use entry::{Entry, entry};

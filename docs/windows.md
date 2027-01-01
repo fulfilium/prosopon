@@ -1,6 +1,6 @@
 # Windows, applications and Home
 
-A design note for `crates/tiles`, `crates/tileshost`, `web/src/prosopon/tiles.ts` and `crates/prosopon-tiles`. `crates/tiles` is built, but for the derive ([below](#applications-from-different-crates)), and so are `crates/tileshost`, its host and what the page draws at a line and over a window. Home, the mention, the line at the bottom and the note's own example are not. When they are, this takes the place of part 2 of [`lines-and-desks.md`](lines-and-desks.md) and of the rows of part 1 named [below](#what-changes-in-part-1), and that text is deleted in the same pull request. The behaviour comes from a trial that people used and approved (`origin/trial/windows`, `docs/windows/trial.html`).
+A design note for `crates/tiles`, `crates/tileshost`, `web/src/prosopon/tiles.ts` and `crates/prosopon-tiles`. `crates/tiles` is built, and so are `crates/tiles-derive` ([below](#applications-from-different-crates)), `crates/tileshost`, its host and what the page draws at a line and over a window. Home, the mention, the line at the bottom and the note's own example are not. When they are, this takes the place of part 2 of [`lines-and-desks.md`](lines-and-desks.md) and of the rows of part 1 named [below](#what-changes-in-part-1), and that text is deleted in the same pull request. The behaviour comes from a trial that people used and approved (`origin/trial/windows`, `docs/windows/trial.html`).
 
 ## What a person has to know
 
@@ -237,7 +237,7 @@ window  := order "." above "." below [ "." deepest ]     order 0 was left longes
 
 ## Applications from different crates
 
-If `A` and `B` are page types, so is their sum: `home`, `kind`, `shape`, the names and the address go by cases. `tiles` needs nothing new.
+If `A` and `B` are page types, so is their sum: `home`, `kind`, `shape`, the names and the address go by cases. The acts and the picture of `tiles` need nothing new.
 
 **Recommended: a derive on an enum**, which the author of the desktop writes.
 
@@ -248,8 +248,8 @@ enum Screen { Todos(todos::Page), Mail(mail::Page) }
 
 - It writes `Page`, `Home`, `Address` and `Dressed` for `Screen`, the sum of the kinds, and `From` for each case.
 - A generic `Either<A, B>` is less to build. But three applications are then `Either<A, Either<B, C>>`, their addresses depend on how somebody nested them, and a reader sees `Right(Left(_))` where the enum says `Mail`.
-- **No clash.** An application's crate declares its name once (`Application::NAME`). The derive puts it before the page's print, `/mail/letter/m1`, and two cases with one name do not compile.
-- **A link is read by its own side.** The host says from which page a link was pressed. The application of that page reads its own links, so `A`'s link to its first page is `A`'s first page. The desktop never reads it, and nothing guesses.
+- **No clash.** An application's crate declares its name once (`Application::NAME`). The derive puts it before the page's print, `/mail/letter/m1`, and two cases with one name do not compile. Nor do two where one name begins the other, such as `mail` and `mailbox`: a page's print may begin with any letter, so `/mailbox` could be a page of either.
+- **A link is read by its own side.** The host says from which page a link was pressed (`Press::Link`). The application of that page reads its own links (`Address::follow`), so `A`'s link to its first page is `A`'s first page. The desktop never reads it, and nothing guesses. A name over a window is an address of the desktop (`Press::Go`). `tiles.ts` does not send `Press::Link` yet: it sends `Press::Go` for both, which is the same while a desktop has one application's type. A link opened in a new tab has no page to be read by, so its `href` must be the address of the desktop, which the host also does not write yet.
 - **A mention of another application** is a value and not a link text: a page of `A` with `A`'s name. So `B` needs `A`'s crate to write it, and `A`, which does not know `B`, cannot name it. On a desktop without `A` it is drawn as words, without a link.
 
 | | Law |
@@ -382,5 +382,5 @@ Conal Elliott would start from the picture as a function and find that Home is o
 ## The order of the work
 
 1. This note.
-2. `tiles` with its laws (built), the derive, `tileshost`, `tiles.ts` and the example, in one pull request. The example is the trial with its content, one application of it in a crate of its own, and a second page with that application alone. The journey of the brief is a test in the browser at 412 and 1440 px, and the measurement of the row `dragsmooth` is taken before and after.
+2. `tiles` with its laws, the derive, `tileshost` and `tiles.ts` (built), and the example, in one pull request. The example is the trial with its content, one application of it in a crate of its own, and a second page with that application alone. The journey of the brief is a test in the browser at 412 and 1440 px, and the measurement of the row `dragsmooth` is taken before and after.
 3. Home, the mention and the line at the bottom in `components`, with gallery cases. The catalogue is near its limit of 120,000 bytes, so step 2, which deletes public items, comes first.

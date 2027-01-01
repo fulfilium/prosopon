@@ -185,7 +185,8 @@ prosopon-viewer -> prosopon-store -> prosopon
 prosopon-viewer -> components
 circuits -> clocked
 clocked-derive (a proc macro; its expansion names clocked and viewtree)
-tiles
+tileshost -> tiles
+tiles-derive (a proc macro, which tileshost exports; its expansion names tiles and tileshost)
 ```
 
 The Prodrome is taken by git revision, one sha, so the framework and an application read the

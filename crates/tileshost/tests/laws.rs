@@ -130,7 +130,7 @@ impl History {
 
 #[derive(Debug, Clone)]
 enum Did {
-    Press(Press),
+    Press(Press<Pg>),
     Back,
     Forward,
 }

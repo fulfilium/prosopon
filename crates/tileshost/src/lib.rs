@@ -15,6 +15,13 @@ pub use drawing::{
 };
 pub use hand::{Point, Touch};
 pub use stage::{Answer, Entry, Press, Stage, Step};
+pub use tiles_derive::Applications;
+
+/// What `#[derive(Applications)]` names, so that the crate it is written in needs no dependency for it.
+#[doc(hidden)]
+pub mod derived {
+    pub use {serde, ts_rs};
+}
 
 use serde::Serialize;
 use tiles::Address;

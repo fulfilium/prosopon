@@ -12,7 +12,7 @@ Run `cargo run -p tiles --example notes` to see two windows on a wide and a narr
 
 ## Start
 
-```rust
+```rust,ignore
 let desktop = Desktop::new(&Screen::Notes);
 let (from, to) = (Screen::Notes, Screen::Note(1));
 let spot = spot(&desktop, &from, size, &measures);
@@ -88,6 +88,68 @@ the tree of windows. `parse(address, &desktop)` answers a page, which is a reque
 desktop to take the place of this one. Where lines stand is not in an address: they come from the
 desktop it is read on. A tree that does not read leaves its page.
 
+## Applications of different crates
+
+Each application's crate implements `Application` for its page type, which gives it a name. The
+author of the desktop writes an enum with one application in each case and derives `Applications`,
+which `tileshost` exports. Its crate depends on `tiles` and on `tileshost`. The enum is then the
+page type of the desktop: each case keeps what its pages declare, and a page prints as `/`, the
+application's name, and its own print. Two applications do not compile together where they have one
+name or the name of one begins the other's.
+
+An application writes a link to its own pages as its own print, and never learns what stands beside
+it. Send such a link to the `Stage` as `Press::Link` with the page it was pressed in, and that
+page's application reads it (`Address::follow`). `web/src/prosopon/tiles.ts` does not do so yet. To
+mention a page of another application, depend on its crate and send the address that `named(&page)`
+answers as `Press::Go`.
+
+```rust
+use tiles::{Address, Application, Home, Page, Px, Shape, Share, named};
+use tileshost::{Applications, Dressed};
+
+/// What a crate writes for an application of one page.
+macro_rules! application {
+    ($page:ident, $name:literal) => {
+        #[derive(Debug, Clone, PartialEq, Eq)]
+        pub struct $page;
+        impl Page for $page {
+            type Kind = ();
+            fn kind(&self) {}
+            fn shape(&self) -> Shape { Shape::Flows { least: Px(280) } }
+            fn share(&self) -> Share { Share::ONE }
+        }
+        impl Home for $page {
+            fn home(&self) -> Self { $page }
+        }
+        impl Address for $page {
+            fn print(&self) -> String { "/".into() }
+            fn parse(s: &str) -> Option<Self> { (s == "/").then_some($page) }
+        }
+        impl Application for $page {
+            const NAME: &'static str = $name;
+        }
+        impl Dressed for $page {
+            type Leaf = String;
+            fn leaf(&self) -> String { $name.into() }
+        }
+    };
+}
+application!(Todos, "todos");
+application!(Mail, "mail");
+
+#[derive(Debug, Clone, PartialEq, Eq, Applications)]
+enum Screen { Todos(Todos), Mail(Mail) }
+
+let mail = Screen::from(Mail);
+assert_eq!(mail.print(), "/mail/");
+assert_eq!(Screen::parse(&named(&Todos)), Some(Screen::Todos(Todos)));
+// Both print "/", and each reads its own.
+assert_eq!(mail.follow("/"), Some(mail.clone()));
+```
+
+A desktop that is kept needs its kinds as data: write `#[applications(derive(Serialize, Deserialize))]`
+on the enum.
+
 ## A history of desktops
 
 `entry(&act, before, &from, &to, size, &measures)` says how a host's history takes a move:
@@ -106,7 +168,7 @@ the host chooses stay.
 `tests/laws/laws.rs` holds the laws of `docs/windows.md` over desktops that random presses make, at
 random sizes. Law 6 has no test, because `picture` takes the desktop by reference. `cases.rs` has the
 note's pictures, and each case that a law names as an exception, but for two lines between the same
-kinds in one window.
+kinds in one window. Laws 12 to 14, of several applications, are in `crates/tiles-derive/tests/laws`.
 
 ## What it does not do
 
@@ -115,4 +177,5 @@ No floating point, no floating windows, no desktops beside each other, and no dr
 ## Develop
 
 `cargo test -p tiles` runs the laws and the example. After a change, run them once with
-`PROPTEST_CASES=20000`.
+`PROPTEST_CASES=20000`. `cargo test -p tiles-derive` runs laws 12 to 14 and the example above of two
+applications.

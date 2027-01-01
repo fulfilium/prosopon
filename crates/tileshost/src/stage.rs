@@ -19,12 +19,14 @@ pub struct Stage<P: Dressed> {
     hand: Hand<P>,
 }
 
-/// A press on what the drawing names. A page is named by its address.
+/// A press on what the drawing names, or on a link in a page. A page is named by its address.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
 #[serde(tag = "type")]
 pub enum Press {
-    /// `to` was pressed in the page `from`, or is a name over it.
+    /// `to`, an address of the desktop, was pressed in the page `from`, or is a name over it.
     Go { from: String, to: String },
+    /// `link`, as the application of the page `from` writes it, was pressed in that page.
+    Link { from: String, link: String },
     /// It was pressed outside the windows.
     Open { page: String },
     /// × over the window of the page.
@@ -123,14 +125,17 @@ impl<P: Dressed> Stage<P> {
 
     /// `None` where the press leaves the desktop as it is, or names no page.
     pub fn pressed(&mut self, press: &Press) -> Option<Step> {
+        let go = |from: P, to: P| Act::Go {
+            spot: self.spot(&from),
+            from,
+            to,
+        };
         let act = match press {
-            Press::Go { from, to } => {
+            Press::Go { from, to } => go(P::parse(from)?, P::parse(to)?),
+            Press::Link { from, link } => {
                 let from = P::parse(from)?;
-                Act::Go {
-                    to: P::parse(to)?,
-                    spot: self.spot(&from),
-                    from,
-                }
+                let to = from.follow(link)?;
+                go(from, to)
             }
             Press::Open { page } => Act::Open {
                 page: P::parse(page)?,
