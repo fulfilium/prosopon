@@ -84,6 +84,7 @@ export namespace tiles {
 
   export type Host<L> = {
     // Draws the desktop of the URL: the first one, or, with `fresh`, every page mounted again (a switch of what they show).
+    // With `fresh` the host does not move the document; any other page mounted to be drawn alone opens at its top.
     // Answers the pages drawn anew.
     readonly arrive: (fresh: boolean) => Promise<readonly HTMLElement[]>
     // Steps the circuit, enters in the history what it answers, and draws. A page in focus after it that had failed to
@@ -805,7 +806,7 @@ export namespace tiles {
       k.preventDefault()
       t.root.scrollBy({ top: down ? ARROW : -ARROW })
     })
-    // The host puts each page that it still holds back where it stood, and a page it mounts again opens at its top. The
+    // The host puts each page that it still holds back where it stood, and one that Back or Forward mounts again opens at its top. The
     // browser's own restoration comes after the host's, and would undo the room that a page makes at its head for a
     // sentence (`floor.ts`).
     history.scrollRestoration = "manual"
@@ -821,8 +822,8 @@ export namespace tiles {
       pop()
     })
 
-    // Draws what the circuit says now. `fresh` mounts every page again. A page mounted to be drawn alone opens at its top,
-    // whatever step led to it. Answers the pages drawn anew.
+    // Draws what the circuit says now. `fresh` mounts every page again, and the host does not move the document. Any other
+    // page mounted to be drawn alone opens at its top, whatever step led to it. Answers the pages drawn anew.
     const go = async (fresh: boolean): Promise<readonly HTMLElement[]> => {
       const mine = ++goes
       going = true
@@ -866,7 +867,7 @@ export namespace tiles {
         if (turn !== latest) return []
         settle(t, page)
       }
-      if (lone() && made.length > 0) window.scrollTo(0, 0)
+      if (!fresh && lone() && made.length > 0) window.scrollTo(0, 0)
       moved()
       return made.map(t => t.root)
     }
