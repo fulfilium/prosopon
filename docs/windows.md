@@ -1,6 +1,6 @@
 # Windows, applications and Home
 
-A design note for `crates/tiles`, `crates/tileshost`, `web/src/prosopon/tiles.ts` and `crates/prosopon-tiles`. `crates/tiles` is built, and so are `crates/tiles-derive` ([below](#applications-from-different-crates)), `crates/tileshost`, its host and what the page draws at a line and over a window. The note's own example is built, with its page of one application alone and its journey as a test. Home, the mention and the line at the bottom are not built. When they are, this takes the place of part 2 of [`lines-and-desks.md`](lines-and-desks.md) and of the rows of part 1 named [below](#what-changes-in-part-1), and that text is deleted in the same pull request. The behaviour comes from a trial that people used and approved (`origin/trial/windows`, `docs/windows/trial.html`).
+A design note for `crates/tiles`, `crates/tileshost`, `web/src/prosopon/tiles.ts` and `crates/prosopon-tiles`. `crates/tiles` is built, and so are `crates/tiles-derive` ([below](#applications-from-different-crates)), `crates/tileshost`, its host and what the page draws at a line and over a window. The note's own example is built, with its page of one application alone and its journey as a test. Of the parts of step 3, Home and the mention are built (`components::home` and `components::mention`). The line at the bottom is not built, and the example's buttons for the page in focus stand where it will. When it is built, this takes the place of part 2 of [`lines-and-desks.md`](lines-and-desks.md) and of the rows of part 1 named [below](#what-changes-in-part-1), and that text is deleted in the same pull request. The behaviour comes from a trial that people used and approved (`origin/trial/windows`, `docs/windows/trial.html`).
 
 ## What a person has to know
 
@@ -196,7 +196,8 @@ Tests over random desktops and random presses, as in `crates/tiles/tests/laws/`.
 | `‹` or a name, to anything else | Yes where something else comes in sight, as on a phone | The thing you were in |
 | ↑, ↓, reading on, a line, the focus between windows that are both in sight | No. The entry takes the new address | |
 | Home over the screen | Yes | Home closes |
-| A name in Home over the screen | It takes Home's entry | What was in sight before Home |
+| A name in Home over the screen, that brings something else into sight | It takes Home's entry | What was in sight before Home |
+| A name in Home over the screen, that brings nothing else into sight | No: it goes back out of Home's entry, and the entry before takes the new address | What was in sight before the entry before |
 | The first entry | | Leaves the page, as everywhere |
 
 - An entry's address does not say where a line stands, but for one at its end. Going back keeps each where it stands now, so a line a person has since moved or put can show more or less of a window than was in sight before.
@@ -296,12 +297,12 @@ A `Stage` is a desktop on a screen of some size, with the desktop of the history
 
 | Part | What the application gives | What is there already |
 |---|---|---|
-| **Home**, where there are two or more | The applications: page, name, count, a few things. The set of open pages comes from the picture | Takes the place of `components::destinations`, whose filled button says which application you are in |
+| **Home**, where there are two or more | The applications: page, name, count, a few things. The set of open pages comes from the picture | `components::home`. A name does not say which application you are in |
 | **Names over a window** | Each page's name | `Drawing::windows`, and `.names` in the look |
-| **Mention** | The words, the page, and what is behind it | New. A link says where it leads and not what is there |
+| **Mention** | The words, the page, and what is behind it | `components::mention` |
 | **The line at the bottom** | An `Offers` for the page in focus | `components::Offers` gives the button, the key and the help. The desktop adds `‹`, ↑, ↓, Take out and Fill with `Offers::then` |
 
-Home is a column where the desktop is wider than high, else a bar whose first button shows the same column over the screen. In the line at the bottom, the name goes first when room is short, then "1 of 7", then the line scrolls.
+Home is a column where the screen is wider than high, else a bar whose first button shows the same column over the screen. In the line at the bottom, the name goes first when room is short, then "1 of 7", then the line scrolls.
 
 ## What becomes of what is there
 
@@ -383,4 +384,4 @@ Conal Elliott would start from the picture as a function and find that Home is o
 
 1. This note.
 2. `tiles` with its laws, the derive, `tileshost` and `tiles.ts` (built), and the example, in one pull request. The example is the trial with its content, one application of it in a crate of its own, and a second page with that application alone. The journey of the brief is a test in the browser at 412 and 1440 px, and the measurement of the row `dragsmooth` is taken before and after.
-3. Home, the mention and the line at the bottom in `components`, with gallery cases. The catalogue is near its limit of 120,000 bytes, so step 2, which deletes public items, comes first.
+3. Home, the mention and the line at the bottom in `components`, with gallery cases. Home and the mention are built, and the line at the bottom is not. The catalogue is near its limit of 120,000 bytes, so step 2, which deletes public items, comes first.
