@@ -1,6 +1,6 @@
 # A line is a thing you move
 
-A design note on the line between two panes, which was built. `crates/tiles` has since taken the form of [`windows.md`](windows.md), which says what of this note still holds, and the page and its host draw that form. The pictures of a line were taken from the page of `crates/prosopon-tiles` as it was then, and the last one is drawn: [`lines-and-desks/drawings.typ`](lines-and-desks/drawings.typ) makes it.
+A design note on the line between two panes, which was built. `crates/tiles` has since taken the form of [`windows.md`](windows.md). The settling places, what holds a place and the press area for a finger still hold. The types, the function `stand` and the address are told here as they were then, and where the two notes differ, `windows.md` holds. The pictures of a line were taken from the page of `crates/prosopon-tiles` as it was then, and the last one is drawn: [`lines-and-desks/drawings.typ`](lines-and-desks/drawings.typ) makes it.
 
 ## The answer in short
 
