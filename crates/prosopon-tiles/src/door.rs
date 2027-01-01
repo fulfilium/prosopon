@@ -30,9 +30,19 @@ macro_rules! door {
                 self.0.kept().map_err(failed)
             }
 
+            /// A `Front` in, and the address the entry takes out.
+            ///
+            /// # Errors
+            /// Where `front` is no `Front`.
             #[allow(clippy::needless_pass_by_value)]
-            pub fn arrives(&mut self, address: &str, before: Option<String>) -> String {
-                self.0.stage.arrives(address, before.as_deref())
+            pub fn arrives(
+                &mut self,
+                address: &str,
+                before: Option<String>,
+                front: &str,
+            ) -> Result<String, JsError> {
+                let front = read(front)?;
+                Ok(self.0.stage.arrives(address, before.as_deref(), front))
             }
 
             pub fn room(&mut self, w: u32, h: u32) {

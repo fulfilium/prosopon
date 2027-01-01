@@ -13,7 +13,7 @@ export const url = (address: string): string => `#${encodeURIComponent(address)}
 // The methods that both desks of the module have.
 export type Desk = {
   kept(): string
-  arrives(address: string, before: string | undefined): string
+  arrives(address: string, before: string | undefined, front: string): string
   room(w: number, h: number): void
   pressed(press: string): string
   followed(from: string, written: string): string
@@ -91,7 +91,7 @@ export const desktop = async <L>(of: {
   const host = tiles.install<L, tiles.Circuit<L>>(view, layers, {
     // The room first: the address is read on it.
     start: async ({ w, h }) => (desk.room(w, h), {
-      arrives: (address, before) => desk.arrives(address, before ?? undefined),
+      arrives: (address, before, front) => desk.arrives(address, before ?? undefined, JSON.stringify(front)),
       room: ({ w, h }) => desk.room(w, h),
       pressed: press => JSON.parse(desk.pressed(JSON.stringify(press))),
       followed: (from, written) => JSON.parse(desk.followed(from, written)),

@@ -4,7 +4,8 @@
 use proptest::prelude::*;
 use tiles::{Act, Pull, Px, act, picture, print};
 use tileshost::{
-    Answer, Area, At, Drawing, Dressed, Entry, Held, Name, Point, Rules, Stage, Step, Touch,
+    Answer, Area, At, Drawing, Dressed, Entry, Front, Held, Name, Point, Press as Pressed, Rules,
+    Stage, Step, Touch,
 };
 
 use page::Pg;
@@ -90,18 +91,19 @@ fn drawn(desktop: Desk, of: &(Desk, tiles::Size, tiles::Measures)) -> Drawing<St
     Stage::new(desktop, of.1, rules).drawing()
 }
 
-/// The browser's history: its entries, each as its address and the address before it, and where it stands.
+/// The browser's history: its entries, each as its address, the address before it and what is in front, and where it
+/// stands.
 #[derive(Debug, Clone)]
 struct History {
-    entries: Vec<(String, Option<String>)>,
+    entries: Vec<(String, Option<String>, Front)>,
     at: usize,
 }
 
 impl History {
     /// The browser is at the entry it stands at: the stage arrives, and the entry takes the address.
     fn shows(&mut self, stage: &mut Stage<Pg>) {
-        let (address, before) = self.entries[self.at].clone();
-        self.entries[self.at].0 = stage.arrives(&address, before.as_deref());
+        let (address, before, front) = self.entries[self.at].clone();
+        self.entries[self.at].0 = stage.arrives(&address, before.as_deref(), front);
     }
 
     fn back(&mut self, stage: &mut Stage<Pg>) {
@@ -109,15 +111,27 @@ impl History {
         self.shows(stage);
     }
 
-    fn takes(&mut self, stage: &mut Stage<Pg>, Step { entry, address, .. }: Step) {
+    fn takes(
+        &mut self,
+        stage: &mut Stage<Pg>,
+        Step {
+            entry,
+            address,
+            front,
+            ..
+        }: Step,
+    ) {
         match entry {
             Entry::Push => {
                 let before = self.entries[self.at].0.clone();
                 self.entries.truncate(self.at + 1);
-                self.entries.push((address, Some(before)));
+                self.entries.push((address, Some(before), front));
                 self.at += 1;
             }
-            Entry::Replace => self.entries[self.at].0 = address,
+            Entry::Replace => {
+                self.entries[self.at].0 = address;
+                self.entries[self.at].2 = front;
+            }
             // The host arrives at the entry before with the new desktop's address, which the entry takes.
             Entry::Back => {
                 self.at -= 1;
@@ -131,6 +145,10 @@ impl History {
 #[derive(Debug, Clone)]
 enum Did {
     Press(Press<Pg>),
+    /// Home's button.
+    Home,
+    /// A name in Home: one of the open pages, by its place among them.
+    Name(usize),
     Back,
     Forward,
 }
@@ -139,6 +157,8 @@ fn dids() -> impl Strategy<Value = Vec<Did>> {
     let did = prop_oneof![
         8 => presses().prop_map(Did::Press),
         2 => Just(Did::Back),
+        2 => Just(Did::Home),
+        2 => (0usize..40).prop_map(Did::Name),
         1 => Just(Did::Forward),
     ];
     prop::collection::vec(did, 0..24)
@@ -164,20 +184,27 @@ proptest! {
     // The screen no `Point` names is one case in ten, which a long run rejects more often than the default allows.
     #![proptest_config(ProptestConfig { max_global_rejects: 1 << 20, ..ProptestConfig::default() })]
 
-    /// The stage's entry before is what the history has before it, and after a step that pushed, Back shows what was in
-    /// sight before the press.
+    /// The stage's entry before and its front are what the history has, and after a step that pushed, Back shows what was
+    /// in sight before the press. Home over the windows is an entry of its own: Back closes it, and a press in it leaves
+    /// no trace of it, so Back then shows what was in sight before Home.
     #[test]
     fn back_takes_away_the_last_step((desktop, size, measures) in desks(), dids in dids()) {
-        let mut history = History { entries: vec![(print(&desktop), None)], at: 0 };
+        let mut history = History { entries: vec![(print(&desktop), None, Front::Windows)], at: 0 };
         let mut stage = Stage::new(desktop, size, Rules { measures, tap: Px(44), keep: 8 });
         for did in dids {
             match did {
                 Did::Press(press) => {
                     let Some(act) = meant(stage.desktop(), &press, size, &measures) else { continue };
-                    let (before, was) = (stage.desktop().clone(), sight(&stage));
+                    let (before, was, front) = (stage.desktop().clone(), sight(&stage), stage.front());
                     let Some(step) = stage.does(&act) else { continue };
-                    let pushed = step.entry == Entry::Push;
+                    let (pushed, at) = (step.entry == Entry::Push, history.at);
+                    let (replaced, backed) = (step.entry == Entry::Replace, step.entry == Entry::Back);
                     history.takes(&mut stage, step);
+                    if front == Front::Home {
+                        prop_assert!(!pushed && (replaced || backed));
+                        prop_assert_eq!(stage.front(), Front::Windows);
+                        prop_assert_eq!(history.at, if backed { at - 1 } else { at });
+                    }
                     if pushed {
                         let mut gone_back = stage.clone();
                         history.clone().back(&mut gone_back);
@@ -188,6 +215,38 @@ proptest! {
                         }
                     }
                 }
+                Did::Home => {
+                    let (was, front, at) = (sight(&stage), stage.front(), history.at);
+                    let step = stage.pressed(&Pressed::Home).expect("the button always does something");
+                    history.takes(&mut stage, step);
+                    match front {
+                        Front::Windows => {
+                            prop_assert_eq!((history.at, stage.front()), (at + 1, Front::Home));
+                            let mut gone_back = stage.clone();
+                            history.clone().back(&mut gone_back);
+                            prop_assert_eq!((gone_back.front(), sight(&gone_back)), (Front::Windows, was));
+                        }
+                        Front::Home => prop_assert_eq!((history.at, stage.front()), (at - 1, Front::Windows)),
+                    }
+                }
+                Did::Name(n) => {
+                    let open = stage.drawing().open;
+                    let page = open[n % open.len()].page.clone();
+                    let (front, at) = (stage.front(), history.at);
+                    let step = stage.pressed(&Pressed::Open { page });
+                    // From Home every name closes it, also the name of where the person is.
+                    prop_assert!(front == Front::Windows || step.is_some());
+                    let Some(step) = step else { continue };
+                    let backed = step.entry == Entry::Back;
+                    history.takes(&mut stage, step);
+                    prop_assert_eq!(stage.front(), Front::Windows);
+                    prop_assert_eq!(history.at, match (front, backed) {
+                        (Front::Home, true) => at - 1,
+                        (Front::Home, false) => at,
+                        (Front::Windows, true) => at - 1,
+                        (Front::Windows, false) => history.at,
+                    });
+                }
                 Did::Back if history.at > 0 => history.back(&mut stage),
                 Did::Forward if history.at + 1 < history.entries.len() => {
                     history.at += 1;
@@ -196,6 +255,7 @@ proptest! {
                 Did::Back | Did::Forward => {}
             }
             prop_assert_eq!(stage.before().map(print), history.entries[history.at].1.clone());
+            prop_assert_eq!(stage.front(), history.entries[history.at].2);
         }
     }
 
@@ -305,7 +365,7 @@ proptest! {
         }
         let address = print(stage.desktop());
         let drawing = stage.drawing();
-        prop_assert_eq!(&stage.arrives(&address, None), &address);
+        prop_assert_eq!(&stage.arrives(&address, None, Front::Windows), &address);
         prop_assert_eq!(stage.drawing(), drawing);
     }
 }

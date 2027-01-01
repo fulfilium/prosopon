@@ -22,7 +22,8 @@ export class TodosDesk {
   /** `kept` is what `kept()` answered on this device before, if it did. */
   constructor(kept: string | undefined)
   kept(): string
-  arrives(address: string, before: string | undefined): string
+  /** `front` is a `Front`. */
+  arrives(address: string, before: string | undefined, front: string): string
   room(w: number, h: number): void
   /** A `Press` in, a `Step | null` out. */
   pressed(press: string): string

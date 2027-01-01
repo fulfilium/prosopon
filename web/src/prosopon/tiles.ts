@@ -9,12 +9,13 @@
 // (`tiles::kept`); opened again, it is mounted again.
 //
 // Each entry of the browser's history has the desktop's address in its URL, and in its state the address of the entry
-// before, which says where a window that is closed goes back to.
+// before, which says where a window that is closed goes back to, and what is in front: Home over the windows is an entry of
+// its own.
 //
 // What the application supplies is `Spec`: how to start its circuit, how to load a page, how a page and a desktop are
 // written in a URL, and how a link in a page is followed. The host names no page, route or store.
 
-import type { Answer, Area, Drawing, Drawn, Followed, Line, Name, Point, Press, Step, Touch, Window as Shows } from "../wire/generated/tileshost"
+import type { Answer, Area, Drawing, Drawn, Followed, Front, Line, Name, Point, Press, Step, Touch, Window as Shows } from "../wire/generated/tileshost"
 import names from "./names"
 import placing from "./placing"
 import scroll from "./scroll"
@@ -27,8 +28,9 @@ export namespace tiles {
 
   // The application's desktop on the screen (`tileshost::Stage`), as the host steps it.
   export type Circuit<L> = {
-    // The history is at `address`, and `before` is that of the entry before. Answers the address the entry takes.
-    readonly arrives: (address: string, before: string | null) => string
+    // The history is at `address` with `front` in front, and `before` is that of the entry before. Answers the address
+    // the entry takes.
+    readonly arrives: (address: string, before: string | null, front: Front) => string
     readonly room: (room: Room) => void
     readonly pressed: (press: Press) => Step | null
     // `written` is the fragment of a link in the page `from`.
@@ -151,12 +153,16 @@ export namespace tiles {
 
   const drawnIn = <L>(x: Drawing<L>): readonly Drawn<L>[] => x.windows.flatMap(w => w.pages)
 
-  // The address of the entry before, as this host wrote it in an entry's state; null where another wrote the entry.
+  // What this host wrote in an entry's state: the address of the entry before, null where another wrote the entry, and
+  // what is in front.
   const BEFORE = "before"
+  const FRONT = "front"
+  const HOME: Front = "Home"
   const beforeOf = (state: unknown): string | null => {
     const before: unknown = typeof state === "object" && state !== null && BEFORE in state ? state[BEFORE] : null
     return typeof before === "string" ? before : null
   }
+  const frontOf = (state: unknown): Front => (typeof state === "object" && state !== null && FRONT in state && state[FRONT] === HOME ? HOME : "Windows")
 
   const restyle = (e: HTMLElement, was: placing.Style, style: placing.Style): placing.Style => {
     // An element that stops being placed, hidden or alone, keeps nothing that was written on it for that place.
@@ -694,13 +700,14 @@ export namespace tiles {
     // The step back that the browser was asked for and has not made: `popstate` says that it has.
     let coming: { readonly popped: Promise<void>; readonly pop: () => void } | null = null
 
-    const enter = (how: "pushState" | "replaceState", before: string | null, address: string): void => history[how]({ [BEFORE]: before }, "", spec.url(address))
+    const enter = (how: "pushState" | "replaceState", before: string | null, front: Front, address: string): void =>
+      history[how]({ [BEFORE]: before, [FRONT]: front }, "", spec.url(address))
 
     // Enters a step in the history.
-    const entered = (m: M, was: string, { entry, address }: Step): void => {
+    const entered = (m: M, was: string, { entry, address, front }: Step): void => {
       state = { type: "Tiles", address, circuit: m }
-      if (entry === "Push") return enter("pushState", was, address)
-      if (entry === "Replace") return enter("replaceState", beforeOf(history.state), address)
+      if (entry === "Push") return enter("pushState", was, front, address)
+      if (entry === "Replace") return enter("replaceState", beforeOf(history.state), front, address)
       let pop = (): void => {}
       const popped = new Promise<void>(done => (pop = done))
       coming = { popped, pop }
@@ -736,10 +743,11 @@ export namespace tiles {
       const m = await opened
       const here = history.state
       const before = here === null && state.type === "Tiles" ? state.address : beforeOf(here)
-      const address = m.arrives(spec.address(), before)
+      const front = frontOf(here)
+      const address = m.arrives(spec.address(), before, front)
       retry(() => true)
       state = { type: "Tiles", address, circuit: m }
-      enter("replaceState", before, address)
+      enter("replaceState", before, front, address)
       return go(fresh, again)
     }
     window.addEventListener("popstate", () => {
@@ -748,7 +756,8 @@ export namespace tiles {
       coming = null
       if (state.type === "Tiles") {
         const before = beforeOf(history.state)
-        enter("replaceState", before, state.circuit.arrives(state.address, before))
+        const front = frontOf(history.state)
+        enter("replaceState", before, front, state.circuit.arrives(state.address, before, front))
       }
       pop()
     })

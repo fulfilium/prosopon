@@ -10,15 +10,26 @@ use crate::Dressed;
 use crate::drawing::{Drawing, Rules, draw};
 use crate::hand::{Hand, Touch, Touched};
 
-/// A desktop, the size a person sees it at, the desktop of the history's entry before, and the hand at a line. Where the
-/// desktop or the size changes the hand lets go, so while it holds a line the desktop is that of the press.
+/// A desktop, the size a person sees it at, the desktop of the history's entry before, whether Home is over it, and the
+/// hand at a line. Where the desktop or the size changes the hand lets go, so while it holds a line the desktop is that of
+/// the press.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stage<P: Dressed> {
     rules: Rules,
     size: Size,
     desktop: Desktop<P>,
     before: Option<Desktop<P>>,
+    front: Front,
     hand: Hand<P>,
+}
+
+/// What is in front: the windows, or Home over them. It is a fact of the history's entry and not of the desktop, so Back
+/// closes Home and a reload shows it again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+pub enum Front {
+    #[default]
+    Windows,
+    Home,
 }
 
 /// A press on what the drawing names, or on a link in a page. A page is named by its address.
@@ -35,6 +46,8 @@ pub enum Press {
     Close { page: String },
     /// The page takes a window of its own, out of the one it is in.
     TakeOut { page: String },
+    /// Home's button: it puts Home over the windows, or takes it away.
+    Home,
 }
 
 /// A link of a page, as the host shows it.
@@ -61,6 +74,8 @@ pub struct Step {
     pub entry: Entry,
     /// The desktop's address, which the history's entry takes.
     pub address: String,
+    /// What is in front, which the entry takes too.
+    pub front: Front,
     /// The page that was open in another window and has come: the press led to what was there.
     pub blinks: Option<String>,
 }
@@ -94,6 +109,7 @@ impl<P: Dressed> Stage<P> {
             size,
             desktop,
             before: None,
+            front: Front::Windows,
             hand: Hand::Idle,
         }
     }
@@ -124,6 +140,11 @@ impl<P: Dressed> Stage<P> {
         self.before.as_ref()
     }
 
+    #[must_use]
+    pub fn front(&self) -> Front {
+        self.front
+    }
+
     /// The room for the windows is of this size now.
     pub fn room(&mut self, size: Size) {
         if size != self.size {
@@ -138,10 +159,10 @@ impl<P: Dressed> Stage<P> {
         spot(&self.desktop, from, self.size, &self.rules.measures)
     }
 
-    /// The history is at the entry with this address, and the one before it has the address `before`. A page's own address
-    /// opens it on the desktop that is there. Answers the desktop's address, which the entry takes; where `address` names no
-    /// page the desktop stays.
-    pub fn arrives(&mut self, address: &str, before: Option<&str>) -> String {
+    /// The history is at the entry with this address and `front`, and the one before it has the address `before`. A page's
+    /// own address opens it on the desktop that is there. Answers the desktop's address, which the entry takes; where
+    /// `address` names no page the desktop stays.
+    pub fn arrives(&mut self, address: &str, before: Option<&str>, front: Front) -> String {
         let read = |address: &str| parse(address, &self.desktop);
         let before = before.and_then(read).and_then(|asked| match asked {
             Asked::Desktop(desktop) => Some(desktop),
@@ -156,6 +177,7 @@ impl<P: Dressed> Stage<P> {
             None => self.desktop.clone(),
         };
         self.before = before;
+        self.front = front;
         self.becomes(desktop);
         print(&self.desktop)
     }
@@ -196,10 +218,14 @@ impl<P: Dressed> Stage<P> {
                 let to = from.follow(link)?;
                 go(from, to)
             }
-            Press::Open { page } => Act::Open {
-                page: P::parse(page)?,
-                spot: self.spot(self.desktop.focused()),
-            },
+            // A name in Home over the windows that leads to where the person is closes Home, and is no other step.
+            Press::Open { page } => {
+                let page = P::parse(page)?;
+                let spot = self.spot(self.desktop.focused());
+                let stepped = self.does(&Act::Open { page, spot });
+                return stepped.or_else(|| self.shut());
+            }
+            Press::Home => return Some(self.shut().unwrap_or_else(|| self.raise())),
             Press::Close { page } => Act::Close(P::parse(page)?),
             Press::TakeOut { page } => {
                 let page = P::parse(page)?;
@@ -208,6 +234,30 @@ impl<P: Dressed> Stage<P> {
             }
         };
         self.does(&act)
+    }
+
+    /// Home comes over the windows, as an entry of its own.
+    fn raise(&mut self) -> Step {
+        self.front = Front::Home;
+        self.before = Some(self.desktop.clone());
+        self.step(Entry::Push, None)
+    }
+
+    /// Home goes, by a step back out of its entry; `None` where it is not over the windows.
+    fn shut(&mut self) -> Option<Step> {
+        match std::mem::take(&mut self.front) {
+            Front::Home => Some(self.step(Entry::Back, None)),
+            Front::Windows => None,
+        }
+    }
+
+    fn step(&self, entry: Entry, blinks: Option<String>) -> Step {
+        Step {
+            entry,
+            address: print(&self.desktop),
+            front: self.front,
+            blinks,
+        }
     }
 
     /// What a person does at a line.
@@ -230,6 +280,13 @@ impl<P: Dressed> Stage<P> {
             tiles::Entry::Replace => Entry::Replace,
             tiles::Entry::Back => Entry::Back,
         };
+        // A press while Home is over the windows takes Home's entry where something else comes in sight; else that entry
+        // goes, and the one before takes the new desktop.
+        let entry = match (std::mem::take(&mut self.front), entry) {
+            (Front::Windows, entry) => entry,
+            (Front::Home, Entry::Push) => Entry::Replace,
+            (Front::Home, Entry::Replace | Entry::Back) => Entry::Back,
+        };
         let blinks = match did {
             Act::Go { from, to, .. } => self.elsewhere(from, to),
             Act::Open { page, .. } => self.elsewhere(self.desktop.focused(), page),
@@ -247,11 +304,7 @@ impl<P: Dressed> Stage<P> {
             // After `Back` the host says what is before the entry it comes to (`arrives`).
             Entry::Replace | Entry::Back => {}
         }
-        Some(Step {
-            entry,
-            address: print(&self.desktop),
-            blinks,
-        })
+        Some(self.step(entry, blinks))
     }
 
     /// `page`, where it is open in another window than `from`.
