@@ -96,6 +96,8 @@ export namespace tiles {
     readonly goes: () => number
     // Every page that is open, as the drawing on the screen has it; none before the first.
     readonly pages: () => readonly Name<L>[]
+    // Writes each window's names again where what a page is called has changed.
+    readonly named: () => void
     // Lets go the hidden pages of the leaves `of` names: a page drawn again would show what it was made from.
     readonly forget: (of: (leaf: L) => boolean) => void
     readonly destroy: () => void
@@ -317,6 +319,10 @@ export namespace tiles {
           if (show(t, "Hidden")) heard(t)
         }
       const back = live.filter(t => t.shown === "Hidden" && drawn(t) !== undefined)
+      // What is not drawn next leaves the document before anything is styled: a tile without a place, for even a moment,
+      // flows, and the browser measures all it holds.
+      const stays = new Set<Element>(live.filter(t => drawn(t) !== undefined).map(t => t.root))
+      for (const n of [...view.children]) if (n !== lines && !stays.has(n)) n.remove()
       view.classList.toggle(names.of("tiled"), !lone())
       for (const t of live) {
         const d = drawn(t)
@@ -330,17 +336,13 @@ export namespace tiles {
       }
       // The keys are the page's in focus (`press.ts`).
       for (const t of live) t.root.toggleAttribute("data-focus", t.page === inFocus())
-      mark([...next.windows.map(names_), ...next.lines.map(line)])
+      mark(marked(next))
       // The lines' layer stands after the tiles, above them, so a divider's handle is taken where it reaches over a tile's edge;
       // one tile alone flows, and its names stand above it. A hidden tile's element is out of the document, so nothing
       // that reads the document meets it.
       const roots = new Map(live.map(t => [t.page, t.root]))
-      const mine = new Set<Element>(roots.values())
-      for (const n of [...view.children]) if (n !== lines && !mine.has(n)) n.remove()
-      const attached = [...view.children].filter((n): n is HTMLElement => n instanceof HTMLElement && mine.has(n))
+      const attached = [...view.children].filter((n): n is HTMLElement => n instanceof HTMLElement && n !== lines)
       const { edits } = placing.place(drawnIn(next).map(tileOf), roots, attached, lone() ? null : lines)
-      // The removes come first, so the lines' layer is placed among the tiles that stay and is never moved by a hidden one.
-      for (const e of edits) if (e.type === "Remove") e.e.remove()
       if (lone() && view.firstElementChild !== lines) view.prepend(lines)
       if (!lone() && view.lastElementChild !== lines) view.appendChild(lines)
       for (const e of edits) if (e.type === "Insert") view.insertBefore(e.e, e.before)
@@ -365,7 +367,7 @@ export namespace tiles {
       return {
         key: `names ${w.key}`,
         rect: w.over,
-        drew: JSON.stringify([w.names, w.close]),
+        drew: JSON.stringify([w.names, w.names.map(n => spec.name(n.leaf, n.page)), w.close]),
         make: () => element("nav", { class: names.of("names"), "aria-label": words.names }),
         fill: e => {
           const way = element("div", { class: names.of("names-way") })
@@ -393,6 +395,8 @@ export namespace tiles {
         },
       }
     }
+
+    const marked = (x: Drawing<L>): readonly Want[] => [...x.windows.map(names_), ...x.lines.map(line)]
 
     // A line, or the grey bar of one at its end. What is done with it, `touch` hears.
     function line(l: Line): Want {
@@ -869,6 +873,7 @@ export namespace tiles {
       idle,
       goes: () => goes,
       pages: () => (state.type === "Tiles" ? (drawing?.open ?? []) : []),
+      named: () => void (drawing !== null && mark(marked(drawing))),
       forget: of => {
         drop(live.filter(t => t.shown === "Hidden" && of(t.leaf)))
         counted()
