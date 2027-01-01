@@ -119,7 +119,7 @@ The price is in the new window: in a window that a person made wide with a drag,
 
 **Why `Free` is a state.** Two windows opened on a phone must stand side by side when the rectangle grows, so opening may not write an end. A line pulled down on a phone must hold where a line nobody touched would not. Two states cannot say both.
 
-**A line between two pages** belongs to their two kinds and an axis (`Habit`), with the same `Line`. Its place is a part of the room of these two pages, so it means the same when a third page is drawn beside them. A `Free` one divides that room by the pages' shares (`Page::share`, as today) and not in the middle. "Fill" puts it at its end, and "Show list" takes that back. This is the row `panelzoom`, for one window. Making a window bigger than the *other windows* does not fall out: it would write an end on every line around it and forget where they stood. That row stays open, and what it lacks is a way of looking that is not in the desktop.
+**A line between two pages** belongs to their two kinds and an axis (`Habit`), with the same `Line`. Its place is a part of the room of these two pages, so it means the same when a third page is drawn beside them. A `Free` one divides that room by the pages' shares (`Page::share`, as today) and not in the middle. "Fill" puts it at its end, and "Show more" takes that back. This is the row `panelzoom`, for one window. Making a window bigger than the *other windows* does not fall out: it would write an end on every line around it and forget where they stood. That row stays open, and what it lacks is a way of looking that is not in the desktop.
 
 ## The acts
 
