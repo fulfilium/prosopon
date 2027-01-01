@@ -63,6 +63,28 @@ writeFileSync(
 </script>`,
 );
 
+// A page the painter draws, opened and closed as a host does it. Two of its elements hear: a patch removes one, and the
+// other goes with the page.
+for (const [from, to] of [["prosopon/painter", "painter"], ["wire/generated/viewtree", "wire"]])
+  execFileSync("esbuild", [`web/src/${from}.ts`, "--bundle", "--format=esm", `--outfile=${join(site, `${to}.js`)}`], { encoding: "utf8" });
+writeFileSync(
+  join(site, "painted.html"),
+  `<!doctype html><meta charset="utf-8"><div id="root"></div>
+<script type="module">
+  import painter from "./painter.js"
+  import { EVENTS, OP, TAGS } from "./wire.js"
+  // Every number here is under 128, so it is one byte.
+  const hearing = id => [OP.Element, id, 0, 0, TAGS.indexOf("button"), OP.Listen, id, EVENTS.indexOf("stroke"), OP.Listen, id, EVENTS.indexOf("click")]
+  window.visit = () => {
+    const box = document.getElementById("root").appendChild(document.createElement("div"))
+    const painted = painter.create(box, () => new Text(""), painter.PLAIN, () => false)
+    painted.apply(new Uint8Array([...hearing(1), ...hearing(2), OP.Remove, 1]))
+    painted.destroy()
+    box.remove()
+  }
+</script>`,
+);
+
 const address = await serveSite(site);
 const { page, scene } = await suite("press");
 
@@ -341,4 +363,15 @@ scene("a heading that the page focused keeps no key", async () => {
   await page.evaluate(`document.querySelector("h1").focus({ focusVisible: true })`);
   await stroke(" ");
   assert.deepEqual((await heard()).filter((name) => !name.startsWith("page's")), ["page  "]);
+});
+
+scene("a page that hears keys is opened and closed many times, and what the browser holds does not grow", async () => {
+  await page.navigate(`${address}painted.html`);
+  await page.waitFor(`window.visit !== undefined`);
+  // The first visit adds the listeners that hear every page's keys, which stay.
+  await page.evaluate(`visit()`);
+  const before = await page.counts();
+  await page.evaluate(`for (let i = 0; i < 50; i++) visit()`);
+  const after = await page.counts();
+  assert.deepEqual({ nodes: after.nodes, listeners: after.listeners }, { nodes: before.nodes, listeners: before.listeners });
 });
