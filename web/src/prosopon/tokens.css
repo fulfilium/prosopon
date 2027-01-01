@@ -18,14 +18,14 @@
   --mark-edge: #4d5055;
   --edge: #74777d;
   --danger: #a7080f;
-  --held: #005264;
+  --held: #00596a;
   --scrim: #14161b99;
-  --kind-1: #001d58;
-  --kind-2: #401700;
-  --kind-3: #7a3771;
-  --kind-4: #00885f;
-  --kind-5: #3f5c00;
-  --kind-6: #955bd2;
+  --kind-1: #626be4;
+  --kind-2: #573500;
+  --kind-3: #ab5b7b;
+  --kind-4: #777d00;
+  --kind-5: #004652;
+  --kind-6: #614995;
   --t-title: 700 1.7280rem / 1.289 system-ui, sans-serif;
   --t-title-tracking: -0.02em;
   --t-title-case: none;
@@ -95,14 +95,14 @@
     --mark-edge: #ced1d8;
     --edge: #a5a8ae;
     --danger: #fec0af;
-    --held: #00eefd;
+    --held: #00edfc;
     --scrim: #0000008c;
-    --kind-1: #bbfaff;
-    --kind-2: #ffe99c;
-    --kind-3: #e599d8;
-    --kind-4: #009e74;
-    --kind-5: #9ec520;
-    --kind-6: #a86ee7;
+    --kind-1: #717df7;
+    --kind-2: #ffe1a3;
+    --kind-3: #c77494;
+    --kind-4: #898f00;
+    --kind-5: #b1f5ff;
+    --kind-6: #c2abff;
   }
 }
 
@@ -124,14 +124,14 @@
   --mark-edge: #ced1d8;
   --edge: #a5a8ae;
   --danger: #fec0af;
-  --held: #00eefd;
+  --held: #00edfc;
   --scrim: #0000008c;
-  --kind-1: #bbfaff;
-  --kind-2: #ffe99c;
-  --kind-3: #e599d8;
-  --kind-4: #009e74;
-  --kind-5: #9ec520;
-  --kind-6: #a86ee7;
+  --kind-1: #717df7;
+  --kind-2: #ffe1a3;
+  --kind-3: #c77494;
+  --kind-4: #898f00;
+  --kind-5: #b1f5ff;
+  --kind-6: #c2abff;
 }
 
 :where(:root) {

@@ -637,7 +637,7 @@ struct Fixed {
 const HELD: Fixed = Fixed {
     hue: 200.0,
     chroma: 0.2,
-    depth: 0.2,
+    depth: 0.24,
 };
 
 /// How many kinds of thing a look tells apart.
@@ -647,34 +647,34 @@ pub const KINDS: usize = 6;
 /// hue: turned, two of them come together for some looks and some eyes.
 const KIND: [Fixed; KINDS] = [
     Fixed {
-        hue: 253.0,
-        chroma: 0.12,
-        depth: 1.0,
+        hue: 276.0,
+        chroma: 0.18,
+        depth: 0.0,
     },
     Fixed {
         hue: 77.0,
+        chroma: 0.09,
+        depth: 1.0,
+    },
+    Fixed {
+        hue: 356.0,
         chroma: 0.11,
-        depth: 0.97,
+        depth: 0.05,
     },
     Fixed {
-        hue: 333.0,
-        chroma: 0.12,
-        depth: 0.41,
-    },
-    Fixed {
-        hue: 173.0,
-        chroma: 0.18,
-        depth: 0.01,
-    },
-    Fixed {
-        hue: 123.0,
-        chroma: 0.18,
-        depth: 0.42,
-    },
-    Fixed {
-        hue: 304.0,
+        hue: 113.0,
         chroma: 0.18,
         depth: 0.0,
+    },
+    Fixed {
+        hue: 212.0,
+        chroma: 0.07,
+        depth: 1.0,
+    },
+    Fixed {
+        hue: 296.0,
+        chroma: 0.12,
+        depth: 0.52,
     },
 ];
 
@@ -683,7 +683,7 @@ impl Fixed {
     fn on(&self, theme: Theme, stands: impl Fn(Colour) -> bool) -> Colour {
         let tone = |l: f64| oklch(l, self.chroma, self.hue).shown();
         // From the far side of the grounds towards them.
-        let (mut l, step, far) = theme.pick((1.0, -0.005, 0.25), (0.0, 0.005, 0.97));
+        let (mut l, step, far) = theme.pick((1.0, -0.005, 0.36), (0.0, 0.005, 0.93));
         while !stands(tone(l)) && (0.0..=1.0).contains(&l) {
             l += step;
         }

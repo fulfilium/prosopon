@@ -39,14 +39,14 @@
   --mark-edge: #e4aeaf;
   --edge: #7b7771;
   --danger: #a7080f;
-  --held: #005365;
+  --held: #005a6b;
   --scrim: #19151199;
-  --kind-1: #001d58;
-  --kind-2: #401700;
-  --kind-3: #7b3872;
-  --kind-4: #008961;
-  --kind-5: #3f5c00;
-  --kind-6: #975cd4;
+  --kind-1: #636de6;
+  --kind-2: #573500;
+  --kind-3: #ac5c7c;
+  --kind-4: #797e00;
+  --kind-5: #004652;
+  --kind-6: #614995;
   --t-title: 600 2.2032rem / 1.241 "Crimson Pro", Georgia, serif;
   --t-title-tracking: -0.005em;
   --t-title-case: none;
@@ -116,14 +116,14 @@
     --mark-edge: #8d5d5e;
     --edge: #b7afae;
     --danger: #ffc4b4;
-    --held: #00f1ff;
+    --held: #00effe;
     --scrim: #0000008c;
-    --kind-1: #bbfaff;
-    --kind-2: #ffe99c;
-    --kind-3: #eea2e0;
-    --kind-4: #00ac81;
-    --kind-5: #a6cd2e;
-    --kind-6: #b67cf6;
+    --kind-1: #7f8dff;
+    --kind-2: #ffe1a3;
+    --kind-3: #d581a1;
+    --kind-4: #969d00;
+    --kind-5: #b1f5ff;
+    --kind-6: #c8b1ff;
   }
 }
 
@@ -145,14 +145,14 @@
   --mark-edge: #8d5d5e;
   --edge: #b7afae;
   --danger: #ffc4b4;
-  --held: #00f1ff;
+  --held: #00effe;
   --scrim: #0000008c;
-  --kind-1: #bbfaff;
-  --kind-2: #ffe99c;
-  --kind-3: #eea2e0;
-  --kind-4: #00ac81;
-  --kind-5: #a6cd2e;
-  --kind-6: #b67cf6;
+  --kind-1: #7f8dff;
+  --kind-2: #ffe1a3;
+  --kind-3: #d581a1;
+  --kind-4: #969d00;
+  --kind-5: #b1f5ff;
+  --kind-6: #c8b1ff;
 }
 
 :where(:root) {
