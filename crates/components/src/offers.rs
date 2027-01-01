@@ -175,6 +175,15 @@ impl<M> Offers<M> {
         self.0.iter().find(|offer| offer.keys.contains(&key))
     }
 
+    /// The same actions without these keys, which the page leaves to the browser: the arrows of a page that they scroll.
+    #[must_use]
+    pub fn without(mut self, keys: &[Stroke]) -> Self {
+        for offer in &mut self.0 {
+            offer.keys.retain(|key| !keys.contains(key));
+        }
+        self
+    }
+
     /// Without the keys that are one letter, digit or sign, when `letters` is off. A key that follows another stays.
     fn heeding(mut self, letters: Switch) -> Self {
         if letters == Switch::Off {

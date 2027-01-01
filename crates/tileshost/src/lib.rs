@@ -17,7 +17,7 @@ pub use drawing::{
 pub use hand::{Point, Touch};
 pub use read::Written;
 pub use stage::{Answer, Entry, Followed, Front, HomeStands, Press, Stage, Step, mention};
-pub use standing::{Filling, Level, Standing, Turns};
+pub use standing::{Arrows, Filling, Level, Standing, Turns};
 pub use tiles_derive::Applications;
 
 /// What `#[derive(Applications)]` names, so that the crate it is written in needs no dependency for it.
