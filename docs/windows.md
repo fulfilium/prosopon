@@ -199,6 +199,7 @@ Tests over random desktops and random presses, as in `crates/tiles/tests/laws/`.
 | A name in Home over the screen | It takes Home's entry | What was in sight before Home |
 | The first entry | | Leaves the page, as everywhere |
 
+- An entry's address does not say where lines stand. Going back keeps each where it stands now, so a line a person has since moved or put can show more or less of a window than was in sight before.
 - The second row keeps the history from growing when somebody opens letters and closes them, or goes through a list on a phone. Two desktops show the same here if their windows begin and have the focus at the same pages. What a list points at does not count, and the entry takes the new one.
 - `visit` in `sources.ts` looks for the nearest visit in the whole history, for a page's way back. This rule reads only the entry before, so it is a second function on the same entries.
 - That Home is open is kept in the browser's entry and not in the desktop. So a reload shows Home again, and Back closes it.
@@ -348,7 +349,11 @@ Everything happens on the device. Nothing is sent, so nothing is on its way, is 
 | The page itself is still loading, or the box is out of reach | The page says so inside its window | | |
 | Undone | Back | Escape, or a drag back | Back |
 
-A page whose code cannot be loaded at all has no window yet to say so in: the host is told (`failed`), and the message stands alone in place of the windows. The desktop keeps them, so Back, or a press beside them that changes what stands, draws them again.
+A page whose code cannot be loaded says so in its own tile, in the application's words (`Spec.unloaded`), and the other windows stay as they are. Such a page is not running. The next drawing that wants it anew loads it again: its link or button pressed, Back and Forward, or the page coming back into sight. A circuit that cannot start at all is the application's to say, because there is no desktop to draw.
+
+The keys are the page's in focus. A press in a page, or Tab into it, gives it the focus; selecting words does not.
+
+A page that a held line has come to is loaded while the line is held, and is drawn as soon as it has come. No running page is let go while a line is held. When the line is let go, or Escape puts it back, the rule for running pages says what keeps running (`tiles::kept`).
 
 ## Before adding a concept
 

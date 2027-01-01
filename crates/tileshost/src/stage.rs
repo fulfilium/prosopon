@@ -81,6 +81,12 @@ impl<P: Dressed> Stage<P> {
         &self.desktop
     }
 
+    /// The desktop of the history's entry before, where there is one.
+    #[must_use]
+    pub fn before(&self) -> Option<&Desktop<P>> {
+        self.before.as_ref()
+    }
+
     /// The room for the windows is of this size now.
     pub fn room(&mut self, size: Size) {
         if size != self.size {

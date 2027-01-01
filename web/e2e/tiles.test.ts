@@ -156,6 +156,81 @@ app.scene("the keys of a line take it to its ends, the line read stays, and Back
 
 const focused = `document.querySelector("#view [aria-current]").textContent`;
 
+const typed = (): Promise<string> => app.page.evaluate<string>(`document.querySelector("${SCRATCH}").value`);
+// The mention in the note is followed where it stands, as a driven click would first scroll it into view.
+const mention = (): Promise<unknown> => app.page.evaluate(`[...document.querySelectorAll("a")].find((a) => a.textContent === "The letter it came from").click(); true`);
+// The pages whose code the example is not to get, as with no connection.
+const unreachable = (...pages: readonly string[]): Promise<unknown> => app.page.evaluate(`globalThis.unreachable = ${JSON.stringify(pages)}; true`);
+const UNLOADED = "This page could not be loaded.";
+
+for (const [width, height] of [[412, 860], [1440, 900]] as const) {
+  app.scene(`at ${width} px a page that cannot load says so in its own window, and the same press loads it later`, async () => {
+    await app.page.viewport(width, height);
+    await open("/note/1");
+    await app.page.type(SCRATCH, "Ada was here");
+    await unreachable("/mail/1");
+    await mention();
+    await app.page.waitFor(`document.querySelector(".prosopon-tile .unloaded")?.textContent.includes(${JSON.stringify(UNLOADED)})`);
+    assert.equal(await app.page.evaluate(focused), "Letter 1");
+    await app.page.screenshot(join(SHOTS, `tiles-unloaded-${width}.png`));
+    if (width > 860) {
+      // Beside the note, the same link is pressed again with the message up: it changes no window, and loads again.
+      assert.equal(await typed(), "Ada was here");
+      await unreachable();
+      await mention();
+    } else {
+      await close("Letter 1");
+      await shows(NOTE);
+      assert.equal(await typed(), "Ada was here");
+      await unreachable();
+      await mention();
+    }
+    await shows(...(width > 860 ? [NOTE, LETTER] : [LETTER]));
+    await app.page.screenshot(join(SHOTS, `tiles-loaded-${width}.png`));
+    await app.page.viewport(...WIDE);
+  });
+}
+
+app.scene("a page that failed to load is loaded again by Forward, and by the link in its message", async () => {
+  await app.page.viewport(412, 860);
+  await open("/note/1");
+  await app.page.type(SCRATCH, "Ada was here");
+  await unreachable("/mail/1");
+  await mention();
+  await shows("Letter 1");
+  await go("back");
+  await shows(NOTE);
+  assert.equal(await typed(), "Ada was here");
+  await go("forward");
+  await shows("Letter 1");
+  await unreachable();
+  await press("Try again");
+  await shows(LETTER);
+  await app.page.viewport(...WIDE);
+});
+
+app.scene("a bar pulled down after a reload shows the page behind it while it is held, and Escape hides it again", async () => {
+  await app.page.viewport(412, 860);
+  await open("/note/1");
+  await press("The letter it came from");
+  await shows(LETTER);
+  await app.page.navigate("about:blank");
+  await app.page.navigate(`${BASE}#${encodeURIComponent("/mail/1")}`, DRAWN);
+  await shows(LETTER);
+  await stands();
+  const bar = await rect(".prosopon-tileline");
+  const [x, y] = [bar.left + bar.width / 2, bar.top + bar.height / 2];
+  await app.page.pointer("Down", [x, y], "Mouse");
+  for (const part of [0.2, 0.5]) await app.page.pointer("Move", [x, y + 760 * part], "Mouse");
+  await app.page.waitFor(`document.querySelector(${JSON.stringify(SCRATCH)}) !== null && ${PARAGRAPHS}.length > 0`);
+  await shows(NOTE, LETTER);
+  await app.page.screenshot(join(SHOTS, "tiles-held-412.png"));
+  await app.page.press("Escape");
+  await app.page.pointer("Up", [x, y + 380], "Mouse");
+  await shows(LETTER);
+  await app.page.viewport(...WIDE);
+});
+
 app.scene("a finger's tap on a grey bar presses nothing that comes under it", async () => {
   await app.page.viewport(412, 860);
   await open("/note/1");
@@ -206,7 +281,8 @@ app.scene("a line dragged over a page until it is out of sight, then left with E
   await app.page.evaluate(`${note}.scrollTop = 600; true`);
   const top = await app.page.evaluate<string>(read);
   await stands();
-  const [x, y] = await handle();
+  const bar = await rect(".prosopon-tileline");
+  const [x, y] = [bar.left + bar.width / 2, bar.top + bar.height / 2];
   await app.page.pointer("Down", [x, y], "Mouse");
   // Step by step, as a hand goes, so the note is drawn at each width before it is out of sight.
   for (let step = 1; step <= 12; step++) {
@@ -227,7 +303,8 @@ app.scene("a line that leaves the page while it is held takes its Escape with it
   await press(NOTE);
   await shows("Notes", NOTE);
   await stands();
-  const [x, y] = await handle();
+  const bar = await rect(".prosopon-tileline");
+  const [x, y] = [bar.left + bar.width / 2, bar.top + bar.height / 2];
   await app.page.pointer("Down", [x, y], "Mouse");
   await app.page.pointer("Move", [x + 40, y], "Mouse");
   await go("back");
@@ -369,5 +446,36 @@ app.scene("on a tiled page a notice stands in the tile it answers, and one that 
   assert.ok(handle.bottom <= (await rect("#bar")).top - 15, "the tiles end above the window's bottom");
   assert.ok(notice.bottom <= handle.top + 0.5, `the notice ends at ${notice.bottom}, over the composer's handle at ${handle.top}`);
   await app.page.screenshot(join(SHOTS, "tiles-notice-window.png"));
+  await app.page.viewport(...WIDE);
+});
+
+// Last, since Chromium counts no more than 50 entries of history, which the journeys above count.
+// Which of the two windows, in order, says that its key was pressed, and how often.
+const marked = (): Promise<string> =>
+  app.page.evaluate<string>(`[...document.querySelectorAll("#view > .prosopon-tile")].map((t) => t.textContent.match(/Marked (\\d+)/)?.[1] ?? "-").join(" ")`);
+const reads = (said: string): Promise<void> =>
+  app.page.waitFor(`[...document.querySelectorAll("#view > .prosopon-tile")].map((t) => t.textContent.match(/Marked (\\d+)/)?.[1] ?? "-").join(" ") === ${JSON.stringify(said)}`);
+
+app.scene("a key is heard by the page in focus, which a press or Tab gives, also after a reload", async () => {
+  await app.page.viewport(1440, 900);
+  await open("/note/1");
+  await press("The letter it came from");
+  await shows(NOTE, LETTER);
+  await app.page.navigate("about:blank");
+  await app.page.navigate(`${BASE}#${encodeURIComponent("/mail/1")}`, DRAWN);
+  await shows(NOTE, LETTER);
+  assert.equal(await app.page.evaluate(focused), "Letter 1");
+  await app.page.press("m");
+  await reads("- 1");
+  assert.equal(await marked(), "- 1");
+  await app.page.screenshot(join(SHOTS, "tiles-keys-1440.png"));
+  await app.page.clickText("p", "Paragraph 2 of note 1: Ada writes a line about the example.test project.");
+  await app.page.press("m");
+  await reads("1 1");
+  // Tab walks on into the letter, which is then in focus.
+  for (let i = 0; i < 40 && !(await app.page.evaluate<boolean>(`document.activeElement.closest(".prosopon-tile")?.textContent.includes("Dear Ada") ?? false`)); i += 1)
+    await app.page.press("Tab");
+  await app.page.press("m");
+  await reads("1 2");
   await app.page.viewport(...WIDE);
 });

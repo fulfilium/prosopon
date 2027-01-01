@@ -3,10 +3,12 @@
 
 use proptest::prelude::*;
 use tiles::{Act, Pull, Px, act, picture, print};
-use tileshost::{Answer, Area, At, Drawing, Dressed, Held, Name, Point, Rules, Stage, Touch};
+use tileshost::{
+    Answer, Area, At, Drawing, Dressed, Entry, Held, Name, Point, Rules, Stage, Step, Touch,
+};
 
 use page::Pg;
-use walks::{Desk, desks};
+use walks::{Desk, Press, desks, meant, presses};
 
 #[allow(dead_code)]
 #[path = "../../tiles/tests/laws/page.rs"]
@@ -88,7 +90,106 @@ fn drawn(desktop: Desk, of: &(Desk, tiles::Size, tiles::Measures)) -> Drawing<St
     Stage::new(desktop, of.1, rules).drawing()
 }
 
+/// The browser's history: its entries, each as its address and the address before it, and where it stands.
+#[derive(Debug, Clone)]
+struct History {
+    entries: Vec<(String, Option<String>)>,
+    at: usize,
+}
+
+impl History {
+    /// The browser is at the entry it stands at: the stage arrives, and the entry takes the address.
+    fn shows(&mut self, stage: &mut Stage<Pg>) {
+        let (address, before) = self.entries[self.at].clone();
+        self.entries[self.at].0 = stage.arrives(&address, before.as_deref());
+    }
+
+    fn back(&mut self, stage: &mut Stage<Pg>) {
+        self.at -= 1;
+        self.shows(stage);
+    }
+
+    fn takes(&mut self, stage: &mut Stage<Pg>, Step { entry, address, .. }: Step) {
+        match entry {
+            Entry::Push => {
+                let before = self.entries[self.at].0.clone();
+                self.entries.truncate(self.at + 1);
+                self.entries.push((address, Some(before)));
+                self.at += 1;
+            }
+            Entry::Replace => self.entries[self.at].0 = address,
+            Entry::Back => self.back(stage),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+enum Did {
+    Press(Press<Pg>),
+    Back,
+    Forward,
+}
+
+fn dids() -> impl Strategy<Value = Vec<Did>> {
+    let did = prop_oneof![
+        8 => presses().prop_map(Did::Press),
+        2 => Just(Did::Back),
+        1 => Just(Did::Forward),
+    ];
+    prop::collection::vec(did, 0..24)
+}
+
+/// Each window in sight, by its key, with the pages drawn in it.
+fn sight(stage: &Stage<Pg>) -> Vec<(String, Vec<String>)> {
+    let windows = stage.drawing().windows.into_iter();
+    let mut all: Vec<_> = windows
+        .map(|w| (w.key, w.pages.into_iter().map(|p| p.page).collect()))
+        .collect();
+    all.sort_unstable();
+    all
+}
+
+/// Whether a person has put a line of `desktop`, or put one before.
+fn has_put_lines(desktop: &Desk) -> bool {
+    serde_json::to_string(&tiles::save(desktop)).is_ok_and(|saved| saved.contains("Put"))
+}
+
 proptest! {
+    /// The stage's entry before is what the history has before it, and after a step that pushed, Back shows what was in
+    /// sight before the press.
+    #[test]
+    fn back_takes_away_the_last_step((desktop, size, measures) in desks(), dids in dids()) {
+        let mut history = History { entries: vec![(print(&desktop), None)], at: 0 };
+        let mut stage = Stage::new(desktop, size, Rules { measures, tap: Px(44), keep: 8 });
+        for did in dids {
+            match did {
+                Did::Press(press) => {
+                    let Some(act) = meant(stage.desktop(), &press, size, &measures) else { continue };
+                    let (before, was) = (stage.desktop().clone(), sight(&stage));
+                    let Some(step) = stage.does(&act) else { continue };
+                    let pushed = step.entry == Entry::Push;
+                    history.takes(&mut stage, step);
+                    if pushed {
+                        let mut gone_back = stage.clone();
+                        history.clone().back(&mut gone_back);
+                        prop_assert_eq!(print(gone_back.desktop()), print(&before));
+                        // The note's exception: a line stands where it stands now, and not where it stood.
+                        if !has_put_lines(&before) && !has_put_lines(gone_back.desktop()) {
+                            prop_assert_eq!(sight(&gone_back), was);
+                        }
+                    }
+                }
+                Did::Back if history.at > 0 => history.back(&mut stage),
+                Did::Forward if history.at + 1 < history.entries.len() => {
+                    history.at += 1;
+                    history.shows(&mut stage);
+                }
+                Did::Back | Did::Forward => {}
+            }
+            prop_assert_eq!(stage.before().map(print), history.entries[history.at].1.clone());
+        }
+    }
+
     /// A press that is lost, or ended with Escape, leaves the desktop and the drawing of the press.
     #[test]
     fn a_press_given_up_leaves_nothing((mut stage, line) in stages(), way in ways(), lost in any::<bool>()) {

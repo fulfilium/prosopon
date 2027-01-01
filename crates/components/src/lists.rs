@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::fmt::Debug;
 use std::hash::Hash;
 
-use partnames::node::lazy;
+use partnames::node::{lazy, text};
 use partnames::optic::{All, Draw, Optic, Rows, over};
 use partnames::state::{KnownPart, Part};
 use partnames::{Attr, Node, Tag, view};
@@ -17,7 +17,8 @@ use crate::button::button;
 use crate::catalogue::Catalogued;
 use crate::go::Go;
 use crate::label::Label;
-use crate::layout::{self, column, section};
+use crate::layout::{self, column, rows, section};
+use crate::senses::heard_only;
 
 /// Whether the answer the rows come from has come.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,14 +78,28 @@ impl<M> From<String> for Empty<M> {
 const LOADING: &str = "Loading…";
 
 /// The one region that tells the person why there are no rows, announced politely by a reader.
-fn status<M>(words: &str) -> Node<M> {
+fn status<M>(words: Vec<Node<M>>) -> Node<M> {
     view! { P "status" {Attr::Role => "status"} [words] }
 }
 
-/// The pile without rows: the status line, and beside it the press when there is one. The line keeps its place
-/// from the wait to the answer, so a reader hears it change.
-fn without_rows<M: Clone + 'static>(words: &str, press: Vec<Node<M>>) -> Node<M> {
-    view! { Div "pile-without" [status(words), press] }
+/// A list with no rows, or a wait: the status line, and under it what else there is. The line keeps its place from the wait
+/// to the answer, so a reader hears it change.
+fn without_rows<M>(line: Node<M>, under: Vec<Node<M>>) -> Node<M> {
+    view! { Div "pile-without" [line, under] }
+}
+
+/// A wait for content. Nothing shows for 300 ms, and then the wheel of a press that waits, which is still under
+/// reduced motion. It stands where the content will, of a page or a region. `said` is for a screen reader alone.
+///
+/// ```
+/// use components::waiting;
+/// waiting::<()>("Loading\u{2026}");
+/// ```
+#[must_use]
+pub fn waiting<M>(said: impl Into<String>) -> Node<M> {
+    // The wheel is beside the status line and not on it: a reader holds back what an `aria-busy` region says.
+    let wheel = view! { Div "awaiting" {Attr::Unfinished => "true"} };
+    without_rows(status(vec![heard_only(said)]), vec![wheel])
 }
 
 impl<R> Pile<R> {
@@ -103,11 +118,14 @@ impl<R> Pile<R> {
     /// The rows, or the status that stands where they would.
     pub(crate) fn rows<M: Clone + 'static>(self, empty: Empty<M>) -> Result<R, Node<M>> {
         Err(match self {
-            Pile::Loading => without_rows(LOADING, Vec::new()),
-            Pile::Empty => match empty {
-                Empty::Words(words) => without_rows(&words, Vec::new()),
-                Empty::Press(words, label, go) => without_rows(&words, vec![button(label, go)]),
-            },
+            Pile::Loading => waiting(LOADING),
+            Pile::Empty => {
+                let (words, press) = match empty {
+                    Empty::Words(words) => (words, Vec::new()),
+                    Empty::Press(words, label, go) => (words, vec![button(label, go)]),
+                };
+                without_rows(status(vec![text(words)]), press)
+            }
             Pile::Rows(rows) => return Ok(rows),
         })
     }
@@ -283,7 +301,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
         )
     };
     let none = BTreeMap::new();
-    crate::catalogue::states(
+    let mut states = crate::catalogue::states(
         "list",
         [
             ("loading", plain(Answered::Waiting, &none)),
@@ -311,6 +329,55 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             ("grouped loading", by_group(Answered::Waiting, &none)),
             ("grouped empty", by_group(Answered::In, &none)),
             ("grouped rows", by_group(Answered::In, &people)),
+        ],
+    );
+    states.extend(drawn_and_waiting());
+    states
+}
+
+/// Rows that a page drew itself, and a wait under a field.
+fn drawn_and_waiting() -> Vec<Catalogued> {
+    let drawn = |answered, names: &[&str], empty: Empty<()>| {
+        rows(names.iter().map(|name| (*name, crate::label(*name)))).answered(answered, empty)
+    };
+    let clear = || {
+        Empty::Press(
+            "Nothing matches.".into(),
+            "Clear".into(),
+            Go::Link("#/".into()),
+        )
+    };
+    let find = crate::Field::new("find", "Find", crate::Keyed::Line { most: None }, "Ada");
+    crate::catalogue::states(
+        "list",
+        [
+            (
+                "a region under a field, waiting",
+                column([
+                    ("find", crate::field(&find, |_| ())),
+                    ("found", waiting("Loading\u{2026}")),
+                ]),
+            ),
+            (
+                "drawn rows, loading",
+                drawn(Answered::Waiting, &[], "No people yet.".into()),
+            ),
+            (
+                "drawn rows, empty",
+                drawn(Answered::In, &[], "No people yet.".into()),
+            ),
+            (
+                "drawn rows, empty with a press",
+                drawn(Answered::In, &[], clear()),
+            ),
+            (
+                "drawn rows",
+                drawn(
+                    Answered::In,
+                    &["Ada", "Grace", "Edsger"],
+                    "No people yet.".into(),
+                ),
+            ),
         ],
     )
 }
