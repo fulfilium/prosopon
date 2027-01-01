@@ -14,6 +14,7 @@ pub use drawing::{
     Along, Area, At, Drawing, Drawn, Held, Line, Name, Out, Rules, Scroller, Stands, Window,
 };
 pub use hand::{Point, Touch};
+pub use read::Written;
 pub use stage::{Answer, Entry, Followed, Press, Stage, Step, mention};
 pub use tiles_derive::Applications;
 

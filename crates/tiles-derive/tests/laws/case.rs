@@ -5,16 +5,21 @@ use std::ops::Range;
 
 use serde_json::{Value, json};
 use tiles::{
-    Act, Axis, Between, Desktop, Drawn, Name, Picture, Placed, Pull, Px, Rect, Room, Shown, Slide,
-    Spot, load, save,
+    Act, Application, Axis, Between, Desktop, Drawn, Name, Picture, Placed, Pull, Px, Rect, Room,
+    Shown, Slide, Spot, load, save,
 };
 
 use crate::sides::{Screen, Side};
 
 /// The fields of a desktop are its own, so the case is put on the pages and the kinds of what is kept of it.
 pub fn desktop_of<A: Side>(d: &Desktop<A>) -> Desktop<Screen> {
-    let on = |of: &mut Value| *of = json!({ A::CASE: of.take() });
-    let all = |list: &mut Value, keys: &[&str]| {
+    // A page is kept as its address, which in the sum begins with the application's name; a kind, as the case of one.
+    let page = |of: &mut Value| {
+        let address = of.as_str().expect("an address");
+        *of = json!(format!("/{}{address}", A::NAME));
+    };
+    let kind = |of: &mut Value| *of = json!({ A::CASE: of.take() });
+    let all = |list: &mut Value, keys: &[&str], on: &dyn Fn(&mut Value)| {
         for entry in list.as_array_mut().expect("a list") {
             for key in keys {
                 on(&mut entry[*key]);
@@ -22,10 +27,10 @@ pub fn desktop_of<A: Side>(d: &Desktop<A>) -> Desktop<Screen> {
         }
     };
     let mut kept = serde_json::to_value(save(d)).expect("plain data");
-    on(&mut kept["here"]["at"]);
-    all(&mut kept["left"], &["at"]);
-    all(&mut kept["points"], &["to"]);
-    all(&mut kept["habits"], &["first", "second"]);
+    page(&mut kept["here"]["at"]);
+    all(&mut kept["left"], &["at"], &page);
+    all(&mut kept["points"], &["to"], &page);
+    all(&mut kept["habits"], &["first", "second"], &kind);
     load(serde_json::from_value(kept).expect("the same form")).expect("the same desktop")
 }
 

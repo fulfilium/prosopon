@@ -16,10 +16,10 @@ fn split(first: &Value, second: &Value) -> Value {
 /// The todo and, beside it, the letter: what a test changes one thing of.
 fn two() -> Value {
     json!({
-        "here": { "at": { "Letter": 1 }, "above": 0 },
-        "left": [{ "at": { "Todo": 0 }, "above": 1 }],
+        "here": { "at": "/letter/m1", "above": 0 },
+        "left": [{ "at": "/todo/0?at=noon&by=a_b.c-d", "above": 1 }],
         "tree": split(&window(1), &window(0)),
-        "points": [{ "to": { "Todo": 0 }, "last": "InChild" }],
+        "points": [{ "to": "/todo/0?at=noon&by=a_b.c-d", "last": "InChild" }],
         "habits": [],
     })
 }
@@ -45,19 +45,19 @@ fn a_desktop_that_is_none_is_refused_with_the_reason() {
     ] {
         assert_eq!(with("tree", tree), Err(Unfit::Order));
     }
-    let here = json!({ "at": { "Letter": 1 }, "above": 2 });
+    let here = json!({ "at": "/letter/m1", "above": 2 });
     assert_eq!(with("here", here), Err(Unfit::Above));
-    let here = json!({ "at": "Todos", "above": 0 });
+    let here = json!({ "at": "/todos", "above": 0 });
     assert_eq!(with("here", here), Err(Unfit::Twice));
 
-    let child = |last: &str| json!({ "to": { "Todo": 0 }, "last": last });
-    let other = json!({ "to": { "Todo": 1 }, "last": "InChild" });
+    let child = |last: &str| json!({ "to": "/todo/0?at=noon&by=a_b.c-d", "last": last });
+    let other = json!({ "to": "/todo/1?at=noon&by=a_b.c-d", "last": "InChild" });
     for points in [
         json!([]),
         json!([other]),
         json!([child("InList")]),
         json!([child("InChild"), other]),
-        json!([child("InChild"), { "to": "Todos", "last": "InList" }]),
+        json!([child("InChild"), { "to": "/todos", "last": "InList" }]),
     ] {
         assert_eq!(with("points", points), Err(Unfit::Points));
     }
@@ -71,7 +71,7 @@ fn a_desktop_that_is_none_is_refused_with_the_reason() {
 #[test]
 fn more_windows_than_a_desktop_may_have_are_refused() {
     let many = |count: u8| {
-        let letter = |n: u8| json!({ "at": { "Letter": n }, "above": 0 });
+        let letter = |n: u8| json!({ "at": format!("/letter/m{n}"), "above": 0 });
         let tree = (1..count).fold(window(0), |tree, k| split(&tree, &window(k)));
         loads(json!({
             "here": letter(0),

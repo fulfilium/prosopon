@@ -37,6 +37,15 @@ pub fn name(todos: &[Todo], page: Page) -> String {
     }
 }
 
+/// The todo whose page the address says, where it says one's.
+#[must_use]
+pub fn todo(address: &str) -> Option<u8> {
+    match Page::parse(address)? {
+        Page::Todo(n) => Some(n),
+        Page::List => None,
+    }
+}
+
 /// A desktop of the todos alone, and the todos that its pages say. Both are kept on the device.
 pub struct Desk {
     pub stage: Stage<Page>,
@@ -89,7 +98,7 @@ impl Desk {
         Around {
             todos: self.todos.clone(),
             mentions: Vec::<Mention>::new(),
-            open: open.iter().filter_map(|n| Page::parse(&n.page)).collect(),
+            open: open.iter().filter_map(|n| todo(&n.page)).collect(),
         }
     }
 }

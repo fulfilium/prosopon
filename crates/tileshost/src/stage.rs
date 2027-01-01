@@ -1,7 +1,9 @@
 //! A desktop on a screen: what a person sees of it, and what each press, touch and address does to it.
 
 use serde::{Deserialize, Serialize};
-use tiles::{Act, Application, Asked, Desktop, Px, Saved, Size, Spot, act, entry, named, parse, print, spot};
+use tiles::{
+    Act, Application, Asked, Desktop, Px, Saved, Size, Spot, act, entry, named, parse, print, spot,
+};
 use ts_rs::TS;
 
 use crate::Dressed;

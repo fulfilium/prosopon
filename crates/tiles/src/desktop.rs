@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::home::{chain, list};
 use super::once::{About, Once};
-use super::page::{Home, Page};
+use super::page::{Address, Home, Page};
 use super::px::{Axis, Side};
 use super::tree::{Line, Tree};
 
@@ -21,8 +21,12 @@ pub(crate) const MOST: usize = 32;
 /// A stretch of a chain: the page in focus, and how many pages above it are open here. What is open
 /// below the focus is what the lists point at.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(
+    deny_unknown_fields,
+    bound(serialize = "P: Address", deserialize = "P: Address")
+)]
 pub(crate) struct Window<P> {
+    #[serde(with = "printed")]
     pub at: P,
     pub above: u8,
 }
@@ -30,8 +34,12 @@ pub(crate) struct Window<P> {
 /// The child last open in a list, which is `to`'s own, and whether you were in the list or in the
 /// child.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(
+    deny_unknown_fields,
+    bound(serialize = "P: Address", deserialize = "P: Address")
+)]
 pub(crate) struct Pointer<P> {
+    #[serde(with = "printed")]
     pub to: P,
     pub last: Last,
 }
@@ -75,13 +83,29 @@ pub struct Desktop<P: Page> {
     pub(crate) habits: Once<Habit<P::Kind>>,
 }
 
+/// A page is kept as its address prints it, so a page type needs no serde of its own.
+mod printed {
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+
+    use crate::page::Address;
+
+    pub fn serialize<P: Address, S: Serializer>(page: &P, to: S) -> Result<S::Ok, S::Error> {
+        to.serialize_str(&page.print())
+    }
+
+    pub fn deserialize<'de, P: Address, D: Deserializer<'de>>(from: D) -> Result<P, D::Error> {
+        let address = String::deserialize(from)?;
+        P::parse(&address).ok_or_else(|| D::Error::custom(format!("{address:?} names no page")))
+    }
+}
+
 /// A desktop as plain data, which nobody has checked: `load` does.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     deny_unknown_fields,
     bound(
-        serialize = "P: Serialize, P::Kind: Serialize",
-        deserialize = "P: Deserialize<'de>, P::Kind: Deserialize<'de>"
+        serialize = "P: Address, P::Kind: Serialize",
+        deserialize = "P: Address, P::Kind: Deserialize<'de>"
     )
 )]
 pub struct Saved<P: Page> {

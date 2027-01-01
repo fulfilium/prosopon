@@ -127,8 +127,9 @@ impl Desk {
     pub fn around_todo(&self, address: &str) -> prosopon_todos::Around {
         let open = self.open();
         let open = open.iter().filter_map(|a| match Screen::parse(a)? {
-            Screen::Todos(page) => Some(page),
-            Screen::Inbox(_)
+            Screen::Todos(TodoPage::Todo(n)) => Some(n),
+            Screen::Todos(TodoPage::List)
+            | Screen::Inbox(_)
             | Screen::Mail(_)
             | Screen::Calendar(_)
             | Screen::Secretary(_)

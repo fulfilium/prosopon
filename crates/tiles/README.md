@@ -150,7 +150,8 @@ assert_eq!(mail.follow("/"), Some(mail.clone()));
 ```
 
 A desktop that is kept needs its kinds as data: write `#[applications(derive(Serialize, Deserialize))]`
-on the enum.
+on the enum. A page needs no serde, since a kept desktop holds it as its address prints it. A program
+whose flags are a page's address says `tileshost::Written<P>`.
 
 ## A history of desktops
 
@@ -160,8 +161,8 @@ where a window closed, or a way up, leads to what the entry before shows.
 
 ## Kept as data
 
-`save(&desktop)` answers a plain value with serde's `Serialize` and `Deserialize`. `load(saved)` answers
-the desktop, or why it is none (`Unfit`). `kept` says which running pages a host keeps: a page goes on
+`save(&desktop)` answers a plain value with serde's `Serialize` and `Deserialize`, where each page is the
+address it prints. `load(saved)` answers the desktop, or why it is none (`Unfit`). `kept` says which running pages a host keeps: a page goes on
 where it runs, another page of the same text takes its place, and of those out of sight a number that
 the host chooses stay.
 

@@ -1,7 +1,6 @@
 //! The pages of the five applications that stand beside the todos: what each declares, prints and is called. What they say
 //! is in `story`, and what they draw in `views`.
 
-use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 use tiles::{Address, Application, Home, Page, Px, Shape, Share};
 use tileshost::Dressed;
@@ -26,17 +25,6 @@ macro_rules! application {
                 if self.is_list() { Share::ONE } else { Share::TWO }
             }
         }
-        impl TryFrom<String> for $page {
-            type Error = String;
-            fn try_from(address: String) -> Result<$page, String> {
-                <$page as Address>::parse(&address).ok_or(address)
-            }
-        }
-        impl From<$page> for String {
-            fn from(page: $page) -> String {
-                page.print()
-            }
-        }
         impl Application for $page {
             const NAME: &'static str = $name;
         }
@@ -49,12 +37,10 @@ macro_rules! application {
 
 pub mod inbox {
     use super::{
-        Address, Application, Deserialize, Dressed, FromJson, Home, Page, Px, Serialize,
-        Shape, Share, number,
+        Address, Application, Deserialize, Dressed, Home, Page, Px, Serialize, Shape, Share, number,
     };
 
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson)]
-    #[serde(try_from = "String", into = "String")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum Inbox {
         List,
         Card(u8),
@@ -99,12 +85,10 @@ pub mod inbox {
 
 pub mod mail {
     use super::{
-        Address, Application, Deserialize, Dressed, FromJson, Home, Page, Px, Serialize,
-        Shape, Share, number,
+        Address, Application, Deserialize, Dressed, Home, Page, Px, Serialize, Shape, Share, number,
     };
 
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson)]
-    #[serde(try_from = "String", into = "String")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum Mail {
         List,
         Letter(u8),
@@ -149,12 +133,10 @@ pub mod mail {
 
 pub mod calendar {
     use super::{
-        Address, Application, Deserialize, Dressed, FromJson, Home, Page, Px, Serialize,
-        Shape, Share, number,
+        Address, Application, Deserialize, Dressed, Home, Page, Px, Serialize, Shape, Share, number,
     };
 
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson)]
-    #[serde(try_from = "String", into = "String")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum Calendar {
         Days,
         Day(u8),
@@ -209,13 +191,11 @@ pub mod calendar {
 
 pub mod secretary {
     use super::{
-        Address, Application, Deserialize, Dressed, FromJson, Home, Page, Px, Serialize,
-        Shape, Share, number,
+        Address, Application, Deserialize, Dressed, Home, Page, Px, Serialize, Shape, Share, number,
     };
     use crate::story::About;
 
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson)]
-    #[serde(try_from = "String", into = "String")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum Secretary {
         List,
         /// This morning's brief, and one of its parts.
@@ -276,12 +256,10 @@ pub mod secretary {
 
 pub mod settings {
     use super::{
-        Address, Application, Deserialize, Dressed, FromJson, Home, Page, Px, Serialize,
-        Shape, Share, number,
+        Address, Application, Deserialize, Dressed, Home, Page, Px, Serialize, Shape, Share, number,
     };
 
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson)]
-    #[serde(try_from = "String", into = "String")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum Settings {
         List,
         One(u8),

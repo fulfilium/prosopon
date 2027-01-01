@@ -89,7 +89,11 @@ macro_rules! door {
 }
 
 door!(Desk, crate::Desk, crate::desk);
-door!(TodosDesk, prosopon_todos::Desk, prosopon_todos::Desk::restored);
+door!(
+    TodosDesk,
+    prosopon_todos::Desk,
+    prosopon_todos::Desk::restored
+);
 
 #[wasm_bindgen]
 impl Desk {

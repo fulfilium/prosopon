@@ -3,8 +3,8 @@
 
 use proptest::prelude::*;
 use tiles::{
-    Act, Asked, At, Between, Desktop, Divider, Drawn, Home, Page, Picture, Place, Pull, Rect, Room,
-    Side, To, Up, act, load, parse, picture, print, save, spot, up,
+    Act, Address, Asked, At, Between, Desktop, Divider, Drawn, Home, Page, Picture, Place, Pull,
+    Rect, Room, Side, To, Up, act, load, parse, picture, print, save, spot, up,
 };
 
 use super::page::{Pg, pages, way};
@@ -135,7 +135,7 @@ proptest! {
             let mut kept = kept(d);
             let points = kept["points"].as_array_mut().expect("a list");
             for point in points {
-                let page: Pg = serde_json::from_value(point["to"].clone()).expect("a page");
+                let page = Pg::parse(point["to"].as_str().expect("an address")).expect("a page");
                 if page.home() == to {
                     point["last"] = "Either".into();
                 }

@@ -4,13 +4,13 @@
 
 mod desk;
 
-pub use desk::{Desk, RULES, name};
+pub use desk::{Desk, RULES, name, todo};
 
 use components::{Back, Go, Telling, button, column, item, page, rows, sentence};
 use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 use tiles::{Address, Application, Home, Page as Tile, Px, Shape, Share};
-use tileshost::Dressed;
+use tileshost::{Dressed, Written};
 use viewtree::gap::Mark;
 use viewtree::host::Hosted;
 use viewtree::node::Never;
@@ -20,8 +20,7 @@ use viewtree::{Node, Program};
 type Asks = prosopon::Never;
 
 /// A page of the todos.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromJson)]
-#[serde(try_from = "String", into = "String")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
     List,
     Todo(u8),
@@ -88,20 +87,6 @@ impl Address for Page {
 
 impl Application for Page {
     const NAME: &'static str = "todos";
-}
-
-impl TryFrom<String> for Page {
-    type Error = String;
-
-    fn try_from(address: String) -> Result<Page, String> {
-        Page::parse(&address).ok_or(address)
-    }
-}
-
-impl From<Page> for String {
-    fn from(page: Page) -> String {
-        page.print()
-    }
 }
 
 /// A page hands its host nothing beside its address, since what it is called is in [`Todo`].
@@ -218,8 +203,8 @@ pub struct Around {
     pub todos: Vec<Todo>,
     /// What this page mentions.
     pub mentions: Vec<Mention>,
-    /// The pages of the todos that are open, which the list marks.
-    pub open: Vec<Page>,
+    /// The todos whose pages are open, which the list marks.
+    pub open: Vec<u8>,
 }
 
 /// The program of one page.
@@ -235,11 +220,11 @@ impl Program for Todos {
     type Model = Model;
     type Msg = Around;
     type Effect = prosopon::Effect<Asks, Asks, Asks>;
-    type Flags = Page;
+    type Flags = Written<Page>;
     type Slot = Never;
     type Sub = Never;
 
-    fn init(page: Page) -> (Model, Vec<Self::Effect>) {
+    fn init(Written(page): Written<Page>) -> (Model, Vec<Self::Effect>) {
         let around = Around {
             todos: Vec::new(),
             mentions: Vec::new(),
@@ -264,7 +249,7 @@ fn view<M: Clone + 'static>(at: Page, around: &Around) -> Node<M> {
             let list = around.todos.iter().zip(0..).map(|(todo, n): (&Todo, u8)| {
                 let opens = Go::Link(format!("#{}", Page::Todo(n).print()));
                 let row = item(components::Title::new(todo.title.clone()).facts([todo.said()]));
-                let row = if around.open.contains(&Page::Todo(n)) {
+                let row = if around.open.contains(&n) {
                     row.current(opens)
                 } else {
                     row.opens(opens)

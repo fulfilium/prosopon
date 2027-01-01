@@ -13,6 +13,7 @@ use prosopon::{Device, Facts, Keeping, Never, Thing, ToastKind};
 use prosopon_todos::Mention;
 use serde::Serialize;
 use tiles::{Address, Application, named};
+use tileshost::Written;
 use viewtree::asks::Handle;
 use viewtree::gap::Mark;
 use viewtree::host::Hosted;
@@ -84,7 +85,7 @@ pub struct Model<P> {
 }
 
 /// A page that the program [`Reader`] draws.
-pub trait Drawn: Address + Application + Clone + prodrome_json::FromJson + 'static {
+pub trait Drawn: Address + Application + Clone + 'static {
     /// The talk the page is, which is written in.
     fn talk(&self) -> Option<About> {
         None
@@ -100,11 +101,11 @@ impl<P: Drawn> Program for Reader<P> {
     type Msg = Msg;
     type Effect = Effect;
     /// Which page it is, and what the device held when the document opened.
-    type Flags = (P, Device);
+    type Flags = (Written<P>, Device);
     type Slot = Slot;
     type Sub = prosopon::Sub<Never>;
 
-    fn init((page, device): (P, Device)) -> (Model<P>, Vec<Effect>) {
+    fn init((Written(page), device): (Written<P>, Device)) -> (Model<P>, Vec<Effect>) {
         let around = Around {
             story: Story {
                 todos: Vec::new(),
