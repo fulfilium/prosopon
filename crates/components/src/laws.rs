@@ -14,6 +14,7 @@ use crate::destinations::Here;
 use crate::disclosure::Fold;
 use crate::field::{AnyKind, Case, Keyed, Said};
 use crate::layout::{Layout, numbered, rows, section};
+use crate::mention::Leads;
 
 fn elements<M>(node: &Node<M>, into: &mut Vec<ElementInfo>) {
     node.elements(&mut |_, e| into.push(ElementInfo::of(e)));
@@ -97,6 +98,30 @@ pub fn draw_is_idempotent<M: Clone + 'static>(view: impl Fn() -> Node<M>) {
     let (mut painter, _) = Painter::start(view());
     let again = painter.paint(view());
     assert!(again.is_empty(), "a second view painted {again:?}");
+}
+
+/// A mention is one link that says its words and what is behind it; with nowhere to lead it takes no press.
+#[doc(alias = "mention")]
+pub fn mention_is_one_link<M>(node: &Node<M>, words: &str, behind: &str, leads: &Leads) {
+    let mut all = Vec::new();
+    elements(node, &mut all);
+    let [link] = all
+        .iter()
+        .filter(|e| e.tag == partnames::Tag::A)
+        .collect::<Vec<_>>()[..]
+    else {
+        panic!("a mention is one element that links");
+    };
+    assert!(
+        link.text.contains(words) && link.text.contains(behind),
+        "{}",
+        link.text
+    );
+    let href = link.attrs.iter().find(|(a, _)| *a == Attr::Href);
+    match leads {
+        Leads::To(to) => assert_eq!(href.map(|(_, h)| h), Some(to)),
+        Leads::Nowhere => assert_eq!((href, &link.touch), (None, &None)),
+    }
 }
 
 /// Each place is a link, and a screen reader says which are filled or outlined.

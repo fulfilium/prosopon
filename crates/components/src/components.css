@@ -1847,6 +1847,40 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
   text-underline-offset: 0.2em; /* em: under its words */
 }
 
+/* A mention (`mention`): the words and what is behind them are one link, and stand together, closer than two paragraphs.
+   With no `href` there is nowhere to go, so no arrow and no look of a link. */
+.mention {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-self: flex-start;
+  color: var(--note);
+  text-decoration: none;
+}
+
+.mention-words {
+  color: var(--ink);
+}
+
+.mention-behind {
+  font: var(--t-note);
+}
+
+.mention[href] > .mention-words {
+  color: var(--act);
+  font: var(--t-strong);
+  text-decoration: underline;
+  text-underline-offset: 0.2em; /* em: under its words */
+}
+
+.mention-arrow {
+  display: inline-block;
+}
+
+.mention:not([href]) .mention-arrow {
+  display: none;
+}
+
 /* A link and the marks that touch it, as one box: it does not break while it fits on a line, and a longer one wraps
    inside itself, its lines as close as the type has them. The box is as high as a thumb takes, so that a line that holds
    a link is too, and two links never crowd; the lines without one stand as close as the type has them. */

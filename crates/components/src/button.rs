@@ -88,8 +88,10 @@ pub fn button_unavailable<A: Clone + 'static>(
     )
 }
 
-/// A button that the view says waits: the program cannot take its press yet. It has no handler, and what it shows is
-/// all that says the wait, so show words or a drawing that do. Its words are ink, not the act colour; a drawing keeps
+/// A button the view says waits.
+///
+/// The program cannot take its press yet. It has no handler, and what it shows is all that says the wait, so show
+/// words or a drawing that do. Its words are ink, not the act colour; a drawing keeps
 /// its colours. No wheel is drawn on it, also while the host's mark for an unanswered press is on it. [`button`] in
 /// its place is the same element, which takes a press at once unless that mark is still on it; a button that goes to a
 /// link is another element.

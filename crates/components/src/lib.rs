@@ -23,6 +23,7 @@ pub mod layers;
 pub mod layout;
 pub mod lists;
 pub mod look;
+pub mod mention;
 pub mod motion;
 pub mod offers;
 pub mod scale;
@@ -63,6 +64,7 @@ pub use layout::{
     Layout, Rows, column, halves, numbered, row, rows, section, stack, tiles, wide_tiles,
 };
 pub use lists::{Answered, Empty, Pile, grouped, list, waiting};
+pub use mention::{Leads, mention};
 pub use offers::{Can, Keyboard, Keys, Offers, Pressed, Row, Verb};
 pub use partnames::gap::{line, pinned};
 pub use scale::{Places, Sign, Steps, steps};

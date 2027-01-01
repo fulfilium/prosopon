@@ -29,7 +29,9 @@ impl Shape {
     }
 }
 
-/// A short film without sound that starts by itself, and again at its end. It is as wide as its place and has its shape
+/// A silent film that plays by itself.
+///
+/// Short, and it starts again at its end. It is as wide as its place and has its shape
 /// before it loads, and `label` says what it shows to a person who does not see it. For a person who asked for less motion
 /// it stands at its first picture until they press "Play". When they leave its place and come back, it goes on from where
 /// it was. `source` is a path that the page's door owns.

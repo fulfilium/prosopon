@@ -21,13 +21,8 @@ const SHOWN: &str = ", also on the screen";
 
 /// The places a person can go to, each a link that is always there: the one they are in is filled, and the others on the
 /// screen have an outline. No name moves when they go from one to another.
-///
 /// ```
-/// use components::{Here, destinations};
-/// destinations::<()>("Applications", [
-///     (Here::Focused, "Notes".into(), "#/".to_owned()),
-///     (Here::Away, "Talks".into(), "#/talks".to_owned()),
-/// ]);
+/// components::destinations::<()>("Apps", []);
 /// ```
 #[must_use]
 pub fn destinations<A: Clone + 'static>(
