@@ -43,6 +43,9 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   one action, `button_as` draws it with a picture or has it act as the finger lands, `presses` gives it to an area,
   `line` is the line at the foot, and `rows` is every action for a palette or a menu. A key and a button go one way, so
   both do the action or both say why not.
+  - A program that hears keys itself, with no page, asks the list: `offers.answer(stroke)` gives the action, or why
+    it cannot be done now, or `None` where nothing answers the key, and a page acts by the same reading. Its list is
+    `Offers<Command, ()>`, since it is told no instant of a press.
   - `near.then(far)` joins two lists: a key that both have is the near one's, and the far action stays in the sheet
     without it. `offers.map(Msg::Part)` lifts a part's list as `Node::map` lifts its view.
   - `Verb::NEXT`, `Verb::SEARCH`, `Verb::UNDO` and the others are the common actions, with the same keys in every

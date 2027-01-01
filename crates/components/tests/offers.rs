@@ -1,5 +1,5 @@
-//! What the help shows is what the keys do, whatever lists are joined; and the list of an application with three
-//! places, written once.
+//! What the help shows is what the keys do, whatever lists are joined, and what the list means with no page is what the
+//! page does; and the list of an application with three places, written once.
 
 use components::{Can, Keyboard, Offers, Pressed, Switch, Verb, offers};
 use proptest::prelude::*;
@@ -132,6 +132,27 @@ fn list(deep: bool) -> BoxedStrategy<Offers<Msg<u32>>> {
         .boxed()
 }
 
+/// What the list alone says of one key, or of a second one that its first key asks for. `None` where the list says
+/// nothing of the two, which is then the page's own matter.
+fn reading(offers: &Offers<Msg<u32>>, way: &[Stroke]) -> Option<Heard<u32>> {
+    let said = |(_, can): (Verb, &Can<Msg<u32>>)| match can {
+        Can::Now(does) => match does.call(viewtree::Moment(0)) {
+            Msg::Did(n) => Heard::Did(n),
+            Msg::Keys(_) => panic!("a keyboard's message in a list"),
+        },
+        Can::Not(why) => Heard::Refused(why.clone()),
+        Can::Then(_) => Heard::Turned,
+    };
+    match *way {
+        [key] => Some(offers.answer(key).map_or(Heard::Browser, said)),
+        [first, second] => match offers.answer(first)? {
+            (_, Can::Then(next)) => next.answer(second).map(said),
+            (_, Can::Now(_) | Can::Not(_)) => None,
+        },
+        _ => None,
+    }
+}
+
 type Listed = Vec<(String, Vec<Vec<Stroke>>, Heard<u32>)>;
 
 fn listed(keyboard: &Keyboard, offers: &Offers<Msg<u32>>) -> Listed {
@@ -155,7 +176,7 @@ fn listed(keyboard: &Keyboard, offers: &Offers<Msg<u32>>) -> Listed {
 
 proptest! {
     #[test]
-    fn what_the_sheet_lists_is_what_the_keys_do(
+    fn what_the_sheet_lists_and_the_list_alone_says_is_what_the_keys_do(
         near in list(true), far in list(true), letters in any::<bool>().prop_map(Switch::from),
     ) {
         let keyboard = Keyboard::new(letters);
@@ -179,6 +200,12 @@ proptest! {
             let row = has(&way).or_else(|| own().filter(|_| opened));
             let found = row.is_some();
             let (heard, held) = press_and_hold(&keyboard, &offers, &way);
+            // With every key heard, the list means the same with no page.
+            if letters == Switch::On
+                && let Some(read) = reading(&offers, &way)
+            {
+                prop_assert_eq!(&read, &heard, "{:?} read with no page", way);
+            }
             if opened {
                 // A held key goes on with the action it did, if that is one that goes on, and with no other.
                 let goes_on = row.is_some_and(|(words, _, _)| words.ends_with("Next"));
