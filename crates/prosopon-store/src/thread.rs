@@ -154,7 +154,12 @@ impl<R: Recorded + 'static, P: Proves + 'static> Thread<R, P> {
         }
         Ok(match self.live.other(SERVER)? {
             Reach::Failed(fault) if !self.speaks() => match fault {
-                Fault::Refused(words) => (!sent.prints().is_empty()).then(|| closed(words)),
+                // A page that wrote nothing still sends the genesis where its device has no note that the server has it.
+                Fault::Refused(words) => {
+                    let mut names = sent.names();
+                    let wrote = names.any(|name| name != *store.objects().genesis());
+                    wrote.then(|| closed(words))
+                }
                 Fault::Away | Fault::Garbled => Some(Answer::Unreached),
             },
             Reach::Failed(_) | Reach::Trying(_) | Reach::Here => None,

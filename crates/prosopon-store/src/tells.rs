@@ -29,7 +29,7 @@ impl Sent {
         serde_json::from_slice(body).map_err(|error| error.to_string())
     }
 
-    /// The writes sent, each as its text.
+    /// The objects sent, each as its text.
     #[must_use]
     pub fn prints(&self) -> &[String] {
         &self.letter.0.prints

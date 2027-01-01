@@ -707,6 +707,25 @@ proptest! {
     }
 }
 
+/// A server that refuses the thread refuses a page that wrote, and not one that did not, also where the device never had an
+/// answer and so sends the genesis.
+#[test]
+fn a_page_that_wrote_nothing_waits_while_the_server_refuses_the_thread() {
+    for wrote in [false, true] {
+        let mut world = World::<Session>::new(Device::Barred);
+        if wrote {
+            world.take(&Step::Write(0, "tea"));
+        }
+        world.post(0);
+        world.send();
+        let refused = Heard::Refused("signed out".to_owned());
+        world
+            .thread
+            .heard(Spoken::Other(SERVER.to_owned(), refused));
+        assert_eq!(world.thread.answers().len(), usize::from(wrote));
+    }
+}
+
 /// A write in one page, and one of another device, give the readings of the thread and of both pages as many events in a
 /// large store as in a small one. A page applies its own write again each time that it draws it over the value.
 #[test]
