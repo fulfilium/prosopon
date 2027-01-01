@@ -18,7 +18,8 @@ A look is a handful of chosen things. Its meaning is a total function: for each 
 part names a role and never a colour, a size or a distance. So two looks are two arguments to one function, and there is
 one `components.css`.
 
-The application picks the look, once, by the `tokens.css` that its page links. No part asks which look it is drawn in. Where two looks draw
+The application picks the look, once, by the `tokens.css` that its page links, and the `look.typ` that its Typst
+documents import. No part asks which look it is drawn in. Where two looks draw
 different things (the marks between facts, the card round a group), the difference is a role with a value, and a value can
 be "nothing".
 
@@ -75,7 +76,9 @@ A tone that a screen cannot show has each channel cut off, as Typst does it, so 
 | `main-held` | the main act under a finger | the same ramp, 0.07 darker |
 | `rule` | a mark between things | the ramp or grey |
 | `edge` | the edge of a control | grey in every look, so that a refusal alone is red |
-| `danger` | a refusal | a red ramp of its own, and always with a sign beside it |
+| `danger` | a refusal, and a thing that failed | a red ramp of its own, and always with a sign beside it |
+| `held` | a thing that held | a blue teal of its own (§12), and always with words or a sign beside it |
+| `kind-1` … `kind-6` | what tells the lines of a chart and the parts of a drawing apart | six fixed hues, walked off the grounds (§12) |
 
 `readable(ramp, start, need, grounds)` begins at the tone that the role would like and walks away from the grounds, 1% at a
 time, until the words pass on **every** ground where that role may stand. A need is APCA (0.0.98G) and WCAG 2 together, and
@@ -611,12 +614,11 @@ kind(n) = tone(hue n, chroma n, l₀ + depth n · (far − l₀))
 l₀      = the nearest lightness to the grounds of this look and theme that stands 3:1 off all of them
 ```
 
-`far` is near black by day and near white by night. Hue, chroma and depth are fixed, the same in both themes, so the blue
+`far` is a dark grey's lightness by day (0.36) and near white's by night (0.93). Hue, chroma and depth are fixed, the same in both themes, so the blue
 line is blue at night. The papers, and the tones that stand on them, give `l₀`: that is what a look already chooses.
 
-**The hue cannot follow the ramp.** A first design turned the six hues with the hue of the look. For some looks two kinds
-then fell to a distance of 0.01 for an eye that sees red and green alike, whatever the six numbers were. So a look chooses
-nothing new, and it does not choose the kinds' hues, as it does not choose the hue of `danger`.
+**The hues do not follow the ramp.** Hues that turn with a look's hue bring two kinds together for some looks and some
+eyes. So a look chooses nothing new, and it does not choose the kinds' hues, as it does not choose the hue of `danger`.
 
 **There are six.** `Palette::kinds` is an array of six, so the seventh is `None` and a program must say what it does with it:
 join the rest into one, draw them in small charts beside one another, or write each name on its line. A page has `--kind-1`
@@ -624,8 +626,9 @@ to `--kind-6` and no `--kind-7`, so none comes round again in silence.
 
 **Held and failed.** Failed is `--danger`, because a refusal and a failed test both say that something is wrong and want
 the same notice, and two names for one meaning drift apart. `--held` is a teal of its own, a tone for words as `danger`
-is. Colour never carries either alone: a held thing stands with a check (✓) and a failed one with the sign of a refusal, and
-both with their words.
+is. Colour never carries either alone: both stand with words that say which it is. Where a program draws a sign, a held
+thing has a check (✓) and a failed one the sign of a refusal. No law keeps a kind apart from `held` or `danger`, so a
+chart does not use those two for lines.
 
 ### The laws, over random looks, by day and by night
 
@@ -647,18 +650,20 @@ name of its role. `tokens_css` writes those as custom properties, `tokens_typ` a
 | Question | Answer |
 |---|---|
 | Meaning | a function from the look, the theme and a number below six to a colour, and two more roles |
-| Already there | the grounds, and the walk that stands a tone off them (`readable`, `stands`) |
+| Already there | the grounds, and the way `readable` walks a tone until it passes on all of them |
 | Law | the three above |
 | By construction | a seventh kind is not a value; the colours of a look and of its sheet cannot differ, because the sheet is written from them |
-| What goes | the hand-written colours of the example pages, and in an application its copy of the look's values |
+| What goes | the balancing pole's `--thought`, the literal colours of the source field's paper and problems and of the viewer's failure and list, and in an application its copy of the look's values |
 | Language | none: six numbers and one walk |
 | Rule now said once | what a kind's colour is, which each program decided for itself |
 | What an author writes | `var(--kind-2)`, `ink("--kind-2")`, `light.kind-2` or `palette(&PLAIN, Theme::Light).kinds.get(1)` |
 
 ### What the person sees
 
-No new state and no new words. A drawing has the colours of its page's look, by day and by night. A person tells the lines
-apart by their lightness as well as their hue, and reads their names where a program writes them.
+No new state and no new words. The balancing pole's thought, the source field's paper and problems and the viewer's
+failure have the colours of their page's look, by day and by night; the viewer's list is drawn once, in the day's. A
+person tells the lines of a chart apart by their lightness as well as their hue, and reads their names where a program
+writes them.
 
 ### Order of the work
 
@@ -669,4 +674,4 @@ The design, the roles with their laws, the reading in Rust and Typst, and then t
 A chart with every kind, a held thing and a failed one, at 412 points: in `PLAIN` [by day](look/plain-light.png) and
 [by night](look/plain-dark.png), and as an eye with deuteranopia sees them, [by day](look/plain-light-deuteranopia.png) and
 [by night](look/plain-dark-deuteranopia.png); in `WARM` [by day](look/warm-light.png) and [by night](look/warm-dark.png).
-Each line ends in its name.
+Each line ends in its name. They are pictures of a page made for this change, which is not in the repository.
