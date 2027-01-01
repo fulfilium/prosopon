@@ -1,7 +1,7 @@
 // A desktop of windows in a browser: the host of `tiles.ts` over a desk (`tileshost::Desk`, exported by
-// `tileshost::door!`), each page a program in an element of its own, and the line at the bottom in `#bar`. The page has
-// `#view`, `#layers` and `#bar`, links `tokens.css` and `components.css`, and says what its pages are and which program
-// draws each.
+// `tileshost::door!`), each page a program in an element of its own, and the line at the bottom in `#bar`. A program says
+// what its pages are and which program draws each. Its HTML links `tokens.css` and `components.css` and has, as children
+// of `body`, `#view`, `#layers` and `#bar`, a `nav` with a label for a screen reader (`crates/tiles/README.md`).
 
 import type { Does, Question, Step } from "../wire/generated/tileshost"
 import effects from "./effects"
@@ -79,6 +79,8 @@ export namespace desktop {
     const bar = document.getElementById("bar")
     if (view === null || layers === null || bar === null) throw new Error("the page has no #view, #layers or #bar")
     bar.classList.add(names.of("tilebar"))
+    // What puts it at the foot of the window (`components.css`, `floor.ts`).
+    bar.dataset["foot"] = "bar"
 
     const { address, url, link } = spec.fragments ?? fragments.escaped
     const { key } = spec

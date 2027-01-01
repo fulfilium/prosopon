@@ -176,8 +176,31 @@ await desktop.mount<null>({ Door, Bar: BarPage, running_kept, key: "notes", page
 
 `key` is the name under which the device keeps the desktop; without it the address holds all of it. `fragments`
 says how an address is written in the URL, `wants` what is fetched before the first drawing and after a change, and
-`page` may answer a promise, for code that is fetched. The HTML page links `tokens.css` and `components.css` and
-holds `#view`, `#layers` and `#bar`.
+`page` may answer a promise, for code that is fetched.
+
+The HTML page is the whole of this, with the program's own title and words, and needs no style rule:
+
+```html
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<title>Notes</title>
+</head>
+<body>
+<div id="view"></div>
+<div id="layers"></div>
+<nav id="bar" aria-label="What you can do here"></nav>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
+```
+
+`#view`, `#layers` and `#bar` are children of `body`. The label is what a screen reader calls the line: the example with
+Home says "Applications".
 
 Two applications beside each other ([above](#applications-of-different-crates)) change only what the enum of their
 pages is: the desk's `Page` is that enum, `name` and `told` match on its case (`Told` is an untagged enum of what

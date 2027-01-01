@@ -1248,7 +1248,7 @@ textarea.field-input {
    loaded, what says so. It reads --rule, --edge, --act, --note, --sheet, --tap, --s-near and
    --s-apart from the page, besides the properties above. */
 
-nav.tilebar {
+.tilebar {
   background: var(--sheet);
   border-top: 1px solid var(--rule);
 }
