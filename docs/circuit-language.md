@@ -563,8 +563,8 @@ of a loop. A layer that is worked out in a loop over its places has eight of the
 and stands in memory when something outside that loop hears it. These rows stand after the state, and the blocks of a
 caller come after them, from `Compiled::free` on. The module writes the state before the first tick itself when it starts.
 Each delay and each crossing takes its new value at the end of the round, all at once. The state has one row for each of
-them, in the order of the circuit written out, and `Compiled::kept` says where. A program can read it there and set it in
-another module.
+them, in the order of the circuit written out, and `Compiled::kept` says where. A program can read it there. What goes from
+there into the module of a changed circuit is said by `Change::rows` (below).
 
 A layer that is heard only through one side of a choice is worked out only when the choice hears that side. This changes
 no value, because an operation has no state. A side of several places is worked out when one of them hears it, or in a
@@ -667,10 +667,10 @@ layer has another number in each. `layers`, `inputs`, `outputs` and `delay` spea
 nobody has to find out which ones they are. Rust does not refuse an `Id` of another circuit: that would take a type for each
 circuit, and every author would have to write it.
 
-**One definition can be changed from outside.** `circuit.replace(&old, &new)` puts `new` wherever `old` is called, at any
-depth. Both have the type of the definition, so the inputs and the outputs of each call still fit. `old` is found by being
-equal, so it is given with the same name, the same names of inputs and outputs, and the same body, and a circuit that does
-not call it stays as it is. Two things follow. One function of Rust that is called on two clocks is two definitions, and each
+**One definition can be changed from outside.** `circuit.replace(&old.becomes(&new, signals))` puts `new` wherever `old` is
+called, at any depth, and gives the change of the circuit that calls it. Both have the type of the definition, so the inputs
+and the outputs of each call still fit. `old` is found by being equal, so it is given with the same name, the same names of
+inputs and outputs, and the same body, and a circuit that does not call it stays as it is. Two things follow. One function of Rust that is called on two clocks is two definitions, and each
 is replaced by itself. And a definition is another one once something that it calls is replaced, so replace the caller first.
 
 **Two readings close the loops after the fold.** Both go on until nothing changes, and it is one function.
@@ -755,6 +755,22 @@ they have one value. After a change they can have two: a right channel that got 
 own value. So the delays of a class are taken in the order of the table, the first for the first. A circuit that takes the
 place of itself then keeps all it has, also after other changes.
 
+This is built as one value. `old.becomes(&new, signals)` is a `Change`, and `Change::kept` says which delay of the new circuit
+goes on with which of the old one. Two readings of that answer make the change: `Change::run` goes on from a run, and
+`Change::rows` says which bytes of the state of the old module go to which of the new one. An audio thread gets the new
+module ready to play, copies these bytes between two blocks, and plays it. It compiles nothing and allocates nothing. The
+laws are tests on the random circuits, with a change at one tick and the way back at a later one:
+
+```text
+run (c at 0, d from t on) = meaning (each equation as c has it before t, and as d has it from t on)
+play after rows           = run after the same change
+```
+
+A circuit that takes the place of itself, and a layer that does not hear the change, are cases of the first.
+
+Nothing fades. A signal whose value is another one at the change steps there, and what it goes into steps with it. A page that
+must not click changes an equation where both forms give nearly the same value, or changes an input over some time.
+
 The new circuit is one that Rust built while the old one played. A knob is an input, so turning it changes no circuit.
 
 ## 9. In this order
@@ -782,6 +798,9 @@ The new circuit is one that Rust built while the old one played. A knob is an in
    writes an `if` on the truth of the owner. The 88 keys take 0.9 µs a tick at rest and 2.5 with ten of them held, where
    they took 8 (§7). With all dampers up nothing rests and they take 8.9. The same rule now serves a truth of the whole
    circuit and a sum beside other work: an `if` on one saves its side where it is not wanted (§8).
+
+8. Done: a circuit takes the place of another while it runs (§8). It brought one type, `Change`, and no construct. The page of
+   item 3 is where a person is to do it.
 
 ## 10. Not taken
 
