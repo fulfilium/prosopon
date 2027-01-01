@@ -294,6 +294,15 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
     }
 }
 
+impl<S: Set, F: Faces<S>> Clone for Circuit<S, F> {
+    fn clone(&self) -> Self {
+        Circuit {
+            definition: self.definition.clone(),
+            ports: F::moved(&self.ports.0, &self.ports.1, &|id| id),
+        }
+    }
+}
+
 impl<S: Set, F: Faces<S>> Deref for Circuit<S, F> {
     type Target = Definition<S>;
 

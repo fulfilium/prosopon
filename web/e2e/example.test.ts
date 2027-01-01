@@ -11,6 +11,7 @@ import { PHONE, SHOTS, suite } from "../harness/harness";
 import type { Page } from "../harness/cdp";
 import { serve } from "./apps";
 import { stands } from "./stands";
+import { countsDraws, draws, framesAsked, settles } from "./draws";
 
 const app = await suite("example", PHONE);
 const BASE = await serve("example");
@@ -571,7 +572,7 @@ app.scene("a new place stands at its top, and each way back stands where the per
   await app.page.viewport(...PHONE);
 });
 
-// What one of the page's two canvases shows now, as one number for each picture that differs.
+// What one of the page's canvases shows now, as one number for each picture that differs.
 const picture = (of: 0 | 1) => `(() => {
   const box = document.querySelectorAll(".dial canvas")[${of}];
   const bytes = box.getContext("2d").getImageData(0, 0, box.width, box.height).data;
@@ -584,7 +585,7 @@ const frames = `new Promise(done => requestAnimationFrame(() => requestAnimation
 
 app.scene("for a person who asked for less motion the dial for show stands until a mark is added, and the clock goes on", async () => {
   await app.page.navigate(`${BASE}?page=dial`);
-  await app.page.waitFor(`[...document.querySelectorAll(".dial canvas")].filter(box => box.width > 0).length === 2`);
+  await app.page.waitFor(`[...document.querySelectorAll(".dial canvas")].filter(box => box.width > 0).length === 3`);
   await app.page.evaluate(frames);
   const first = await app.page.evaluate(show);
   await app.page.waitFor(`${show} !== ${first}`);
@@ -613,6 +614,54 @@ app.scene("for a person who asked for less motion the dial for show stands until
   await app.page.evaluate(frames);
   await app.page.screenshot(join(SHOTS, "dial-4-wide.png"));
   await app.page.viewport(...PHONE);
+});
+
+// The one at rest is the third canvas of the page. A change of it is one more draw.
+const rest = draws(".dial canvas", 2);
+
+app.scene("a picture at rest is drawn again only when what it is made from changes", async () => {
+  const uncounted = await countsDraws(app.page);
+  try {
+    await app.page.navigate(`${BASE}?page=dial`);
+    await app.page.waitFor(`[...document.querySelectorAll(".dial canvas")].filter(box => box.width > 0).length === 3`);
+    await settles();
+    let drawn = await app.page.evaluate<number>(rest);
+    const moved = await app.page.evaluate<number>(draws(".dial canvas", 0));
+    await settles();
+    assert.equal(await app.page.evaluate(rest), drawn, "it stands");
+    assert.ok((await app.page.evaluate<number>(draws(".dial canvas", 0))) > moved, "one that reads the time goes on");
+
+    const drawnAgain = async (what: string, change: () => Promise<unknown>): Promise<void> => {
+      await change();
+      await app.page.waitFor(`${rest} > ${drawn}`);
+      await settles();
+      drawn = await app.page.evaluate<number>(rest);
+      await settles();
+      assert.equal(await app.page.evaluate(rest), drawn, `it stands after ${what}`);
+    };
+    await drawnAgain("new props", () => app.page.click(".prosopon-layout-column > .prosopon-button"));
+    await drawnAgain("a new size", () => app.page.viewport(...WIDE));
+    await app.page.viewport(...PHONE);
+    await settles();
+    drawn = await app.page.evaluate<number>(rest);
+    // A theme that nothing but the stylesheet says.
+    await drawnAgain("a new theme", () => app.page.evaluate(`document.documentElement.dataset.theme = "dark"; true`));
+    await app.page.screenshot(join(SHOTS, "dial-5-theme.png"));
+    await drawnAgain("the theme going", () => app.page.evaluate(`delete document.documentElement.dataset.theme; true`));
+    await drawnAgain("its cell set", () => app.page.evaluate(`window.hand.set(6); true`));
+
+    // Off the screen, none is asked, and no frame.
+    await app.page.evaluate(`document.querySelector(".dial").parentElement.parentElement.style.transform = "translateY(300vh)"; true`);
+    await settles();
+    const [frames, dial] = [await app.page.evaluate<number>(framesAsked), await app.page.evaluate<number>(draws(".dial canvas", 0))];
+    await settles();
+    assert.equal(await app.page.evaluate(draws(".dial canvas", 0)), dial);
+    assert.equal(await app.page.evaluate(framesAsked), frames, "a page where nothing moves has no frame loop");
+    await app.page.evaluate(`document.querySelector(".dial").parentElement.parentElement.style.transform = ""; true`);
+    await app.page.waitFor(`${draws(".dial canvas", 0)} > ${dial}`);
+  } finally {
+    await uncounted();
+  }
 });
 
 app.scene("a page's way back returns to the visit nearest to it, and any other link is a new visit", async () => {

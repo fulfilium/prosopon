@@ -1,5 +1,7 @@
 //! A compiled circuit in an engine, for the tests.
 
+use std::ops::Range;
+
 use wasmi::{Engine, Instance, Linker, Memory, Module, Store};
 
 use super::{Compiled, Faces, Set};
@@ -37,8 +39,16 @@ impl<'a, S: Set, F: Faces<S>> Plays<'a, S, F> {
     pub fn moved(&self) -> Self {
         let mut fresh = Self::instance(self.compiled, self.module.clone());
         let state = 0..self.compiled.state.len();
-        fresh.memory.data_mut(&mut fresh.store)[state].copy_from_slice(self.state());
+        fresh.take(&[(state.clone(), state)], self.state());
         fresh
+    }
+
+    /// A module that has not played yet takes the rows of a [`Change`](circuits::Change) from this state of the old one.
+    pub fn take(&mut self, rows: &[(Range<usize>, Range<usize>)], old: &[u8]) {
+        let memory = self.memory.data_mut(&mut self.store);
+        for (from, to) in rows {
+            memory[to.clone()].copy_from_slice(&old[from.clone()]);
+        }
     }
 
     pub fn state(&self) -> &[u8] {

@@ -10,7 +10,8 @@ use proptest::test_runner::TestRunner;
 
 use super::engine::Plays;
 use super::grow::{self, Calls, Drawn, Tape, Told, Two};
-use super::{Heard, TICKS, choices, clocks, history, sample, ticks};
+use super::{Heard, TICKS, choices, clocks, history, history_changed, sample, ticks};
+use crate::change::Change;
 use crate::circuit::{Circuit, ClockName, Face, Faces, On, Only};
 use crate::layer::{Id, Shape};
 use crate::numbers::Numbers;
@@ -93,58 +94,77 @@ fn inputs(
 
 pub(super) fn a_compiled_circuit_gives_the_bits_of_the_run(
     circuit: &Circuit<Numbers, Two<Numbers>>,
+    changes: &[(usize, Change<Numbers, Two<Numbers>>)],
     order: &[bool],
     ports: &[u32],
     lengths: &[u32],
 ) -> Result<(), TestCaseError> {
-    let (heard, clocks) = (history(circuit, order, ports), clocks(order));
-    let (compiled, circuit) = (circuit.compile(), circuit.written_out());
-    let row = |id: Id, memory: &[u8]| row(lane(&circuit, id), circuit.layer(id).places, memory);
+    let heard = history_changed(circuit, changes, order, ports);
+    let clocks = clocks(order);
+    let first = (0, circuit.compile(), circuit.written_out());
+    let renewed = changes.iter().map(|(from, change)| {
+        let Change { new, .. } = change;
+        (*from, new.compile(), new.written_out())
+    });
+    let circuits: Vec<_> = [first].into_iter().chain(renewed).collect();
+    let rows: Vec<_> = changes.iter().map(|(_, change)| change.rows()).collect();
     for played in [Played::Alone, Played::Blocks, Played::Moved] {
         let mut lengths = Tape::new(lengths);
-        let blocks = blocks(&clocks, || match played {
-            Played::Alone => 1,
-            Played::Blocks | Played::Moved => 1 + lengths.below(9),
-        });
-        let mut plays = Plays::new(&compiled);
-        prop_assert_eq!(plays.state(), &compiled.state[..]);
-        for block in blocks {
-            if let Played::Moved = played {
-                plays = plays.moved();
+        let mut old = vec![];
+        for (at, (from, compiled, circuit)) in circuits.iter().enumerate() {
+            let row =
+                |id: Id, memory: &[u8]| row(lane(circuit, id), circuit.layer(id).places, memory);
+            let mut plays = Plays::new(compiled);
+            prop_assert_eq!(plays.state(), &compiled.state[..]);
+            if let Some(change) = at.checked_sub(1) {
+                plays.take(&rows[change], &old);
             }
-            let of = |blocks: &Blocks| blocks.clock == clocks[block.start];
-            let clock = compiled.clocks.iter().position(of).expect("one of two");
-            let inputs = inputs(&compiled, clock, &heard[block.clone()]);
-            let gave = plays.block(clock, &inputs, block.len());
-            let record = &compiled.clocks[clock].outputs;
-            for (tick, gave) in block.clone().zip(gave.chunks(record.size)) {
-                for (id, at, _) in &record.rows {
-                    prop_assert_eq!(
-                        row(*id, &gave[*at..]),
-                        &heard[tick].rows[id.0][..],
-                        "{:?}: the output {:?} at the tick {} of the block {:?} of {}",
-                        played,
-                        id,
-                        tick,
-                        block,
-                        circuit
-                    );
+            let end = circuits
+                .get(at + 1)
+                .map_or(clocks.len(), |(next, ..)| *next);
+            for block in blocks(&clocks[*from..end], || match played {
+                Played::Alone => 1,
+                Played::Blocks | Played::Moved => 1 + lengths.below(9),
+            }) {
+                let block = from + block.start..from + block.end;
+                if let Played::Moved = played {
+                    plays = plays.moved();
+                }
+                let of = |blocks: &Blocks| blocks.clock == clocks[block.start];
+                let clock = compiled.clocks.iter().position(of).expect("one of two");
+                let inputs = inputs(compiled, clock, &heard[block.clone()]);
+                let gave = plays.block(clock, &inputs, block.len());
+                let record = &compiled.clocks[clock].outputs;
+                for (tick, gave) in block.clone().zip(gave.chunks(record.size)) {
+                    for (id, at, _) in &record.rows {
+                        prop_assert_eq!(
+                            row(*id, &gave[*at..]),
+                            &heard[tick].rows[id.0][..],
+                            "{:?}: the output {:?} at the tick {} of the block {:?} of {}",
+                            played,
+                            id,
+                            tick,
+                            block,
+                            circuit
+                        );
+                    }
+                }
+                for (id, at) in &compiled.kept {
+                    let part = circuit.parts(*id)[0];
+                    if clocks[*from..block.end].contains(&circuit.layer(part).clock) {
+                        prop_assert_eq!(
+                            row(*id, &plays.state()[at.clone()]),
+                            &heard[block.end - 1].rows[part.0][..],
+                            "{:?}: what {:?} keeps after the block {:?} of {}",
+                            played,
+                            id,
+                            block,
+                            circuit
+                        );
+                    }
                 }
             }
-            for (id, at) in &compiled.kept {
-                let part = circuit.parts(*id)[0];
-                if clocks[..block.end].contains(&circuit.layer(part).clock) {
-                    prop_assert_eq!(
-                        row(*id, &plays.state()[at.clone()]),
-                        &heard[block.end - 1].rows[part.0][..],
-                        "{:?}: what {:?} keeps after the block {:?} of {}",
-                        played,
-                        id,
-                        block,
-                        circuit
-                    );
-                }
-            }
+            old = plays.state().to_vec();
         }
     }
     Ok(())
@@ -165,7 +185,7 @@ proptest! {
     #[test]
     fn of_random_circuits(tape in choices(300), order in order_in_runs(), ports in choices(200), lengths in choices(TICKS)) {
         let circuit = grow::two::<Numbers>(&mut Tape::new(&tape), Calls::Kept);
-        a_compiled_circuit_gives_the_bits_of_the_run(&circuit, &order, &ports, &lengths)?;
+        a_compiled_circuit_gives_the_bits_of_the_run(&circuit, &[], &order, &ports, &lengths)?;
     }
 }
 

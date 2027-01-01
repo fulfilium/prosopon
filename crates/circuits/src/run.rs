@@ -3,6 +3,7 @@
 use std::iter;
 use std::sync::Arc;
 
+use crate::change::Change;
 use crate::circuit::{Circuit, ClockName, Definition, Face, Faces, Table, Values};
 use crate::layer::{All, At, Id, Layer};
 use crate::set::{Answers, Ask, Kind, Question, Set};
@@ -40,6 +41,7 @@ pub trait Runs:
     + for<'a> Answers<Begin<'a, Self>>
     + for<'a> Answers<Work<'a, Self>>
     + for<'a> Answers<Keep<'a, Self>>
+    + for<'a> Answers<Taken<'a, Self>>
 {
 }
 
@@ -48,6 +50,7 @@ impl<S> Runs for S where
         + for<'a> Answers<Begin<'a, S>>
         + for<'a> Answers<Work<'a, S>>
         + for<'a> Answers<Keep<'a, S>>
+        + for<'a> Answers<Taken<'a, S>>
 {
 }
 
@@ -85,6 +88,21 @@ impl<S: Runs> Machine<S> {
             now,
             kept,
         }
+    }
+
+    /// Before its first tick, but each of the delays and crossings in `kept` has what that one of `old` has.
+    fn after(definition: Arc<Definition<S>>, old: &Self, kept: &[(Id, Id)]) -> Self {
+        let mut machine = Machine::new(definition);
+        for &(id, was) in kept {
+            let taken = Taken {
+                id,
+                kept: &mut machine.kept,
+                was,
+                old: &old.kept,
+            };
+            S::answer(&machine.definition.layer(id).layer, taken);
+        }
+        machine
     }
 
     #[cfg(test)]
@@ -133,6 +151,49 @@ impl<S: Runs, F: Faces<S>> Circuit<S, F> {
     }
 }
 
+impl<S: Runs, F: Faces<S>> Change<S, F> {
+    /// The new circuit, going on from a run of the old one: each delay and each crossing that goes on has the
+    /// value that the old one has, and the others begin.
+    ///
+    /// ```
+    /// use circuits::{On, delay, numbers::Circuit};
+    /// struct Sound;
+    /// impl clocked::Clock for Sound {}
+    ///
+    /// let count = |step: f32| {
+    ///     Circuit::<On<Sound, (), f32>>::new("count", ((), "count"), |p, ()| {
+    ///         p.feedback(delay(0.0_f32), |before| {
+    ///             let count = before + step;
+    ///             (count, count)
+    ///         })
+    ///     })
+    /// };
+    /// let (ones, tens) = (count(1.0), count(10.0));
+    /// let [(old, _)] = ones.outputs().collect::<Vec<_>>()[..] else { panic!() };
+    /// let [(new, _)] = tens.outputs().collect::<Vec<_>>()[..] else { panic!() };
+    /// let mut sound = clocked::Runner::new(Sound);
+    /// let mut run = ones.start();
+    /// assert_eq!([(); 2].map(|()| run.step(sound.tick(), ())), [1.0, 2.0]);
+    /// let mut run = ones.becomes(&tens, [(new, old)].into()).run(&run);
+    /// assert_eq!([(); 2].map(|()| run.step(sound.tick(), ())), [12.0, 22.0]);
+    /// ```
+    ///
+    /// # Panics
+    /// When `old` runs another circuit than the old one.
+    #[must_use]
+    pub fn run(&self, old: &Run<S, F>) -> Run<S, F> {
+        assert!(
+            old.machine.definition.table.nodes == self.old.written_out().table.nodes,
+            "a run of another circuit has other delays"
+        );
+        let Circuit { definition, ports } = self.new.written_out();
+        Run {
+            machine: Machine::after(definition, &old.machine, &self.kept()),
+            ports,
+        }
+    }
+}
+
 impl<S: Runs, F: Faces<S>> Run<S, F> {
     #[cfg(test)]
     pub(crate) fn now(&self) -> &Store<S> {
@@ -148,6 +209,25 @@ impl<S: Runs, F: Faces<S>> Run<S, F> {
         input.put(F::into(&self.ports.0), &mut self.machine.now);
         self.machine.tick(ClockName::of::<C>());
         F::Output::get(F::from(&self.ports.1), &self.machine.now)
+    }
+}
+
+/// What a delay or a crossing keeps is what that of another run keeps.
+pub struct Taken<'a, S: Set> {
+    id: Id,
+    kept: &'a mut Store<S>,
+    was: Id,
+    old: &'a Store<S>,
+}
+
+impl<S: Set> Question<S> for Taken<'_, S> {
+    type Answer = ();
+}
+
+impl<S: Set, K: Kind<S>> Ask<S, K> for Taken<'_, S> {
+    fn ask(self, _: &Layer<S, K>) {
+        let old = self.old.row(&At::<K>::new(self.was));
+        self.kept.row_mut(At::new(self.id)).clone_from_slice(old);
     }
 }
 
