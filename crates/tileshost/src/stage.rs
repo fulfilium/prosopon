@@ -1,9 +1,7 @@
 //! A desktop on a screen: what a person sees of it, and what each press, touch and address does to it.
 
 use serde::{Deserialize, Serialize};
-use tiles::{
-    Act, Application, Asked, Desktop, Size, Spot, act, entry, named, parse, print, spot,
-};
+use tiles::{Act, Application, Asked, Desktop, Size, Spot, act, entry, named, parse, print, spot};
 use ts_rs::TS;
 
 use crate::Dressed;
@@ -33,6 +31,8 @@ pub enum Press {
     Open { page: String },
     /// × over the window of the page.
     Close { page: String },
+    /// The page takes a window of its own, out of the one it is in.
+    TakeOut { page: String },
 }
 
 /// A link of a page, as the host shows it.
@@ -184,6 +184,11 @@ impl<P: Dressed> Stage<P> {
                 spot: self.spot(self.desktop.focused()),
             },
             Press::Close { page } => Act::Close(P::parse(page)?),
+            Press::TakeOut { page } => {
+                let page = P::parse(page)?;
+                let spot = self.spot(&page);
+                Act::TakeOut { page, spot }
+            }
         };
         self.does(&act)
     }
