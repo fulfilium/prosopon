@@ -181,7 +181,8 @@ impl<M, At> Offers<M, At> {
 
     /// The action that `key` stands at, and whether it can be done now, or the list that a next key chooses from;
     /// `None` where nothing answers this key. It is the whole meaning of a list to a program that hears keys itself:
-    /// it makes no page, keeps nothing between keys, and asks the list of a [`Can::Then`] for the next one.
+    /// it makes no page, keeps nothing between keys, and asks the list of a [`Can::Then`] for the next one. A chord that
+    /// the second list lacks is no second key: a page asks the first list for it.
     ///
     /// ```
     /// use components::{Can, Offers, Verb, offers};

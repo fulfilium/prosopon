@@ -146,7 +146,11 @@ fn reading(offers: &Offers<Msg<u32>>, way: &[Stroke]) -> Option<Heard<u32>> {
     match *way {
         [key] => Some(offers.answer(key).map_or(Heard::Browser, said)),
         [first, second] => match offers.answer(first)? {
-            (_, Can::Then(next)) => next.answer(second).map(said),
+            (_, Can::Then(next)) => match (next.answer(second), second) {
+                (Some(found), _) => Some(said(found)),
+                (None, Stroke::Ctrl(_)) => Some(offers.answer(second).map_or(Heard::Browser, said)),
+                (None, _) => None,
+            },
             (_, Can::Now(_) | Can::Not(_)) => None,
         },
         _ => None,
