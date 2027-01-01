@@ -121,6 +121,48 @@ for (const [size, pages] of [
   });
 }
 
+// How many windows the desktop that the device keeps has.
+const windows = (): Promise<number> => app.page.evaluate<number>(`JSON.parse(localStorage.getItem("prosopon-tiles")).desktop.left.length + 1`);
+// The words of the page headed `title`.
+const words = (title: string): Promise<string> =>
+  app.page.evaluate<string>(`[...document.querySelectorAll("#view > .prosopon-tile")].find((t) => t.querySelector("h1")?.textContent === ${JSON.stringify(title)}).textContent`);
+
+for (const [width, height] of [[412, 860], [1440, 860]] as const) {
+  // What the page shows at each width, of one window at 412 px and of two at 1440 px.
+  const seen = (narrow: string, ...wide: readonly string[]): Promise<void> => shows(...(width > 860 ? wide : [narrow]));
+  app.scene(`at ${width} px a todo leads to its letter and back, to a talk that changes it, out of its list, and away`, async () => {
+    await app.page.viewport(width, height);
+    await open("/todos/");
+    await follow(TODO);
+    await seen(TODO, "Todos", TODO);
+    await follow("The mail it came from");
+    await seen(LETTER, TODO, LETTER);
+    await follow("The todo it became");
+    await seen(TODO, TODO, LETTER);
+    assert.equal(await windows(), 2, "the todo that was open is gone to, and nothing piles up");
+    await press("Ask");
+    await seen(TALK, TODO, TALK);
+    assert.equal(await windows(), 3, "a window that begins at the talk, without the secretary's list");
+    await press("Move it to next week");
+    await app.page.waitFor(`document.getElementById("view").textContent.includes("Done. It is on next week now.")`);
+    if (width > 860) assert.match(await words(TODO), /Next week/, "the todo in the other window has changed");
+    await follow(TODO);
+    await seen(TODO, TODO, TALK);
+    assert.match(await words(TODO), /Next week/);
+    await press("Take out");
+    await seen(TODO, "Todos", TODO);
+    assert.equal(await windows(), 4, "the list and the todo each have a window");
+    await close(TODO);
+    await seen("Todos", "Todos", TALK);
+    await press("Settings");
+    await seen("Settings", "Todos", "Settings");
+    await go("back");
+    await seen("Todos", "Todos", TALK);
+    await app.page.screenshot(join(SHOTS, `tiles-whole-${width}.png`));
+    await app.page.viewport(...WIDE);
+  });
+}
+
 for (const [width, height] of [[412, 860], [1440, 860]] as const) {
   app.scene(`at ${width} px one application alone has no bar, and its list leads to a todo and back`, async () => {
     await app.page.viewport(width, height);
