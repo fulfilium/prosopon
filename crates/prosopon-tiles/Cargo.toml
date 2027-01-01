@@ -1,6 +1,6 @@
 [package]
 name = "prosopon-tiles"
-description = "Notes, letters and talks on one desktop: four applications whose pages link to each other, drawn by the browser host of `web/src/prosopon/tiles.ts`"
+description = "Six applications on one desktop whose pages mention each other, drawn by the browser host of `web/src/prosopon/tiles.ts`"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -17,6 +17,7 @@ crate-type = ["cdylib", "rlib"]
 components = { path = "../components" }
 prodrome_json.workspace = true
 prosopon = { path = "../prosopon" }
+prosopon-todos = { path = "../prosopon-todos" }
 serde.workspace = true
 tiles = { path = "../tiles" }
 tileshost = { path = "../tileshost" }

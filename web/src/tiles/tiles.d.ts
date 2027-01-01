@@ -5,8 +5,11 @@ import type { Program } from "../prosopon/program"
 
 export default function init(input: { readonly module_or_path: URL | string }): Promise<unknown>
 
-/** `pane::Leaf`: a page's address, and what it is called over its window. */
-export type Leaf = { readonly address: string; readonly name: string }
+/** `ScreenLeaf`: the application whose page it is. */
+export type Leaf = { readonly type: "Todos" | "Inbox" | "Mail" | "Calendar" | "Secretary" | "Settings"; readonly leaf: Readonly<Record<string, never>> }
+
+/** `bar::Does`: what a press on the bar asks. */
+export type Does = { readonly type: "Done"; readonly todo: number } | { readonly type: "TakeOut" }
 
 /** `tiles::running_kept`, in and out as JSON. */
 export function running_kept(asked: string): string
@@ -24,15 +27,31 @@ export class Desk {
   followed(from: string, written: string): string
   /** A `Touch` in, an `Answer` out. */
   touched(touch: string): string
-  /** The page the outline is about, by its address. */
-  about(): string | undefined
+  /** What the page at `address` is called over its window. */
+  name(address: string): string
+  /** `views::Around`, what the pages of five applications are told. */
+  around(): string
+  /** `prosopon_todos::Around`, what the todos' page at `address` is told. */
+  around_todo(address: string): string
+  /** `desk::Beside`, what the bar is told. */
+  beside(): string
+  /** A talk page's `views::Wished` in, the addresses of the pages it changed out. */
+  wished(body: string): string
+  done(todo: number): void
+  /** A `Step | null` out. */
+  take_out(): string
   /** The `Drawing<Leaf>`. */
   drawing(): string
   free(): void
 }
 
-/** A page of the desktop; its flags are JSON of `reader::Flags`. */
-export class ReaderPage extends Program {}
+/** The pages of the applications; the flags of each are JSON of the page's own address. */
+export class TodosPage extends Program {}
+export class InboxPage extends Program {}
+export class MailPage extends Program {}
+export class CalendarPage extends Program {}
+export class SecretaryPage extends Program {}
+export class SettingsPage extends Program {}
 
 /** The window's bar. */
 export class BarPage extends Program {}

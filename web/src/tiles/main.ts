@@ -1,14 +1,15 @@
-// Four applications on one desktop: that of `crates/prosopon-tiles` in the host of `prosopon/tiles.ts`, each page a
+// Six applications on one desktop: that of `crates/prosopon-tiles` in the host of `prosopon/tiles.ts`, each page a
 // program of that crate, and so is the bar. The address is kept in the URL's fragment, so a reload of this static page
 // opens the same desktop. It reaches the framework alone.
 
 import leaving from "../prosopon/leaving"
 import names from "../prosopon/names"
+import effects from "../prosopon/effects"
 import plain from "../prosopon/plain"
 import tiles from "../prosopon/tiles"
 import toast from "../prosopon/toast"
-import init, { BarPage, Desk, ReaderPage, running_kept } from "./tiles.js"
-import type { Leaf } from "./tiles.js"
+import init, { BarPage, CalendarPage, Desk, InboxPage, MailPage, SecretaryPage, SettingsPage, TodosPage, running_kept } from "./tiles.js"
+import type { Does, Leaf } from "./tiles.js"
 
 await init({ module_or_path: new URL("./tiles_bg.wasm", import.meta.url) })
 
@@ -37,7 +38,7 @@ document.body.append(box)
 const notices = toast.host({ box: () => box, now: () => performance.now(), changed: () => {} })
 window.addEventListener("online", () => notices.aside("Back online."))
 
-// What a note's page stands at its foot: the line for writes kept on this device and the handle that opens a composer.
+// What a talk's page stands at its foot: the line for writes kept on this device and the handle that opens a composer.
 // The bar is the window's, in `index.html`.
 const foot = (root: HTMLElement): (() => void) => {
   const handle = text("button", "Write a comment")
@@ -47,7 +48,7 @@ const foot = (root: HTMLElement): (() => void) => {
   line.className = names.of("pinned")
   line.dataset["foot"] = "line"
   line.append(text("p", "Offline. Writes are kept on this device."))
-  // Each takes back a notice of the note, whose Undo would open a composer for a note that is gone.
+  // Each takes back a notice of the note, whose Undo would open a composer for a talk that is gone.
   const withdraws: (() => void)[] = []
   let sheet: HTMLElement | null = null
   const close = (): void => {
@@ -92,27 +93,57 @@ const composer = (draft: string, close: () => void, send: (words: string) => voi
   return layer
 }
 
-// The desktop is kept on this device, so a reload has the lines and what each list points at, which no address says.
+// The desktop is kept on this device with what its pages say, so a reload has both.
 const KEPT = "prosopon-tiles"
 const desk = new Desk(localStorage.getItem(KEPT) ?? undefined)
-// The windows were drawn again: the outline is about another page, and the bar has other applications on the screen.
+// The windows were drawn again, or a page's words changed: each page and the bar read what is around them again.
 const heard = new Set<() => void>()
 const hear = (moved: () => void): (() => void) => (heard.add(moved), () => heard.delete(moved))
+const changed = (): void => {
+  localStorage.setItem(KEPT, desk.kept())
+  heard.forEach(moved => moved())
+}
 
-// A page is the program of its leaf, in an element of its own beside what stands at the foot of a note.
-let made = 0
+// A press on a button of a page or of the bar, which the desk performs.
+const post = async (path: string, body: unknown): Promise<ReturnType<typeof effects.done>> => {
+  if (path === "/story") desk.wished(JSON.stringify(body))
+  else {
+    const does = body as Does
+    if (does.type === "Done") desk.done(does.todo)
+    else await host.step(() => JSON.parse(desk.take_out()))
+  }
+  changed()
+  return effects.done(null)
+}
+
+// The program of each application's pages, and what it is told of what is around it.
+const beside = (): unknown => JSON.parse(desk.around())
+const APPLICATIONS = {
+  Todos: { Page: TodosPage, around: (address: string): unknown => JSON.parse(desk.around_todo(address)) },
+  Inbox: { Page: InboxPage, around: beside },
+  Mail: { Page: MailPage, around: beside },
+  Calendar: { Page: CalendarPage, around: beside },
+  Secretary: { Page: SecretaryPage, around: beside },
+  Settings: { Page: SettingsPage, around: beside },
+} as const
+
+// A page is the program of its application, in an element of its own beside what stands at the foot of a talk.
 const page = (leaf: Leaf, { box, place }: tiles.Mount<Leaf>) => (root: HTMLElement): tiles.Mounted => {
   const body = document.createElement("div")
   root.append(body)
+  const { Page, around } = APPLICATIONS[leaf.type]
+  // The page's own address: the desktop's without the application's name.
+  const own = place.page().slice(leaf.type.length + 1)
   const mounted = plain.mount({
     page: "tiles",
     root: body,
-    make: flags => new ReaderPage(flags),
-    flags: () => JSON.stringify({ pane: leaf.address, made: ++made }),
-    surroundings: { input: () => ({ type: "Context", about: desk.about() ?? null }), hear: [place.hear, hear] },
+    make: flags => new Page(flags),
+    flags: () => JSON.stringify(own),
+    surroundings: { input: () => ({ type: "Context", ...(around(place.page()) as object) }), hear: [place.hear, hear] },
+    ports: { post },
     box,
   })
-  const standing = leaf.address.startsWith("/note/") ? foot(root) : () => {}
+  const standing = place.page().startsWith("/secretary/talk/") ? foot(root) : () => {}
   return {
     destroy: () => {
       standing()
@@ -124,16 +155,16 @@ const page = (leaf: Leaf, { box, place }: tiles.Mount<Leaf>) => (root: HTMLEleme
 
 // A page's code comes with the document, so none can fail to load but one that a scene names here, as if the page had to
 // be fetched with the connection gone.
-const unreachable = (leaf: Leaf): boolean => {
+const unreachable = (address: string): boolean => {
   const away: unknown = Reflect.get(globalThis, "unreachable")
-  return Array.isArray(away) && away.includes(leaf.address)
+  return Array.isArray(away) && away.includes(address)
 }
 
 // What stands in the tile of a page that could not be loaded. The link leads to the page itself, which loads it again.
-const unloaded = (leaf: Leaf): HTMLElement => {
+const unloaded = (_: Leaf, address: string): HTMLElement => {
   const said = Object.assign(document.createElement("div"), { className: "unloaded" })
-  const again = Object.assign(text("a", "Try again"), { href: url(leaf.address) })
-  said.append(text("h1", leaf.name), text("p", "This page could not be loaded."), again)
+  const again = Object.assign(text("a", "Try again"), { href: url(address) })
+  said.append(text("h1", desk.name(address)), text("p", "This page could not be loaded."), again)
   return said
 }
 
@@ -146,14 +177,12 @@ const host = tiles.install<Leaf, tiles.Circuit<Leaf>>(view, layers, {
     touched: touch => JSON.parse(desk.touched(JSON.stringify(touch))),
     drawing: () => JSON.parse(desk.drawing()),
   }),
-  moved: () => {
-    localStorage.setItem(KEPT, desk.kept())
-    heard.forEach(moved => moved())
-  },
+  moved: changed,
   kept: running_kept,
-  load: (leaf, mount) => (unreachable(leaf) ? Promise.reject(new Error(`${leaf.address} is unreachable`)) : page(leaf, mount)),
+  load: (leaf, mount) =>
+    unreachable(mount.place.page()) ? Promise.reject(new Error(`${mount.place.page()} is unreachable`)) : page(leaf, mount),
   unloaded,
-  name: leaf => leaf.name,
+  name: (_, address) => desk.name(address),
   address: () => address(location.hash),
   url,
   fragment: address,
@@ -164,7 +193,8 @@ plain.mount({
   page: "bar",
   root: bar,
   make: flags => new BarPage(flags),
-  surroundings: { input: () => ({ type: "Context", open: host.pages() }), hear: [hear] },
+  surroundings: { input: () => ({ type: "Context", ...JSON.parse(desk.beside()) }), hear: [hear] },
+  ports: { post },
 })
 links(bar, (page, e) => {
   if (tiles.elsewhere(e)) return

@@ -43,6 +43,8 @@ export namespace tiles {
   // What a page is told of where it stands: which page of its text it is now, whether it is drawn, and when either may
   // have moved. `go` is a press in it on something that leads to the page `to`.
   export type Place<L> = {
+    // The page's address in the desktop, and its leaf.
+    readonly page: () => string
     readonly leaf: () => L
     readonly shown: () => Shown
     readonly hear: (moved: () => void) => () => void
@@ -64,9 +66,9 @@ export namespace tiles {
     readonly load: (leaf: L, mount: Mount<L>) => Promise<(root: HTMLElement) => Mounted> | ((root: HTMLElement) => Mounted)
     // What stands in the tile of a page whose loader failed. A browser may keep a module's failed load for the life of
     // the document, so this may hold a button that reloads it.
-    readonly unloaded: (leaf: L) => HTMLElement | Promise<HTMLElement>
+    readonly unloaded: (leaf: L, page: string) => HTMLElement | Promise<HTMLElement>
     // What a page is called over its window.
-    readonly name: (leaf: L) => string
+    readonly name: (leaf: L, page: string) => string
     // The address in the URL, and the URL of one.
     readonly address: () => string
     readonly url: (address: string) => string
@@ -355,7 +357,7 @@ export namespace tiles {
           const had = document.activeElement !== null && e.contains(document.activeElement) ? document.activeElement.getAttribute("href") : null
           for (const n of w.names) {
             const a = element("a", { href: spec.url(n.page), "data-at": n.at, ...(n.at === "Focus" ? { "aria-current": "page" } : {}) })
-            a.textContent = spec.name(n.leaf)
+            a.textContent = spec.name(n.leaf, n.page)
             a.addEventListener("click", c => {
               if (elsewhere(c)) return
               c.preventDefault()
@@ -366,7 +368,7 @@ export namespace tiles {
           e.replaceChildren(way)
           const closes = w.names.find(n => n.page === w.close)
           if (closes !== undefined) {
-            const x = element("button", { type: "button", "aria-label": words.close(spec.name(closes.leaf)) })
+            const x = element("button", { type: "button", "aria-label": words.close(spec.name(closes.leaf, closes.page)) })
             x.addEventListener("click", () => press({ type: "Close", page: closes.page }))
             e.append(x)
           }
@@ -505,7 +507,7 @@ export namespace tiles {
       }
       t.mounted = { type: "Failed" }
       counted()
-      void Promise.resolve(spec.unloaded(t.leaf)).then(said => void (live.includes(t) && t.root.replaceChildren(said)))
+      void Promise.resolve(spec.unloaded(t.leaf, t.page)).then(said => void (live.includes(t) && t.root.replaceChildren(said)))
     }
 
     const drop = (tiles: readonly Tile<L>[]): void => {
@@ -522,6 +524,7 @@ export namespace tiles {
     }
 
     const placeFor = (t: Tile<L>): Place<L> => ({
+      page: () => t.page,
       leaf: () => t.leaf,
       shown: () => t.shown,
       hear: moved => (t.heard.add(moved), () => void t.heard.delete(moved)),
