@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
 
+use crate::finger::{Finger, Phase};
 use crate::node::{Attr, Element, Keying, Kids, Lazy, Listener, Never, Node, On, Run};
 use crate::patch::{Patch, ROOT};
 use crate::still::{Path, Place, Turn, Window};
@@ -21,6 +22,9 @@ pub struct Painter<M> {
     next: u32,
     painted: Painted<M>,
     handlers: BTreeMap<u32, Vec<Listener<M>>>,
+    /// The handler of each finger that has landed and not ended, by the finger's id: it is the one that stood where the
+    /// finger landed, whatever is drawn there by now.
+    fingers: BTreeMap<u32, Listener<M>>,
     lazies: BTreeMap<u32, u64>,
     /// The elements drawn busy: a press waits for its answer. The mark is outside the view, so a
     /// repaint neither draws nor removes it.
@@ -35,6 +39,7 @@ impl<M: Clone> Painter<M> {
             next: ROOT + 1,
             painted: Node::Text(ROOT, String::new()),
             handlers: BTreeMap::new(),
+            fingers: BTreeMap::new(),
             lazies: BTreeMap::new(),
             busy: BTreeSet::new(),
         };
@@ -59,6 +64,30 @@ impl<M: Clone> Painter<M> {
             .iter()
             .find(|l| l.on() == on)?
             .answer(words)
+    }
+
+    /// The message of an event as it happens. A finger is heard by the handler it landed on, from its landing to its
+    /// end; anything else of it is not heard.
+    pub fn hear(&mut self, id: u32, on: On, words: String) -> Option<M> {
+        if on != On::Fingers {
+            return self.message(id, on, words);
+        }
+        let Finger {
+            id: finger, phase, ..
+        } = Finger::read(&words)?;
+        let listener = match phase {
+            Phase::Landed if self.fingers.contains_key(&finger) => return None,
+            Phase::Landed => {
+                let listener = self.handlers.get(&id)?.iter().find(|l| l.on() == on)?;
+                self.fingers
+                    .entry(finger)
+                    .or_insert(listener.clone())
+                    .clone()
+            }
+            Phase::Moved => self.fingers.get(&finger)?.clone(),
+            Phase::Lifted | Phase::Lost => self.fingers.remove(&finger)?,
+        };
+        listener.answer(words)
     }
 
     /// The rows among the elements `ids` name, as the browser reports what is in view, in document order. `anchor` is

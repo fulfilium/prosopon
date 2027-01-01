@@ -13,6 +13,9 @@
 //! 8. Two views draw alike, as [`still`] asks of a row in view, exactly when painting one over the other patches
 //!    nothing.
 //!
+//! 9. A finger is heard by the handler that stood where it landed, from its landing to its first end, also when
+//!    that element is gone, and nothing else of it is heard.
+//!
 //! The generated views hold lazy parts too, so laws 1, 2 and 5 hold of a part kept whole.
 
 use std::cell::Cell;
@@ -23,7 +26,7 @@ use viewtree::dom::{Dom, Shape, fresh};
 use viewtree::node::{Element, Listener, Run};
 use viewtree::node::{Handler, block, el, foreign, lazy, text};
 use viewtree::patch::{self, ROOT};
-use viewtree::{Node, On, Painter, Patch, Still, Tag, still, view};
+use viewtree::{Finger, Moment, Node, On, Painter, Patch, Phase, Still, Tag, still, view};
 
 type Msg = u8;
 
@@ -320,6 +323,76 @@ proptest! {
                 prop_assert_eq!(painter.message(id, On::Input, "four".to_owned()).is_some(), on.contains(&On::Input.code()));
                 if on.contains(&On::Input.code()) {
                     prop_assert_eq!(painter.message(id, On::Input, "four".to_owned()), Some(4));
+                }
+            }
+        }
+    }
+}
+
+/// What a region under law 9 says: which it is, and which finger did what.
+fn told(region: u8, finger: Finger) -> Msg {
+    region * 64 + u8::try_from(finger.id).expect("a small id") * 4 + finger.phase as u8
+}
+
+/// The regions that `drawn` names, each a row of its own.
+fn regions(drawn: &[u8]) -> Node<Msg> {
+    el::<Msg>(Tag::Div)
+        .rows(
+            drawn
+                .iter()
+                .map(|&r| (r.to_string(), el::<Msg>(Tag::P).fingers(r, told).node())),
+        )
+        .node()
+}
+
+#[derive(Debug, Clone)]
+enum Happens {
+    Draw(Vec<u8>),
+    Finger(u8, u32, Phase),
+}
+
+fn happens() -> impl Strategy<Value = Happens> {
+    let phase = prop_oneof![
+        Just(Phase::Landed),
+        Just(Phase::Moved),
+        Just(Phase::Lifted),
+        Just(Phase::Lost)
+    ];
+    prop_oneof![
+        1 => proptest::sample::subsequence(vec![0u8, 1, 2], 0..=3).prop_map(Happens::Draw),
+        5 => (0u8..3, 0u32..3, phase).prop_map(|(r, f, p)| Happens::Finger(r, f, p)),
+    ]
+}
+
+proptest! {
+    #[test]
+    fn a_finger_is_heard_where_it_landed_until_it_ends(script in prop::collection::vec(happens(), 0..40)) {
+        let mut drawn = vec![0, 1, 2];
+        let (mut painter, first) = Painter::start(regions(&drawn));
+        let mut dom = Dom::default();
+        dom.apply(&first);
+        // The node of each region that has been drawn, and where each finger that is down landed.
+        let mut nodes = std::collections::BTreeMap::new();
+        let mut down = std::collections::BTreeMap::new();
+        for happens in script {
+            let mut ids = Vec::new();
+            dom.ids(ROOT, &mut ids);
+            let at = ids.into_iter().filter(|id| matches!(&dom.nodes[id], Shape::Element { on, .. } if on.contains(&On::Fingers.code())));
+            nodes.extend(drawn.iter().copied().zip(at));
+            match happens {
+                Happens::Draw(next) => {
+                    dom.apply(&painter.paint(regions(&next)));
+                    drawn = next;
+                }
+                Happens::Finger(region, id, phase) => {
+                    let finger = Finger { id, phase, x: 0, y: 0, wide: 1, high: 1, moment: Moment(0) };
+                    let node = nodes.get(&region).copied().unwrap_or(ROOT);
+                    let hears = match phase {
+                        Phase::Landed => (!down.contains_key(&id) && drawn.contains(&region)).then(|| *down.entry(id).or_insert(region)),
+                        Phase::Moved => down.get(&id).copied(),
+                        Phase::Lifted | Phase::Lost => down.remove(&id),
+                    };
+                    prop_assert_eq!(painter.hear(node, On::Fingers, finger.print()), hears.map(|region| told(region, finger)));
                 }
             }
         }

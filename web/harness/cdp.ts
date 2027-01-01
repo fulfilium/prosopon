@@ -644,6 +644,12 @@ export class Page {
     }
   }
 
+  /** One step of several fingers, each by a number. A start and a move name all that are down, an end those that lift, and a
+   * cancel, which takes all of them, none. */
+  async touch(step: "Start" | "Move" | "End" | "Cancel", fingers: readonly (readonly [id: number, x: number, y: number])[]): Promise<void> {
+    await this.command("Input.dispatchTouchEvent", { type: `touch${step}`, touchPoints: fingers.map(([id, x, y]) => ({ id, x, y })) });
+  }
+
   /** A press at the path's first point, moved through the rest and let go at the last. */
   async drag(path: readonly (readonly [number, number])[], by: "Mouse" | "Finger"): Promise<void> {
     const [first, ...rest] = path;

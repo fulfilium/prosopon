@@ -11,11 +11,14 @@ import { serveSite, suite } from "../harness/harness";
 
 const site = mkdtempSync(join(tmpdir(), "prosopon-press-"));
 copyFileSync("web/serve.mjs", join(site, "serve.mjs"));
+copyFileSync("crates/components/src/components.css", join(site, "components.css"));
 execFileSync("esbuild", ["web/src/prosopon/press.ts", "--bundle", "--format=esm", `--outfile=${join(site, "press.js")}`], { encoding: "utf8" });
 writeFileSync(
   join(site, "index.html"),
   `<!doctype html><meta charset="utf-8"><style>button { display: block; width: 200px; height: 60px }</style>
 <button id="release">Release</button><button id="down">Down</button><button id="turns">Record</button>
+<button id="plain">Plain</button><button id="off" disabled>Off</button><label for="box"><input id="box" type="checkbox">Box</label>
+<a id="link" href="#went">Link</a><div style="height: 3000px"></div>
 <script type="module">
   import { pressed } from "./press.js"
   window.said = []
@@ -24,6 +27,8 @@ writeFileSync(
   for (const type of ["pointerup", "keyup"]) addEventListener(type, ev => (window.left = wall(ev)), true)
   for (const on of ["release", "down"])
     pressed(document.getElementById(on), on === "down" ? "down" : "press", moment => said.push([on, moment]))
+  // A button that hears the click itself, as a click listener does.
+  for (const id of ["plain", "off"]) document.getElementById(id).addEventListener("click", () => said.push([id, 0]))
   // Acts as it goes down, and is at once another button with another act, as a redraw makes it.
   const turns = document.getElementById("turns")
   const stop = pressed(turns, "down", () => {
@@ -38,7 +43,7 @@ writeFileSync(
 // `#page` and what is in it hear strokes: each says its name with the key it took, and takes the keys in its `data-hears`.
 writeFileSync(
   join(site, "keys.html"),
-  `<!doctype html><meta charset="utf-8"><style>button, input { display: block; width: 200px; height: 40px }</style>
+  `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="components.css"><style>:root { --act: blue } button, input { display: block; width: 200px; height: 40px }</style>
 <div id="page" data-hears="j,PageDown, ,Enter,Escape,Ctrl k,Ctrl +"><button id="other">Other</button><input id="field"><input id="clears"><select id="pick"><option>a</option></select><input id="slider" type="range">
 <div id="row" data-hears="j,x"><button id="inner">Inner</button></div></div><div id="bar" data-hears="j,b"><button id="low">Low</button></div>
 <script type="module">
@@ -69,7 +74,7 @@ for (const [from, to] of [["prosopon/painter", "painter"], ["wire/generated/view
   execFileSync("esbuild", [`web/src/${from}.ts`, "--bundle", "--format=esm", `--outfile=${join(site, `${to}.js`)}`], { encoding: "utf8" });
 writeFileSync(
   join(site, "painted.html"),
-  `<!doctype html><meta charset="utf-8"><div id="root"></div>
+  `<!doctype html><meta charset="utf-8"><style>body { margin: 0 } div div { width: 300px; height: 150px; touch-action: none }</style><div id="root"></div>
 <script type="module">
   import painter from "./painter.js"
   import { EVENTS, OP, TAGS } from "./wire.js"
@@ -82,6 +87,28 @@ writeFileSync(
     painted.destroy()
     box.remove()
   }
+  window.OP = OP
+  window.region = () => {
+    window.said = []
+    window.painted = painter.create(document.getElementById("root"), () => new Text(""), painter.PLAIN, (id, on, words) => said.push(words) > 0)
+    painted.apply(new Uint8Array([OP.Element, 1, 0, 0, TAGS.indexOf("div"), OP.Listen, 1, EVENTS.indexOf("fingers")]))
+  }
+</script>`,
+);
+
+// Two regions that hear their fingers, and room around them; what they hear is kept as [finger, phase, region, x, y].
+writeFileSync(
+  join(site, "fingers.html"),
+  `<!doctype html><meta charset="utf-8"><style>body { margin: 0; overflow: hidden } div { width: 300px; height: 150px; touch-action: none } span { display: block; height: 50px }</style>
+<div id="a"><span></span></div><div id="b"></div><iframe style="height: 40px"></iframe>
+<script type="module">
+  import { fingers } from "./press.js"
+  window.heard = []
+  fingers(target => target.closest("#a, #b"), finger => {
+    const tell = (phase, at) => heard.push([finger.id, phase, finger.region.id, at.x, at.y])
+    tell("Landed", finger)
+    return { move: at => tell("Moved", at), end: tell }
+  })
 </script>`,
 );
 
@@ -142,6 +169,15 @@ scene("a held key presses once, and a click with no pointer presses", async () =
   assert.deepEqual(await acts(), ["down", "down", "down", "release"]);
 });
 
+scene("a held Enter presses a button that acts as it is left once", async () => {
+  await open();
+  for (const id of ["release", "plain"]) {
+    await page.evaluate(`document.getElementById("${id}").focus()`);
+    for (const step of ["Down", "Repeat", "Repeat", "Up"] as const) await page.key(step, "Enter");
+  }
+  assert.deepEqual(await acts(), ["release", "plain"]);
+});
+
 scene("the press that acted as it began does nothing to the button that stands there next", async () => {
   await open();
   await page.clickText("button", "Record");
@@ -154,6 +190,96 @@ scene("the press that acted as it began does nothing to the button that stands t
     for (const step of ["Down", "Repeat", "Up"] as const) await page.key(step, key);
     assert.deepEqual(await acts(), ["record"], `the key ${JSON.stringify(key)}`);
   }
+});
+
+type Step = Parameters<typeof page.touch>[0];
+type Down = readonly [number, number, number];
+const touch = (step: Step, ...fingers: Down[]): Promise<void> => page.touch(step, fingers);
+// A finger, by its number, on the middle of `#id`.
+const on = async (number: number, id: string): Promise<Down> => [number, ...(await centre(id))];
+const marked = (): Promise<string[]> => page.evaluate(`[...document.querySelectorAll("[data-pressed]")].map(e => e.id)`);
+// The click of a finger that shared the screen comes a task after it lifts.
+const settled = (): Promise<unknown> => page.evaluate(`new Promise((done) => setTimeout(done, 100))`);
+
+scene("two fingers on two buttons, lifted in either order, press each once", async () => {
+  for (const order of [[0, 1], [1, 0]] as const) {
+    await open();
+    const fingers = [await on(1, "release"), await on(2, "plain")] as const;
+    await touch("Start", fingers[0]);
+    await touch("Start", ...fingers);
+    assert.deepEqual(await marked(), ["release", "plain"]);
+    for (const at of order) await touch("End", fingers[at]);
+    await settled();
+    assert.deepEqual((await acts()).sort(), ["plain", "release"], `lifted in the order ${order.join()}`);
+    assert.deepEqual(await marked(), []);
+  }
+});
+
+scene("a button is pressed beside a finger that stays, which may hold a button that acted as it was landed on", async () => {
+  await open();
+  const held = await on(1, "down");
+  await touch("Start", held);
+  for (const id of ["release", "plain"]) {
+    const other = await on(2, id);
+    await touch("Start", held, other);
+    await touch("End", other);
+  }
+  await settled();
+  assert.deepEqual(await acts(), ["down", "release", "plain"]);
+  await touch("End", held);
+  await settled();
+  assert.deepEqual(await acts(), ["down", "release", "plain"]);
+  // The finger that started the recording lifts beside another, over what is now "Stop".
+  await open();
+  const first = await on(1, "plain");
+  const record = await on(2, "turns");
+  await touch("Start", first);
+  await touch("Start", first, record);
+  await touch("End", record);
+  await touch("End", first);
+  await settled();
+  assert.deepEqual(await acts(), ["record", "plain"]);
+});
+
+scene("beside another finger, sliding off, a disabled button and a cancel press nothing, and a box is ticked once", async () => {
+  await open();
+  // A page that can scroll takes a slide for a scroll, which is the next scene's.
+  await page.evaluate(`document.body.style.touchAction = "none"`);
+  const held = await on(1, "down");
+  await touch("Start", held);
+  const other = await on(2, "release");
+  await touch("Start", held, other);
+  await touch("Move", held, [2, 400, 600]);
+  await touch("End", [2, 400, 600]);
+  for (const id of ["off", "link", "box"]) {
+    const finger = await on(2, id);
+    await touch("Start", held, finger);
+    // A disabled button does not look pressed either.
+    assert.ok(!(await marked()).includes("off"));
+    await touch("End", finger);
+  }
+  await settled();
+  assert.deepEqual(await acts(), ["down"]);
+  assert.equal(await page.evaluate(`document.getElementById("box").checked`), true);
+  assert.equal(await page.evaluate(`location.hash`), "");
+  await touch("Start", held, await on(2, "plain"));
+  await touch("Cancel");
+  await settled();
+  assert.deepEqual([await acts(), await marked()], [["down"], []]);
+});
+
+scene("a scroll that begins on a button presses nothing, also beside another finger", async () => {
+  await open();
+  const [x, y] = await centre("plain");
+  const held: Down = [1, 380, 600];
+  await touch("Start", held);
+  await touch("Start", held, [2, x, y]);
+  for (const up of [40, 80, 120, 160]) await touch("Move", held, [2, x, y - up]);
+  await touch("End", [2, x, y - 160]);
+  await touch("End", held);
+  await page.waitFor(`scrollY > 0`);
+  await settled();
+  assert.deepEqual([await acts(), await marked()], [[], []]);
 });
 
 const openKeys = async (): Promise<void> => {
@@ -355,6 +481,19 @@ scene("of two tiles, the one whose page is in focus is asked", async () => {
   assert.deepEqual(await heard(), ["click other", "one z", "bar b"]);
 });
 
+scene("no ring stands on a button that a mouse gave the focus and that Space would not press", async () => {
+  await openKeys();
+  const ring = (): Promise<string> => page.evaluate(`getComputedStyle(document.activeElement).outlineStyle`);
+  await page.click("#inner");
+  for (const key of ["j", " "]) await stroke(key);
+  assert.equal(await ring(), "none");
+  // Space went to the page's list and not to the button.
+  assert.deepEqual(await heard(), ["click inner", "row j", "page  "]);
+  await stroke("Tab");
+  assert.equal(await ring(), "solid");
+  assert.deepEqual(await page.evaluate(`document.querySelectorAll("[data-quiet]").length`), 0);
+});
+
 scene("a heading that the page focused keeps no key", async () => {
   await openKeys();
   await stroke("Tab");
@@ -362,6 +501,120 @@ scene("a heading that the page focused keeps no key", async () => {
   await page.evaluate(`document.querySelector("h1").focus({ focusVisible: true })`);
   await stroke(" ");
   assert.deepEqual((await heard()).filter((name) => !name.startsWith("page's")), ["page  "]);
+});
+
+// A finger's id is only its own, so they are told here by the order in which they were first heard.
+const ids: number[] = [];
+const openFingers = async (): Promise<void> => {
+  await page.navigate(`${address}fingers.html`);
+  await page.waitFor(`window.heard !== undefined`);
+  ids.length = 0;
+};
+type Heard = [number, string, string, number, number];
+const fingersHeard = async (): Promise<Heard[]> =>
+  (await page.evaluate<Heard[]>(`heard.splice(0)`)).map(([id, ...rest]) => {
+    if (!ids.includes(id)) ids.push(id);
+    return [ids.indexOf(id) + 1, ...rest];
+  });
+
+scene("a region hears each of its fingers, and its end also when it is cancelled, the region leaves or the window loses the focus", async () => {
+  await openFingers();
+  // `b` stands under `a`, from 150.
+  await touch("Start", [1, 20, 30]);
+  await touch("Start", [1, 20, 30], [2, 40, 170]);
+  await touch("Move", [1, 25, 160], [2, 40, 170]);
+  await touch("End", [2, 40, 170]);
+  await touch("End", [1, 25, 160]);
+  assert.deepEqual(await fingersHeard(), [
+    [1, "Landed", "a", 20, 30],
+    [2, "Landed", "b", 40, 20],
+    [1, "Moved", "a", 25, 160],
+    [2, "Lifted", "b", 40, 20],
+    [1, "Lifted", "a", 25, 160],
+  ]);
+  const ended = async (): Promise<unknown> => (await fingersHeard()).map(([id, phase]) => [id, phase]);
+  await touch("Start", [3, 20, 30]);
+  await touch("Cancel");
+  assert.deepEqual(await ended(), [[3, "Landed"], [3, "Lost"]]);
+  // The finger rests, on a child of the region, and stays down.
+  await touch("Start", [4, 20, 30]);
+  await page.evaluate(`window.a = document.getElementById("a"), a.remove()`);
+  await page.waitFor(`heard.length === 2`);
+  await touch("Move", [4, 60, 60]);
+  await touch("End", [4, 60, 60]);
+  assert.deepEqual(await ended(), [[4, "Landed"], [4, "Lost"]]);
+  await page.evaluate(`document.body.prepend(a)`);
+  await touch("Start", [5, 20, 30]);
+  await page.evaluate(`document.querySelector("iframe").contentWindow.focus()`);
+  await page.waitFor(`heard.length === 2`);
+  await touch("End", [5, 20, 30]);
+  assert.deepEqual(await ended(), [[5, "Landed"], [5, "Lost"]]);
+});
+
+scene("through any run of real touches, each finger that began ends exactly once, and nothing is heard of it after", async () => {
+  // A small generator, so that a run that fails can be run again.
+  let seed = 7;
+  const below = (n: number): number => (seed = (seed * 48271) % 2147483647) % n;
+  let next = 0;
+  let told = 0;
+  for (let run = 0; run < 12; run++) {
+    await openFingers();
+    const down = new Map<number, [number, number]>();
+    const all = (): Down[] => [...down].map(([id, [x, y]]) => [id, x, y]);
+    const done: string[] = [];
+    for (let step = 0; step < 30; step++) {
+      const what = below(8);
+      const some = all()[below(down.size || 1)];
+      if (what < 3 && down.size < 4) {
+        down.set(++next, [10 + below(280), 10 + below(340)]);
+        await touch("Start", ...all());
+        done.push("start");
+      } else if (what === 3 && some) {
+        down.set(some[0], [10 + below(280), 10 + below(340)]);
+        await touch("Move", ...all());
+        done.push("move");
+      } else if (what === 4 && some) {
+        down.delete(some[0]);
+        await touch("End", some);
+        done.push("end");
+      } else if (what === 5 && down.size > 0) {
+        down.clear();
+        await touch("Cancel");
+        done.push("cancel");
+      } else if (what === 6) {
+        const id = below(2) === 0 ? "a" : "b";
+        await page.evaluate(`window.out ??= new Map(), out.has("${id}") ? (document.body.prepend(out.get("${id}")), out.delete("${id}")) : (out.set("${id}", document.getElementById("${id}")), out.get("${id}").remove())`);
+        done.push(`toggle ${id}`);
+      } else if (what === 7) {
+        await page.evaluate(`document.querySelector("iframe").contentWindow.focus(), window.focus()`);
+        done.push("blur");
+      }
+    }
+    if (down.size > 0) await touch("End", ...all());
+    const heard = await fingersHeard();
+    const of = new Map<number, string>();
+    for (const [id, phase] of heard) of.set(id, `${of.get(id) ?? ""}${phase === "Landed" ? "L" : phase === "Moved" ? "M" : "E"}`);
+    for (const [id, phases] of of) assert.match(phases, /^LM*E$/, `finger ${id} of run ${run}: ${done.join(", ")}`);
+    told += of.size;
+  }
+  assert.ok(told > 50, `only ${told} fingers landed on a region`);
+});
+
+scene("a painted region tells its program of each finger, and of its end when the program takes it off the page", async () => {
+  await page.navigate(`${address}painted.html`);
+  await page.waitFor(`window.region !== undefined`);
+  await page.evaluate(`region()`);
+  await touch("Start", [1, 20, 30]);
+  await touch("Start", [1, 20, 30], [2, 100, 40]);
+  await touch("End", [2, 100, 40]);
+  await page.evaluate(`painted.apply(new Uint8Array([OP.Remove, 1]))`);
+  await page.waitFor(`said.length === 4`);
+  await touch("End", [1, 20, 30]);
+  const said = await page.evaluate<string[][]>(`said.map(words => words.split("\\0"))`);
+  assert.deepEqual(
+    said.map(([, phase, x, y, wide, high]) => [phase, x, y, wide, high]),
+    [["Landed", "20", "30", "300", "150"], ["Landed", "100", "40", "300", "150"], ["Lifted", "100", "40", "300", "150"], ["Lost", "20", "30", "300", "150"]],
+  );
 });
 
 scene("a page that hears keys is opened and closed many times, and what the browser holds does not grow", async () => {

@@ -16,6 +16,10 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   key going down. With `When::Down` it acts as the finger or the key goes down, for a control that is played (nothing
   takes it back, and a scroll that starts on it presses it). A screen reader's click is its own moment. `Go::Act` carries
   no time.
+- Any finger presses a button, also while other fingers are on the page, and a held key presses it once. A region that
+  is played by several fingers at once is an element with `El::fingers(value, f)`: each `Finger` that lands on it is
+  `f(value, finger)` with its id, its phase, its place in the region and its moment, and it ends once, as `Lifted` or
+  `Lost`.
 - `instant(moment)` writes an instant as the reader's browser does, in their zone and language, right across a change of
   the clocks. A page drawn without a browser shows nothing there.
 - `label(words)` is a label's words. `button(label, go)` does one thing, in words with no box, and

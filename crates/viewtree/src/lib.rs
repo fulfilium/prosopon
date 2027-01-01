@@ -13,6 +13,7 @@ pub mod circuit;
 #[cfg(feature = "host")]
 pub mod contract;
 pub mod dom;
+pub mod finger;
 pub mod gap;
 #[cfg(feature = "host")]
 pub mod host;
@@ -50,6 +51,7 @@ pub use application::{Application, Navigate, Requested};
 pub use asks::{Answerable, Answerer, Asks, Handle, Kinded};
 #[cfg(feature = "host")]
 pub use at::{At, Frontier, ReadAt};
+pub use finger::{Finger, Phase};
 pub use node::{
     Attr, Key, Keying, Kids, Listener, Moment, Node, On, Picked, Printed, Run, Tag, When,
 };
