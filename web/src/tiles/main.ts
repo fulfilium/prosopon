@@ -90,7 +90,8 @@ const page = (leaf: Leaf, { box, place }: tiles.Mount<Leaf>) => (root: HTMLEleme
     surroundings: { input: () => ({ type: "Context", ...(around(place.page()) as object) }), hear: [place.hear, hear] },
     ports: { post },
     device: kept,
-    listen: (slot, source, send) => (source.type === "Device" ? kept.listen(slot, send) : () => {}),
+    // The one source that a page listens to is the device's (`Sub::Device`, of a talk).
+    listen: (slot, _, send) => kept.listen(slot, send),
     box,
   })
   return {
