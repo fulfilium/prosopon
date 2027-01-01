@@ -1,7 +1,8 @@
 //! A desktop of [`tiles`] on a screen. A [`Stage`] holds the desktop and what the person sees it at; it answers each press,
 //! touch and address with what the history does, and says what to draw ([`Drawing`]). The host places what it is given
 //! (`web/src/prosopon/tiles.ts` does so in a browser) and decides nothing. The application says, once, what it adds to
-//! each page ([`Dressed`]).
+//! each page ([`Dressed`]) and to the desktop ([`Desk`]); [`door!`] exports that to a browser, where
+//! `web/src/prosopon/desktop.ts` makes the page.
 #![forbid(unsafe_code)]
 
 mod bar;

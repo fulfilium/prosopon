@@ -153,6 +153,33 @@ A desktop that is kept needs its kinds as data: write `#[applications(derive(Ser
 on the enum. A page needs no serde, since a kept desktop holds it as its address prints it. A program
 whose flags are a page's address says `tileshost::Written<P>`.
 
+## A desktop in a browser
+
+A program says what its pages are and which program draws each, and the library does the rest. In Rust, its desk
+is a desktop with the application's data and implements `tileshost::Desk`: `open`, the stage, what a page is called
+(`name`) and what its program is told (`told`), what the line at the bottom offers of its own (`acts`, `does`),
+what a page posts (`posted`), and, where there are any, what the device keeps (`kept`) and the applications of
+Home (`applications`). `prosopon_todos::Desk` is one. An application with nothing of its own to offer, and whose
+pages post nothing, takes `prosopon::Never` for both. The module then exports:
+
+```rust,ignore
+viewtree::export_element!(NotesPage = crate::Notes);
+viewtree::export_element!(BarPage = tileshost::Bar<prosopon::Never>);
+tileshost::door!(Door = crate::Desk);
+```
+
+with `running_kept` of this crate, and its page mounts the desktop:
+
+```ts
+await desktop.mount<null>({ Door, Bar: BarPage, running_kept, key: "notes", page: () => ({ Page: NotesPage }) })
+```
+
+`key` is the name under which the device keeps the desktop; without it the address holds all of it. `fragments`
+says how an address is written in the URL, `wants` what is fetched before the first drawing and after a change, and
+`page` may answer a promise, for code that is fetched. The HTML page links `tokens.css` and `components.css` and
+holds `#view`, `#layers` and `#bar`. `web/src/tiles` has two such pages, one of six applications and one of the
+todos alone.
+
 ## A history of desktops
 
 `entry(&act, before, &from, &to, size, &measures)` says how a host's history takes a move:
