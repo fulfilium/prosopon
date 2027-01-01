@@ -3,16 +3,16 @@
 use std::num::NonZeroU8;
 
 use components::{
-    Back, Field, Go, Telling, Title, Typed, Unkeyed, button, column, field, item, page, rows,
-    sentence,
+    Back, Can, Field, Go, Keyboard, Pressed, Telling, Title, Typed, Unkeyed, Verb, button, column,
+    field, item, offers, page, rows, sentence,
 };
 use prodrome_json::FromJson;
 use tiles::Address;
 use viewtree::asks::Handle;
 use viewtree::gap::Mark;
 use viewtree::host::Hosted;
-use viewtree::node::Never;
-use viewtree::{Node, Program};
+use viewtree::node::{Never, el};
+use viewtree::{Node, Program, Stroke, Tag};
 
 use crate::pane::{Nth, Pane};
 use crate::told::{Asked, Effect, Told, around, asked};
@@ -39,12 +39,20 @@ pub struct Model {
     around: Around,
     /// What Ada has typed on the note, which only the page holds.
     scratch: String,
+    keyboard: Keyboard,
+    /// How often this page's key has been pressed.
+    marks: u32,
 }
+
+/// The key that every page has, so that a person sees which page hears the keys.
+const MARK: Verb = Verb::new("Mark", &[Stroke::Char('m')]);
 
 #[derive(Debug, Clone)]
 pub enum Msg {
     Around(Around),
     Typed(String),
+    Mark,
+    Keys(Pressed<Msg>),
 }
 
 pub struct Reader;
@@ -66,6 +74,8 @@ impl Program for Reader {
                 made,
                 around,
                 scratch,
+                keyboard: Keyboard::default(),
+                marks: 0,
             },
             Vec::new(),
         )
@@ -75,12 +85,27 @@ impl Program for Reader {
         match msg {
             Msg::Around(around) => model.around = around,
             Msg::Typed(words) => model.scratch = words,
+            Msg::Mark => model.marks += 1,
+            Msg::Keys(pressed) => {
+                if let Some(msg) = model.keyboard.heard(pressed) {
+                    return Self::update(model, msg);
+                }
+            }
         }
         Vec::new()
     }
 
     fn view(model: &Model) -> Node<Msg> {
-        page(model.pane.title(), Back::Nowhere, body(model))
+        let marked = (model.marks > 0).then(|| {
+            let words = format!("Marked {} with the key m", model.marks);
+            ("marked".to_owned(), read(words))
+        });
+        let body = column(marked.into_iter().chain([("body".to_owned(), body(model))]));
+        let keys = model
+            .keyboard
+            .over(offers![MARK => Can::now(Msg::Mark)], Msg::Keys);
+        keys.hears(el(Tag::Div).child(page(model.pane.title(), Back::Nowhere, body)))
+            .node()
     }
 }
 

@@ -309,6 +309,8 @@ export namespace tiles {
         t.seen = drawings
         show(t, "Drawn")
       }
+      // The keys are the page's in focus (`press.ts`).
+      for (const t of live) t.root.toggleAttribute("data-focus", t.page === inFocus())
       mark([...next.windows.map(names_), ...next.lines.map(line)])
       // The lines' layer stands after the tiles, above them, so a divider's handle is taken where it reaches over a tile's edge;
       // one tile alone flows, and its names stand above it. A hidden tile's element is out of the document, so nothing
@@ -399,6 +401,14 @@ export namespace tiles {
     }
 
 
+    // The page in focus, as the drawing has it.
+    const inFocus = (): string | undefined => drawing?.open.find(n => n.at === "Focus")?.page
+
+    // Whether the key that is down is Tab: what it focuses, the keyboard entered.
+    let tabbing = false
+    window.addEventListener("keydown", k => void (tabbing = k.key === "Tab"), true)
+    for (const over of ["keyup", "pointerdown"] as const) window.addEventListener(over, () => void (tabbing = false), true)
+
     const press = (p: Press): void => void step(m => m.pressed(p))
     // A press that leads to a page, which is loaded again if it had failed.
     const lead = (p: Press): void => void step(m => m.pressed(p), true)
@@ -435,11 +445,14 @@ export namespace tiles {
           e.preventDefault()
           lead({ type: "Go", from: t.page, to: page })
         })
-      // A press in a page gives it the focus, but for one that led elsewhere or selected words.
-      t.root.addEventListener("click", e => {
-        const has = drawing?.open.some(n => n.page === t.page && n.at === "Focus") ?? false
-        if (!has && !e.defaultPrevented && (getSelection()?.isCollapsed ?? true)) press({ type: "Go", from: t.page, to: t.page })
-      })
+      // A press in a page gives it the focus, but for one that led elsewhere or selected words. So do a press that acts
+      // as the finger comes down, which makes no click, and the keyboard entering the page by Tab.
+      const take = (): void => {
+        if (t.page !== inFocus()) press({ type: "Go", from: t.page, to: t.page })
+      }
+      t.root.addEventListener("click", e => void (!e.defaultPrevented && (getSelection()?.isCollapsed ?? true) && take()))
+      t.root.addEventListener("prosopon:taken", take)
+      t.root.addEventListener("focusin", () => void (tabbing && take()))
       layers.appendChild(t.layer)
       return t
     }

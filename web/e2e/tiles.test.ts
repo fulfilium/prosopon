@@ -448,3 +448,34 @@ app.scene("on a tiled page a notice stands in the tile it answers, and one that 
   await app.page.screenshot(join(SHOTS, "tiles-notice-window.png"));
   await app.page.viewport(...WIDE);
 });
+
+// Last, since Chromium counts no more than 50 entries of history, which the journeys above count.
+// Which of the two windows, in order, says that its key was pressed, and how often.
+const marked = (): Promise<string> =>
+  app.page.evaluate<string>(`[...document.querySelectorAll("#view > .prosopon-tile")].map((t) => t.textContent.match(/Marked (\\d+)/)?.[1] ?? "-").join(" ")`);
+const reads = (said: string): Promise<void> =>
+  app.page.waitFor(`[...document.querySelectorAll("#view > .prosopon-tile")].map((t) => t.textContent.match(/Marked (\\d+)/)?.[1] ?? "-").join(" ") === ${JSON.stringify(said)}`);
+
+app.scene("a key is heard by the page in focus, which a press or Tab gives, also after a reload", async () => {
+  await app.page.viewport(1440, 900);
+  await open("/note/1");
+  await press("The letter it came from");
+  await shows(NOTE, LETTER);
+  await app.page.navigate("about:blank");
+  await app.page.navigate(`${BASE}#${encodeURIComponent("/mail/1")}`, DRAWN);
+  await shows(NOTE, LETTER);
+  assert.equal(await app.page.evaluate(focused), "Letter 1");
+  await app.page.press("m");
+  await reads("- 1");
+  assert.equal(await marked(), "- 1");
+  await app.page.screenshot(join(SHOTS, "tiles-keys-1440.png"));
+  await app.page.clickText("p", "Paragraph 2 of note 1: Ada writes a line about the example.test project.");
+  await app.page.press("m");
+  await reads("1 1");
+  // Tab walks on into the letter, which is then in focus.
+  for (let i = 0; i < 40 && !(await app.page.evaluate<boolean>(`document.activeElement.closest(".prosopon-tile")?.textContent.includes("Dear Ada") ?? false`)); i += 1)
+    await app.page.press("Tab");
+  await app.page.press("m");
+  await reads("1 2");
+  await app.page.viewport(...WIDE);
+});
