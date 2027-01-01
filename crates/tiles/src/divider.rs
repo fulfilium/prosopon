@@ -77,7 +77,8 @@ pub enum Pull {
     Start,
     /// To the end of its range.
     End,
-    /// To the notch after it, and from the last to the first. A line at its end goes to the middle.
+    /// To the notch after it, and from the last to the first. A line at its end goes to the middle,
+    /// or as near it as both sides stand.
     Round,
     /// This side out of sight.
     Off(Side),
@@ -96,7 +97,15 @@ impl<P: Clone> Divider<P> {
             Pull::Start => self.placed(self.range.start)?,
             Pull::End => self.placed(self.range.end)?,
             Pull::Round => match self.drawn {
-                Drawn::Waits(_) => To::Place(Place::HALF),
+                Drawn::Waits(_) => {
+                    let middle = self.drawn_at(Place::HALF);
+                    let at = middle.max(self.range.start).min(self.range.end);
+                    To::Place(if at == middle {
+                        Place::HALF
+                    } else {
+                        self.place(at)
+                    })
+                }
                 Drawn::Between => {
                     let notches = self.notches();
                     let next = notches.iter().find(|n| n.0 > self.at);

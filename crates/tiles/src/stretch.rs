@@ -5,7 +5,6 @@ use std::ops::Range;
 use super::act::Between;
 use super::desktop::Desktop;
 use super::divider::{Divider, Divides, Drawn, ROUNDED, Still};
-use super::layout::has_room;
 use super::measures::Measures;
 use super::page::Home;
 use super::picture::{Bar, Placed, bar, gaps};
@@ -154,8 +153,8 @@ impl<P: Home> Stretch<'_, P> {
         }
     }
 
-    /// The bar of the page that waits next to `run` on `side`, where both it and the page beside it
-    /// would have the smallest size with the line in the middle.
+    /// The bar of the page that waits next to `run` on `side`, where there is a place for the line
+    /// at which it and the page beside it would both stand.
     fn waits(&self, run: &Run, body: Rect, side: Side, around: [bool; 2]) -> Option<Divider<P>> {
         let axis = self.axis;
         let last = run.count() - 1;
@@ -181,10 +180,9 @@ impl<P: Home> Stretch<'_, P> {
         if second == 0 || second == self.pages.len() {
             return None;
         }
-        let middle = room.start + Place::HALF.along(room.end - room.start);
-        let rect = body.part(axis, sides.start, sides.end);
-        let tight = self.m.tight.length(axis);
-        has_room(rect, axis, middle, self.m.divider, tight).then(|| {
+        // What `stands` asks of a put line.
+        let least = self.m.tight.length(axis) - ROUNDED;
+        (sides.start + least + self.m.divider + least <= sides.end).then(|| {
             bar(Bar {
                 axis,
                 waits: side,

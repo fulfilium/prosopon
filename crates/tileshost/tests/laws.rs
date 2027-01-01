@@ -203,6 +203,66 @@ fn lines(desktop: &Desk) -> [serde_json::Value; 2] {
     [saved["tree"].clone(), saved["habits"].clone()]
 }
 
+/// The smallest case `fill_and_show_more_are_steps` found. The list and the letter fit one above the other only with
+/// the pixel that the picture allows, and not with the line in the middle: the bar of the other two windows takes room
+/// from the letter's side.
+#[test]
+fn a_page_that_was_filled_offers_its_list_back_in_a_small_window() {
+    let (tall, small) = (page::size(200, 604), page::size(200, 383));
+    let go = |desktop: Desk, from, to| {
+        let spot = tiles::spot(&desktop, &from, tall, &page::M);
+        act(desktop, Act::Go { from, to, spot })
+    };
+    let letter = Pg::Letter(1);
+    let mut desktop = go(tiles::Desktop::new(&letter), letter, Pg::Mail);
+    for (from, to) in [
+        (letter, Pg::Letter(0)),
+        (Pg::Letter(0), Pg::Todos),
+        (Pg::Todos, letter),
+    ] {
+        desktop = go(desktop, from, to);
+    }
+    // On a taller screen the person puts the line between the list and the letter.
+    let drawn = picture(&desktop, tall, &page::M);
+    let line = drawn
+        .lines
+        .iter()
+        .find(|l| matches!(l.line, tiles::Between::Pages { .. }));
+    let put = line
+        .and_then(|l| l.pulled(Pull::To(Px(305))))
+        .expect("the list waits behind its bar");
+    let rules = Rules {
+        measures: page::M,
+        tap: Px(44),
+        keep: 8,
+    };
+    let mut stage = Stage::new(act(desktop, put), small, rules);
+    let pages = |stage: &Stage<Pg>| -> Vec<usize> {
+        stage
+            .drawing()
+            .windows
+            .iter()
+            .map(|w| w.pages.len())
+            .collect()
+    };
+    let fill = |stage: &Stage<Pg>| stage.standing(among, |page| format!("{page:?}")).fill;
+    assert_eq!(
+        (stage.desktop().windows().count(), pages(&stage)),
+        (3, vec![2])
+    );
+
+    let Filling::Fill { press } = fill(&stage) else {
+        panic!("{:?}", fill(&stage))
+    };
+    stage.pressed(&press);
+    assert_eq!(pages(&stage), [1]);
+    let Filling::Show { press } = fill(&stage) else {
+        panic!("{:?}", fill(&stage))
+    };
+    stage.pressed(&press);
+    assert_eq!(pages(&stage), [2]);
+}
+
 proptest! {
     // The screen no `Point` names is one case in ten, which a long run rejects more often than the default allows.
     #![proptest_config(ProptestConfig { max_global_rejects: 1 << 20, ..ProptestConfig::default() })]

@@ -200,13 +200,19 @@ pub(crate) fn bar<P>(bar: Bar<'_, P>) -> Divider<P> {
         Side::First => bar.room.start,
         Side::Second => bar.room.end,
     };
+    let mut range = bar.sides.start + tight + before..bar.sides.end - tight - after;
+    // Only the pixel that `ROUNDED` allows is left: each side misses half of it.
+    if range.start > range.end {
+        let between = Px(range.start.0.midpoint(range.end.0));
+        range = between..between;
+    }
     Divider {
         rect: whole(Size { w: Px(0), h: Px(0) }),
         axis: bar.axis,
         line: bar.line,
         drawn: Drawn::Waits(bar.waits),
         at,
-        range: bar.sides.start + tight + before..bar.sides.end - tight - after,
+        range,
         room: bar.room,
         still: bar.still,
         gaps: gaps(bar.m, bar.axis),
