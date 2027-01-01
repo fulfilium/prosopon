@@ -137,10 +137,7 @@ impl Program for Dial {
                     "dials",
                     row([
                         ("dial", dial("dial", *marks, "For show")),
-                        (
-                            "clock",
-                            dial("clock", Marks(Marks::MOST), "A clock"),
-                        ),
+                        ("clock", dial("clock", Marks(Marks::MOST), "A clock")),
                         ("rest", dial("rest", *marks, "At rest")),
                     ]),
                 ),
