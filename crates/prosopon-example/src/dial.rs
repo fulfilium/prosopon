@@ -1,5 +1,6 @@
 //! The Dial page: a ring of marks and a hand that goes round it, a picture that this module draws at each frame of the
-//! screen. The page shows it twice, for show with the marks the person chooses, and as a clock with a mark a second. The
+//! screen. The page shows it three times: for show with the marks the person chooses, as a clock with a mark a second,
+//! and with the hand at rest, which reads no time and so is drawn again only when what it is made from changes. The
 //! page's script gives it the time and the colours of the look (`web/src/example/main.ts`), and
 //! `web/src/prosopon/canvas.ts` puts the fills on the page.
 
@@ -139,8 +140,9 @@ impl Program for Dial {
                         ("dial", dial("dial", *marks, "For show")),
                         (
                             "clock",
-                            dial("clock", Marks(Marks::MOST), "A mark a second"),
+                            dial("clock", Marks(Marks::MOST), "A clock"),
                         ),
+                        ("rest", dial("rest", *marks, "At rest")),
                     ]),
                 ),
                 ("marks", label(marks.words())),

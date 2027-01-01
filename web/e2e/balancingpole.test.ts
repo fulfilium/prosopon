@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { PHONE, SHOTS, suite } from "../harness/harness";
 import { serve } from "./apps";
+import { countsDraws, draws, framesAsked } from "./draws";
 
 const phone = await suite("balancingpole", PHONE);
 const BASE = await serve("balancingpole");
@@ -67,4 +68,21 @@ phone.scene("a pole that is pushed over falls, says so, and stands again", async
   await shot("again");
   await phone.page.viewport(1280, 800);
   await shot("desk");
+});
+
+phone.scene("a pole off the screen is not drawn, and the reading moves for a person who asked for less motion", async () => {
+  await countsDraws(phone.page);
+  await phone.page.viewport(...PHONE);
+  await phone.page.readerMedia("light", "reduce");
+  await phone.page.navigate(BASE);
+  const pole = draws(".pole canvas");
+  await phone.page.waitFor(`${pole} > 10`);
+  await phone.page.evaluate(`document.querySelector(".pole").style.transform = "translateY(300vh)"; true`);
+  await wait(300);
+  const [drawn, frames] = [await phone.page.evaluate<number>(pole), await phone.page.evaluate<number>(framesAsked)];
+  await wait(300);
+  assert.equal(await phone.page.evaluate(pole), drawn);
+  assert.equal(await phone.page.evaluate(framesAsked), frames);
+  await phone.page.evaluate(`document.querySelector(".pole").style.transform = ""; true`);
+  await phone.page.waitFor(`${pole} > ${drawn}`);
 });

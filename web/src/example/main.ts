@@ -105,8 +105,13 @@ globalThis.fetch = (input, init) => {
   return Promise.resolve(new Response(input === OFFICE ? office.send(String(init?.body)) : office.get(input)))
 }
 
-// The Dial page's picture, given the time and the colours of the look.
-const drawn: canvas.Picture = ({ props, wide, high, now, ink }) => dial(props, now / 1000, wide, high, ink("--note"), ink("--act"))
+// The Dial page's pictures, given the time and the colours of the look. The one at rest reads no time, so it stands.
+const dialAt = (seconds: number, { props, wide, high, ink }: canvas.Seen): Uint32Array => dial(props, seconds, wide, high, ink("--note"), ink("--act"))
+const drawn: canvas.Picture = seen => dialAt(seen.now / 1000, seen)
+// Where its hand stands is no prop, so it is a cell, which the scenes set through `window.hand`.
+const hand = canvas.cell(0)
+Object.assign(window, { hand })
+const resting: canvas.Picture = seen => dialAt(seen.read(hand), seen)
 
 const asked = new URLSearchParams(location.search).get("page")
 const page = asked === "about" || asked === "lines" || asked === "dial" || asked === "films" || asked === "talk" || asked === "answers" ? asked : "example"
@@ -114,15 +119,15 @@ const page = asked === "about" || asked === "lines" || asked === "dial" || asked
 const kept = await device.open(asked === "tally" ? KEPT : `example-${asked === "desk" ? asked : page}-${PERSON}`)
 
 // The pages, by the name `?page=` gives. The About page only reads what the office answers, and its chrome is told the person's
-// time zone. The Lines page keeps its place in the address. The Dial page shows one picture twice: for show, and as
-// a clock, which is a reading. The Films page keeps its place in the address too.
+// time zone. The Lines page keeps its place in the address. The Dial page shows one picture three times: for show, as
+// a clock, which is a reading, and at rest. The Films page keeps its place in the address too.
 const PAGES = {
   example: { make: (flags: string) => new ExamplePage(flags), flags: () => JSON.stringify({ run: seed.drawn(), actor: PERSON, epoch: Date.now(), store: JSON.parse(office.frame()), device: kept.held, holder: "Office" }) },
   about: { make: (flags: string) => new AboutPage(flags), flags: () => JSON.stringify(-new Date().getTimezoneOffset()) },
   lines: { make: (flags: string) => new LinesPage(flags), flags: () => JSON.stringify({ hash: location.hash }), address: sources.address },
   dial: {
     make: (flags: string) => new DialPage(flags),
-    parts: canvas.parts({ dial: drawn, clock: { reading: drawn } }),
+    parts: canvas.parts({ dial: drawn, clock: { reading: drawn }, rest: resting }),
   },
   films: { make: (flags: string) => new FilmsPage(flags), flags: () => JSON.stringify({ hash: location.hash }), address: sources.address },
   talk: { make: (flags: string) => new TalkPage(flags), flags: () => JSON.stringify({ now: Date.now() }) },
