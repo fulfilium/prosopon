@@ -1885,13 +1885,25 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
 }
 
 /* As many names as stand in one row: a name that does not fit goes to a second one, which is not seen. It is clipped and
-   not hidden, so that a focus on such a name does not scroll the row to it. */
+   not hidden, so that a focus on such a name does not scroll the row to it. While the keyboard is among the names, the
+   rows that did not fit stand over the page, above the first, so what has the focus is seen. */
 .home-names {
   flex: 1;
   display: flex;
   flex-wrap: wrap;
   height: var(--tap);
   overflow: clip;
+}
+
+.home-names:has(:focus-visible) {
+  position: relative;
+  z-index: var(--z-foot);
+  flex-wrap: wrap-reverse;
+  overflow: visible;
+}
+
+.home-names:has(:focus-visible) > * {
+  background: var(--sheet);
 }
 
 .home-button,
