@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use tiles::{Address, Px, Saved, Size};
-use tileshost::{Rules, Stage};
+use tileshost::{Rules, Stage, Standing};
 
 use crate::{Around, Mention, Page, Todo, seed};
 
@@ -83,6 +83,16 @@ impl Desk {
             desktop: self.stage.saved(),
             todos: self.todos.clone(),
         })
+    }
+
+    /// Where the page in focus stands.
+    #[must_use]
+    pub fn standing(&self) -> Standing {
+        let all = |list: &Page| match list {
+            Page::List => (0..).take(self.todos.len()).map(Page::Todo).collect(),
+            Page::Todo(_) => Vec::new(),
+        };
+        self.stage.standing(all, |page| name(&self.todos, *page))
     }
 
     /// What the page at `address` is called over its window.

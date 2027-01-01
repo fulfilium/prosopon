@@ -1,10 +1,13 @@
 // What both pages of the tiles example do with their desk: the host of `prosopon/tiles.ts`, the desktop's address in the
 // URL's fragment, the desktop kept on the device, and each page a program in an element of its own.
 
+import effects from "../prosopon/effects"
 import type host from "../prosopon/host"
 import plain from "../prosopon/plain"
 import tiles from "../prosopon/tiles"
 import type program from "../prosopon/program"
+import { BarPage } from "./tiles.js"
+import type { Does } from "./tiles.js"
 
 // Every link is a fragment, and so is the address of a desktop.
 export const address = (hash: string): string => decodeURIComponent(hash.slice(1)) || "/"
@@ -109,5 +112,30 @@ export const desktop = async <L>(of: {
     fragment: address,
     words: { names: "Where this is", close: name => `Close ${name}`, line: "Resize the windows" },
   })
-  return { host, changed, hear, arrive: () => host.arrive(false) }
+  // The line at the bottom, and Home where there are applications to choose among: a program of its own in `#bar`.
+  // `asks` performs what the application itself can do with the page in focus. A press on the desktop is the host's.
+  const bar = (desk: { beside(): string }, asks: (does: Exclude<Does, { readonly type: "Press" }>) => Promise<void> | void): HTMLElement => {
+    const root = document.getElementById("bar")
+    if (root === null) throw new Error("the page has no #bar")
+    plain.mount({
+      page: "bar",
+      root,
+      make: flags => new BarPage(flags),
+      flags: () => desk.beside(),
+      surroundings: { input: () => ({ type: "Context", ...JSON.parse(desk.beside()) }), hear: [hear] },
+      ports: {
+        post: async (_, body) => {
+          const does = body as Does
+          if (does.type === "Press") host.press(does.press)
+          else {
+            await asks(does)
+            changed()
+          }
+          return effects.done(null)
+        },
+      },
+    })
+    return root
+  }
+  return { host, changed, hear, bar, arrive: () => host.arrive(false) }
 }

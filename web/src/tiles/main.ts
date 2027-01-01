@@ -9,14 +9,11 @@ import plain from "../prosopon/plain"
 import tiles from "../prosopon/tiles"
 import toast from "../prosopon/toast"
 import { address, desktop } from "./desktop"
-import init, { BarPage, CalendarPage, Desk, InboxPage, MailPage, SecretaryPage, SettingsPage, TodosPage, running_kept } from "./tiles.js"
-import type { Does, Leaf } from "./tiles.js"
+import init, { CalendarPage, Desk, InboxPage, MailPage, SecretaryPage, SettingsPage, TodosPage, running_kept } from "./tiles.js"
+import type { Leaf } from "./tiles.js"
 
 // What a person typed and did not send is kept on this device as the pages' own facts.
 const [kept] = await Promise.all([device.open("prosopon-tiles"), init({ module_or_path: new URL("./tiles_bg.wasm", import.meta.url) })])
-
-const bar = document.getElementById("bar")
-if (bar === null) throw new Error("the page has no #bar")
 
 // `open(page, e)` for each link followed in `on`.
 const links = (on: HTMLElement, open: (page: string, e: Event) => void): void =>
@@ -36,15 +33,9 @@ window.addEventListener("online", () => notices.aside("Back online."))
 const KEPT = "prosopon-tiles"
 const desk = new Desk(localStorage.getItem(KEPT) ?? undefined)
 
-// A press on a button of a page or of the bar, which the desk performs.
-const post = async (path: string, body: unknown): Promise<ReturnType<typeof effects.done>> => {
-  if (path === "/story") desk.asked(JSON.stringify(body))
-  else {
-    const does = body as Does
-    if (does.type === "Done") desk.done(does.todo)
-    else if (does.type === "Home") host.press({ type: "Home" })
-    else await host.step(() => JSON.parse(does.type === "Ask" ? desk.ask() : desk.take_out()))
-  }
+// A press on a button of a page, which the desk performs.
+const post = async (_: string, body: unknown): Promise<ReturnType<typeof effects.done>> => {
+  desk.asked(JSON.stringify(body))
   changed()
   return effects.done(null)
 }
@@ -60,7 +51,7 @@ const APPLICATIONS = {
   Settings: { Page: SettingsPage, around: beside },
 } as const
 
-const { host, changed, hear, arrive } = await desktop<Leaf>({
+const { host, changed, bar, arrive } = await desktop<Leaf>({
   desk,
   key: KEPT,
   running_kept,
@@ -81,15 +72,11 @@ const { host, changed, hear, arrive } = await desktop<Leaf>({
   },
 })
 
-plain.mount({
-  page: "bar",
-  root: bar,
-  make: flags => new BarPage(flags),
-  flags: () => desk.beside(),
-  surroundings: { input: () => ({ type: "Context", ...JSON.parse(desk.beside()) }), hear: [hear] },
-  ports: { post },
+const line = bar(desk, async does => {
+  if (does.type === "Done") desk.done(does.todo)
+  else await host.step(() => JSON.parse(desk.ask()))
 })
-links(bar, (page, e) => {
+links(line, (page, e) => {
   if (tiles.elsewhere(e)) return
   e.preventDefault()
   host.open(page)

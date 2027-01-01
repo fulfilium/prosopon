@@ -33,6 +33,7 @@ const open = async (address: string): Promise<void> => {
 
 // A todo, the letter it came from, that letter's event, and the talk about the todo.
 const [TODO, LETTER, EVENT] = ["Book the ferry to the island", "Winter ferry times", "First ferry"];
+const [SECOND, THIRD] = ["Return the borrowed telescope", "Choose a colour for the shed door"];
 const TALK = `About: ${TODO}`;
 const ASKED = "/secretary/talk/todo-0";
 // The field of a talk, and the lines a person wrote there.
@@ -43,6 +44,9 @@ const focused = `document.querySelector("#view [aria-current]").textContent`;
 const shows = (...titles: readonly string[]): Promise<void> =>
   app.page.waitFor(`JSON.stringify([...document.querySelectorAll("#view h1")].map((h) => h.textContent)) === ${JSON.stringify(JSON.stringify(titles))}`);
 const press = (words: string): Promise<void> => app.page.clickText("a[href], button", words);
+// A press on a button of the line at the bottom, by the name a screen reader says.
+const line = (name: string): string => `#bar button[aria-label="${name}"]`;
+const act = (name: string): Promise<void> => app.page.click(line(name));
 // A press on the row of a list, or on a mention, which begins with `words` and may end in a mark.
 const follow = (words: string): Promise<unknown> =>
   app.page.evaluate(`[...document.querySelectorAll(".prosopon-tile a")].find((a) => a.textContent.startsWith(${JSON.stringify(words)})).click(); true`);
@@ -135,12 +139,30 @@ for (const [width, height] of [[412, 860], [1440, 860]] as const) {
     await open("/todos/");
     await follow(TODO);
     await seen(TODO, "Todos", TODO);
+    // ↓ turns the thing, adds no entry, and stays under the finger. ‹ shows the list.
+    await app.page.waitFor(`document.querySelector('${line("Next")}') !== null`);
+    // The middle of the button, which a press that still shrinks it leaves where it is.
+    const middle = async (): Promise<readonly number[]> => {
+      const r = await rect(line("Next"));
+      return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
+    };
+    const [under, deep] = [await middle(), await entries()];
+    await act("Next");
+    await seen(SECOND, "Todos", SECOND);
+    await act("Next");
+    await seen(THIRD, "Todos", THIRD);
+    assert.deepEqual([await middle(), await entries()], [under, deep]);
+    await act("Up to Todos");
+    // At 412 px the list stands alone, so nothing beside it is there to turn. At 1440 px the thing is still in sight.
+    await app.page.waitFor(`(document.querySelector('${line("Next")}') === null) === (innerWidth <= 860)`);
+    await follow(TODO);
+    await seen(TODO, "Todos", TODO);
     await follow("The mail it came from");
     await seen(LETTER, TODO, LETTER);
     await follow("The todo it became");
     await seen(TODO, TODO, LETTER);
     assert.equal(await windows(), 2, "the todo that was open is gone to, and nothing piles up");
-    await press("Ask");
+    await act("Ask");
     await seen(TALK, TODO, TALK);
     assert.equal(await windows(), 3, "a window that begins at the talk, without the secretary's list");
     await press("Move it to next week");
@@ -149,7 +171,7 @@ for (const [width, height] of [[412, 860], [1440, 860]] as const) {
     await follow(TODO);
     await seen(TODO, TODO, TALK);
     assert.match(await words(TODO), /Next week/);
-    await press("Take out");
+    await act("Take out");
     await seen(TODO, "Todos", TODO);
     assert.equal(await windows(), 4, "the list and the todo each have a window");
     await close(TODO);
@@ -185,16 +207,19 @@ for (const [width, height] of [[412, 860], [1440, 860]] as const) {
 }
 
 for (const [width, height] of [[412, 860], [1440, 860]] as const) {
-  app.scene(`at ${width} px one application alone has no bar, and its list leads to a todo and back`, async () => {
+  app.scene(`at ${width} px one application alone has the line and no Home, and its list leads to a todo and back`, async () => {
     await app.page.viewport(width, height);
     await app.page.navigate("about:blank");
     await app.page.forget(new URL(BASE).origin);
     await app.page.navigate(`${BASE}alone.html`, DRAWN);
     await shows("Todos");
     assert.equal(await app.page.evaluate(`document.querySelector("#view .prosopon-names").textContent`), "Todos");
-    assert.equal(await app.page.evaluate(`document.getElementById("bar")`), null);
+    // The line is there, with nothing to go up to and no Home.
+    await app.page.waitFor(`document.querySelector("#bar .prosopon-bottom") !== null`);
+    assert.equal(await app.page.evaluate(`document.querySelector("#bar button")`), null);
     await follow(TODO);
     await shows(...(width > 860 ? ["Todos", TODO] : [TODO]));
+    await app.page.waitFor(`document.querySelector('${line("Up to Todos")}') !== null`);
     await go("back");
     await shows("Todos");
     await app.page.viewport(...WIDE);
@@ -324,7 +349,7 @@ const typed = (): Promise<string> => app.page.evaluate<string>(`document.querySe
 const mention = (): Promise<unknown> =>
   app.page.evaluate(`[...document.querySelectorAll(".prosopon-tile a")].find((a) => a.textContent.startsWith(${JSON.stringify(TODO)}) && a.closest(".prosopon-tile").querySelector("textarea") !== null).click(); true`);
 // The bar offers a todo's buttons once the desktop with that todo in focus is kept, which a reload at a bare address needs.
-const keptOnTodo = (): Promise<void> => app.page.waitFor(`[...document.querySelectorAll("#bar button")].some((b) => b.textContent === "Done")`);
+const keptOnTodo = (): Promise<void> => app.page.waitFor(`document.querySelector('${line("Done")}') !== null`);
 // The pages whose code the example is not to get, as with no connection.
 const unreachable = (...pages: readonly string[]): Promise<unknown> => app.page.evaluate(`globalThis.unreachable = ${JSON.stringify(pages)}; true`);
 const UNLOADED = "This page could not be loaded.";

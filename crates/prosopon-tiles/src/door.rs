@@ -143,13 +143,20 @@ impl Desk {
     pub fn ask(&mut self) -> Result<String, JsError> {
         written(&self.0.ask())
     }
+}
 
-    /// A `Step | null` out.
+#[wasm_bindgen]
+impl TodosDesk {
+    /// What the bar of one application alone is told.
     ///
     /// # Errors
     /// Never: it is plain data.
-    pub fn take_out(&mut self) -> Result<String, JsError> {
-        written(&self.0.take_out())
+    pub fn beside(&self) -> Result<String, JsError> {
+        written(&crate::desk::Beside {
+            line: self.0.standing(),
+            acts: Vec::new(),
+            homes: crate::desk::Homes::Alone,
+        })
     }
 }
 

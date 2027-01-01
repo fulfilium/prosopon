@@ -1,27 +1,37 @@
-//! Home, and what can be done with the page in focus, which stands where the line at the bottom will (`docs/windows.md`,
-//! step 3).
+//! The line at the bottom and Home (`docs/windows.md`, "The parts").
 
-use components::{Fold, Go, button, home, row};
+use components::{Above, Can, Fold, Keyboard, Offers, Pressed, Verb, home, offers};
 use prosopon::Never;
 use serde::Serialize;
 use viewtree::asks::Handle;
 use viewtree::host::Hosted;
-use viewtree::{Node, Program};
+use viewtree::node::el;
+use viewtree::{Node, Program, Stroke, Tag};
 
-use tileshost::Front;
+use tileshost::{Front, Press};
 
-use crate::desk::{Act, Beside};
+use crate::desk::{Act, Beside, Homes};
 use crate::views::Sent;
 
+const DONE: Verb = Verb::new("Done", &[Stroke::Char('d')]);
+const NOT_DONE: Verb = Verb::new("Not done", &[Stroke::Char('d')]);
+const ASK: Verb = Verb::new("Ask", &[Stroke::Char('a')]);
+
 pub struct Bar;
+
+#[derive(Debug, Clone)]
+pub struct Model {
+    beside: Beside,
+    keys: Keyboard,
+}
 
 #[derive(Debug, Clone)]
 pub enum Msg {
     Beside(Beside),
     Done(u8),
     Ask,
-    TakeOut,
-    Home,
+    Press(Press),
+    Keys(Pressed<Msg>),
     Sent,
 }
 
@@ -33,9 +43,10 @@ pub enum Does {
         todo: u8,
     },
     Ask,
-    TakeOut,
-    /// A press on Home's button.
-    Home,
+    /// A press on the desktop, which the host takes to its circuit.
+    Press {
+        press: Press,
+    },
 }
 
 type Effect = prosopon::Effect<Sent, Does, Never>;
@@ -48,8 +59,19 @@ fn post(body: Does) -> Vec<Effect> {
     }]
 }
 
+/// What the application can do with the page in focus.
+fn own(acts: &[Act]) -> Offers<Msg> {
+    acts.iter().fold(Offers::default(), |all, act| {
+        all.then(match act {
+            Act::Done { todo, done: false } => offers![DONE => Can::now(Msg::Done(*todo))],
+            Act::Done { todo, done: true } => offers![NOT_DONE => Can::now(Msg::Done(*todo))],
+            Act::Ask => offers![ASK => Can::now(Msg::Ask)],
+        })
+    })
+}
+
 impl Program for Bar {
-    type Model = Beside;
+    type Model = Model;
     type Msg = Msg;
     type Effect = Effect;
     /// What it is told first, so it has its height before the windows are given their room.
@@ -57,48 +79,52 @@ impl Program for Bar {
     type Slot = prosopon::Slot<Never, Sent, Never>;
     type Sub = viewtree::node::Never;
 
-    fn init(beside: Beside) -> (Beside, Vec<Effect>) {
-        (beside, Vec::new())
+    fn init(beside: Beside) -> (Model, Vec<Effect>) {
+        let keys = Keyboard::default();
+        (Model { beside, keys }, Vec::new())
     }
 
-    fn update(model: &mut Beside, msg: Msg) -> Vec<Effect> {
+    fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {
         match msg {
-            Msg::Beside(beside) => *model = beside,
+            Msg::Beside(beside) => model.beside = beside,
             Msg::Done(todo) => return post(Does::Done { todo }),
             Msg::Ask => return post(Does::Ask),
-            Msg::TakeOut => return post(Does::TakeOut),
-            Msg::Home => return post(Does::Home),
+            Msg::Press(press) => return post(Does::Press { press }),
+            Msg::Keys(pressed) => {
+                if let Some(msg) = model.keys.heard(pressed) {
+                    return Self::update(model, msg);
+                }
+            }
             Msg::Sent => {}
         }
         Vec::new()
     }
 
-    fn view(model: &Beside) -> Node<Msg> {
-        let acts = model.acts.iter().map(|act| match act {
-            Act::Done { todo, done } => {
-                let words = if *done { "Not done" } else { "Done" };
-                ("done", button(words, Go::Act(Msg::Done(*todo))))
-            }
-            Act::Ask => ("ask", button("Ask", Go::Act(Msg::Ask))),
-            Act::TakeOut => ("out", button("Take out", Go::Act(Msg::TakeOut))),
-        });
-        let over = match model.front {
-            Front::Windows => Fold::Shut,
-            Front::Home => Fold::Open,
+    fn view(model: &Model) -> Node<Msg> {
+        let Beside { line, acts, homes } = &model.beside;
+        let offers = own(acts).then(line.offers(Msg::Press));
+        let above = match homes {
+            Homes::Alone => Above::Nothing,
+            Homes::Among { .. } => Above::Home,
         };
-        components::column([
-            ("acts", row(acts)),
-            (
-                "home",
-                home(
-                    "Applications",
-                    &model.applications,
-                    &model.open,
-                    over,
-                    Msg::Home,
-                ),
-            ),
-        ])
+        model.keys.with_sheet(offers, Msg::Keys, |keys| {
+            let home = match homes {
+                Homes::Alone => None,
+                Homes::Among {
+                    applications,
+                    open,
+                    front,
+                } => {
+                    let over = match front {
+                        Front::Windows => Fold::Shut,
+                        Front::Home => Fold::Open,
+                    };
+                    let press = Msg::Press(Press::Home);
+                    Some(home("Applications", applications, open, over, press))
+                }
+            };
+            el(Tag::Div).child(line.line(keys, above)).child(home)
+        })
     }
 }
 

@@ -4,7 +4,7 @@ use components::{Application, Count, Listed, Opened, Panel};
 use prosopon_todos::{Page as TodoPage, RULES};
 use serde::{Deserialize, Serialize};
 use tiles::{Address, Saved, application, named};
-use tileshost::{Front, Press, Stage, Step};
+use tileshost::{Front, Press, Stage, Standing, Step};
 
 use crate::apps::{
     calendar::Calendar, inbox::Inbox, mail::Mail, secretary::Secretary, settings::Settings,
@@ -13,27 +13,35 @@ use crate::screen::Screen;
 use crate::story::{About, BRIEF, CARDS, DAYS, LETTERS, SETTINGS, Story, event_of};
 use crate::views::{Around, Asked};
 
-/// What the bar and Home are told: the applications with a few of their things, the pages that are open, whether Home
-/// stands over the windows, and what can be done with the page in focus.
+/// What the bar is told: where the page in focus stands, what the application can do with it, and Home.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, prodrome_json::FromJson)]
 pub struct Beside {
-    /// The applications, in the order of the bar.
-    pub applications: Vec<Application>,
-    /// Every page that stands on the desktop, in sight or not.
-    pub open: Vec<Opened>,
-    pub front: Front,
+    pub line: Standing,
     pub acts: Vec<Act>,
+    pub homes: Homes,
 }
 
-/// One thing the person can do with the page in focus.
+/// Home, which a desktop of one application has none of.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, prodrome_json::FromJson)]
+#[serde(tag = "type")]
+pub enum Homes {
+    Alone,
+    Among {
+        /// The applications, in the order of the bar.
+        applications: Vec<Application>,
+        /// Every page that stands on the desktop, in sight or not.
+        open: Vec<Opened>,
+        front: Front,
+    },
+}
+
+/// One thing the application can do with the page in focus.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, prodrome_json::FromJson)]
 pub enum Act {
     /// Done, or not done where it is already.
     Done { todo: u8, done: bool },
     /// The talk about it, which is a mention: a window that begins at the talk.
     Ask,
-    /// Its window is taken apart at it.
-    TakeOut,
 }
 
 /// The applications, in the order of the bar.
@@ -168,7 +176,7 @@ impl Desk {
         }
     }
 
-    /// What the bar and Home are told.
+    /// What the bar is told.
     #[must_use]
     pub fn beside(&self) -> Beside {
         let open = self.open().into_iter().filter_map(|address| {
@@ -176,18 +184,65 @@ impl Desk {
             let page = self.listed(&address);
             Some(Opened { under, page })
         });
+        let applications = applications().into_iter().map(|(name, root)| Application {
+            name: name.into(),
+            href: href(&root.print()),
+            panel: self.panel(&root),
+        });
         Beside {
-            applications: applications()
-                .into_iter()
-                .map(|(name, root)| Application {
-                    name: name.into(),
-                    href: href(&root.print()),
-                    panel: self.panel(&root),
-                })
-                .collect(),
-            open: open.collect(),
-            front: self.stage.front(),
+            line: self
+                .stage
+                .standing(|list| self.things(list), |page| self.name(&page.print())),
             acts: self.acts(),
+            homes: Homes::Among {
+                applications: applications.collect(),
+                open: open.collect(),
+                front: self.stage.front(),
+            },
+        }
+    }
+
+    /// The things of a list, in the order it shows them; none of a page that is no list.
+    fn things(&self, list: &Screen) -> Vec<Screen> {
+        let story = &self.story;
+        match list {
+            Screen::Todos(TodoPage::List) => (0..)
+                .take(story.todos.len())
+                .map(|n| TodoPage::Todo(n).into())
+                .collect(),
+            Screen::Inbox(Inbox::List) => (0..)
+                .take(CARDS.len())
+                .map(|n| Inbox::Card(n).into())
+                .collect(),
+            Screen::Mail(Mail::List) => (0..)
+                .take(LETTERS.len())
+                .map(|n| Mail::Letter(n).into())
+                .collect(),
+            Screen::Calendar(Calendar::Days) => (0..)
+                .take(DAYS.len())
+                .map(|d| Calendar::Day(d).into())
+                .collect(),
+            Screen::Calendar(Calendar::Day(d)) => (0..)
+                .take(DAYS.get(usize::from(*d)).map_or(0, |day| day.1.len()))
+                .map(|e| Calendar::Event(*d, e).into())
+                .collect(),
+            Screen::Secretary(Secretary::List) => std::iter::once(Secretary::Brief.into())
+                .chain(story.talks.iter().map(|t| Secretary::Talk(t.about).into()))
+                .collect(),
+            Screen::Secretary(Secretary::Brief) => (0..)
+                .take(BRIEF.len())
+                .map(|n| Secretary::Part(n).into())
+                .collect(),
+            Screen::Settings(Settings::List) => (0..)
+                .take(SETTINGS.len())
+                .map(|n| Settings::One(n).into())
+                .collect(),
+            Screen::Todos(TodoPage::Todo(_))
+            | Screen::Inbox(Inbox::Card(_))
+            | Screen::Mail(Mail::Letter(_))
+            | Screen::Calendar(Calendar::Event(..))
+            | Screen::Secretary(Secretary::Part(_) | Secretary::Talk(_))
+            | Screen::Settings(Settings::One(_)) => Vec::new(),
         }
     }
 
@@ -200,42 +255,23 @@ impl Desk {
 
     /// The few things of the application whose page is `root`, and how many there are.
     fn panel(&self, root: &Screen) -> Panel {
-        let story = &self.story;
-        let (count, things): (usize, Vec<Screen>) = match root {
-            Screen::Todos(_) => {
-                let undone = (0..).zip(&story.todos).filter(|(_, t)| !t.done);
-                let undone = undone.map(|(n, _)| TodoPage::Todo(n).into()).collect();
-                (story.todos.len(), undone)
+        if let Screen::Settings(_) = root {
+            return Panel::None;
+        }
+        let things = self.things(root);
+        let count = things.len();
+        // Of the todos, the few are those still to do.
+        let undone = |page: &Screen| match page {
+            Screen::Todos(TodoPage::Todo(n)) => {
+                let todo = self.story.todos.get(usize::from(*n));
+                todo.is_some_and(|todo| !todo.done)
             }
-            Screen::Inbox(_) => (
-                CARDS.len(),
-                (0..)
-                    .take(CARDS.len())
-                    .map(|n| Inbox::Card(n).into())
-                    .collect(),
-            ),
-            Screen::Mail(_) => (
-                LETTERS.len(),
-                (0..)
-                    .take(LETTERS.len())
-                    .map(|n| Mail::Letter(n).into())
-                    .collect(),
-            ),
-            Screen::Calendar(_) => (
-                DAYS.len(),
-                (0..)
-                    .take(DAYS.len())
-                    .map(|d| Calendar::Day(d).into())
-                    .collect(),
-            ),
-            Screen::Secretary(_) => {
-                let talks = story.talks.iter().map(|t| Secretary::Talk(t.about).into());
-                let all: Vec<Screen> = std::iter::once(Secretary::Brief.into())
-                    .chain(talks)
-                    .collect();
-                (all.len(), all)
-            }
-            Screen::Settings(_) => return Panel::None,
+            Screen::Todos(TodoPage::List)
+            | Screen::Inbox(_)
+            | Screen::Mail(_)
+            | Screen::Calendar(_)
+            | Screen::Secretary(_)
+            | Screen::Settings(_) => true,
         };
         Panel::Things {
             count: Count {
@@ -244,6 +280,7 @@ impl Desk {
             },
             things: things
                 .into_iter()
+                .filter(undone)
                 .take(2)
                 .map(|page| self.listed(&page.print()))
                 .collect(),
@@ -267,7 +304,6 @@ impl Desk {
     }
 
     fn acts(&self) -> Vec<Act> {
-        let focus = self.stage.desktop().focused();
         let about = self.about();
         let done = match about {
             Some(About::Todo(n)) => self.story.todos.get(usize::from(n)).map(|todo| Act::Done {
@@ -276,14 +312,7 @@ impl Desk {
             }),
             Some(About::Letter(_) | About::Event(..) | About::Card(_)) | None => None,
         };
-        let ask = about.map(|_| Act::Ask);
-        // Taking apart moves the desktop only where the page is below the one its window begins at.
-        let out = self
-            .stage
-            .clone()
-            .pressed(&take_out(focus))
-            .map(|_| Act::TakeOut);
-        done.into_iter().chain(ask).chain(out).collect()
+        done.into_iter().chain(about.map(|_| Act::Ask)).collect()
     }
 
     /// The press on "Ask": from the page in focus to its talk, as a mention leads.
@@ -291,12 +320,6 @@ impl Desk {
         let from = self.stage.desktop().focused().print();
         let to = named(&Secretary::Talk(self.about()?));
         self.stage.pressed(&Press::Go { from, to })
-    }
-
-    /// The press on "Take out": the page in focus takes a window of its own.
-    pub fn take_out(&mut self) -> Option<Step> {
-        let focus = self.stage.desktop().focused().clone();
-        self.stage.pressed(&take_out(&focus))
     }
 
     /// What the page of a talk asks.
@@ -317,10 +340,6 @@ impl Desk {
 
 fn href(address: &str) -> String {
     format!("#{address}")
-}
-
-fn take_out(page: &Screen) -> Press {
-    Press::TakeOut { page: page.print() }
 }
 
 #[cfg(test)]
@@ -347,7 +366,7 @@ mod tests {
     /// The links of the bar and Home that have a dot, and all their links.
     fn links(desk: &Desk) -> (BTreeSet<String>, BTreeSet<String>) {
         let (mut marked, mut all) = (BTreeSet::new(), BTreeSet::new());
-        Bar::view(&desk.beside()).elements(&mut |_, e| {
+        Bar::view(&Bar::init(desk.beside()).0).elements(&mut |_, e| {
             if let Some((_, href)) = e.attrs.iter().find(|(a, _)| *a == Attr::Href) {
                 all.insert(href.clone());
                 if e.attrs.iter().any(|(a, _)| *a == Attr::Data("open")) {
