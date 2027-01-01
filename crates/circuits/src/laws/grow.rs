@@ -547,8 +547,17 @@ pub enum Calls {
     /// places.
     Copied,
     Kept,
-    /// As `Kept`, but this definition has something else in the place of one of its equations.
+    /// As `Kept`, but this definition has something else in the place of one of its equations, or gives other signals.
     Changed(usize),
+}
+
+impl Calls {
+    fn changes(self, which: usize) -> bool {
+        match self {
+            Calls::Changed(changed) => changed == which,
+            Calls::Copied | Calls::Kept => false,
+        }
+    }
 }
 
 /// The names of what a random definition gives of one place of each kind.
@@ -584,7 +593,22 @@ fn body<'p, S: Grows, C: Side>(
         tape,
     };
     growth.steps(growth.left, sheet, &mut pools);
-    C::pool(&mut pools).picked(sheet, growth.tape)
+    let pool = C::pool(&mut pools);
+    let mut outputs = pool.picked(sheet, growth.tape);
+    if calls.changes(which) && gives_another(choices) {
+        let (one, many) = (
+            S::Value::shelf(&mut pool.one),
+            S::Value::shelf(&mut pool.many),
+        );
+        outputs.0 = one[growth.tape.below(one.len())];
+        outputs.3 = many[growth.tape.below(many.len())];
+    }
+    outputs
+}
+
+/// Whether the changed definition gives other signals that it has, its inputs among them, and keeps each of its equations.
+fn gives_another(choices: &[u32]) -> bool {
+    Tape { choices, at: 6 }.below(3) == 0
 }
 
 /// The definition `which` of a tape, on the clock `C`.
@@ -597,11 +621,8 @@ pub fn definition<S: Grows, C: Side>(
     let mut definition = Circuit::new(DEFINITIONS[which], names, |sheet, inputs| {
         body::<S, C>(choices, (clocks, calls), which, sheet, inputs)
     });
-    match calls {
-        Calls::Changed(changed) if changed == which => {
-            change(&mut definition, &mut Tape { choices, at: 7 });
-        }
-        Calls::Changed(_) | Calls::Kept | Calls::Copied => {}
+    if calls.changes(which) && !gives_another(choices) {
+        change(&mut definition, &mut Tape { choices, at: 7 });
     }
     definition
 }

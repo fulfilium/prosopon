@@ -11,7 +11,7 @@
 //! - [`define`] makes the body of a function a definition of the circuit, and each use of the function a call.
 //!   [`Sheet::call`] calls a circuit that is there already, and [`Sheet::call_each`] calls it at each of many places.
 //! - [`Circuit::written_out`] is the circuit with the equations of each definition in the place of its calls.
-//!   [`Circuit::replace`] puts another definition in the place of one.
+//!   [`Circuit::replace`] is the change that puts another definition in the place of one.
 //! - [`Circuit::opened`] is the circuit that also gives out each named value inside its calls.
 //! - [`Circuit::start`] runs a circuit, one tick at a time.
 //! - [`Circuit::compile`] gives a WebAssembly module that plays it, a block of ticks at a time.
@@ -19,8 +19,10 @@
 //! - Its [`Definition`] is it without the types of its ports, with its names, its calls and the equations of each.
 //! - [`Circuit::restart`] is the circuit that a truth starts again.
 //! - [`Definition::delay`] is the delay from one layer to another, and [`Circuit::work`] counts the operations of a tick.
+//! - [`Circuit::becomes`] is a [`Change`] to another circuit, which a run or a module makes between two ticks.
 //! - [`Circuit::same`] is which layers of a changed circuit are still the same.
 
+mod change;
 mod circuit;
 #[cfg(test)]
 mod laws;
@@ -36,6 +38,7 @@ mod store;
 mod text;
 pub mod wasm;
 
+pub use change::Change;
 pub use circuit::{Call, Circuit, ClockName, Definition, Face, Faces, Node, On, Single, Values};
 pub use layer::{All, At, Id, To};
 pub use readings::{Counted, Counts, Same};

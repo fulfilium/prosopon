@@ -193,7 +193,8 @@ fn another_power_is_heard_in_the_key_and_leaves_what_is_beside_it() {
             (key(p, [cos, sin, touch], felt, strike), ticks)
         },
     );
-    let new = old.replace(&power, &root);
+    let change = old.replace(&power.becomes(&root, [].into()));
+    let new = &change.circuit();
 
     let (mut sound, mut before, mut after) = (Runner::new(Sound), old.start(), new.start());
     let first = rust::STRIKES[0].0;
@@ -207,7 +208,7 @@ fn another_power_is_heard_in_the_key_and_leaves_what_is_beside_it() {
     }
     assert!(heard, "the call of the definition is changed");
 
-    let Same { old, new, layers } = old.same(&new);
+    let Same { old, new, layers } = old.same(new);
     let outputs =
         |circuit: &Circuit<Beside>| -> Vec<_> { circuit.outputs().map(|(id, _)| id).collect() };
     let kept: Vec<_> = outputs(&new)

@@ -38,6 +38,30 @@ where
     }
 }
 
+/// The class of each layer of two tables without calls whose inputs are the same, those of `new` after those of `old`. A
+/// class is called by its first layer. A layer that hears `part` hears the class of `heard(part)`, which stands no later.
+pub(crate) fn classes<S: Set>(
+    old: &[Node<S>],
+    new: &[Node<S>],
+    heard: impl Fn(Id) -> Id,
+) -> Vec<Id> {
+    let olds = old.len();
+    let moved = new.iter();
+    let moved = moved.map(|node| node.moved(&|part| Id(olds + part.0)));
+    let nodes: Vec<Node<S>> = old.iter().cloned().chain(moved).collect();
+    closed(&nodes, Id(0), || {
+        let mut firsts = HashMap::new();
+        let heard = &heard;
+        move |id: Id, node: &Node<S>, class: &dyn Fn(Id) -> Id| {
+            // The inputs are the first layers of a table, so two tables with the same faces have them at the same places.
+            let input = matches!(node.shape(), Shape::Input)
+                .then(|| id.0.checked_sub(olds).unwrap_or(id.0));
+            let node = node.moved(&|part| class(heard(part)));
+            *firsts.entry((input, node)).or_insert(id)
+        }
+    })
+}
+
 /// What the work asks of an operation.
 pub trait Counted {
     /// How many operations it takes in all of its places, which are `places`.
@@ -226,20 +250,7 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
     pub fn same(&self, new: &Self) -> Same<S, F> {
         let (old, new) = (self.written_out(), new.written_out());
         let olds = old.layers().count();
-        let moved = new.layers();
-        let moved = moved.map(|(_, node)| node.moved(&|part| Id(olds + part.0)));
-        let kept = old.layers().map(|(_, node)| node.clone());
-        let nodes: Vec<Node<S>> = kept.chain(moved).collect();
-        // A class is called by its first layer.
-        let classes = closed(&nodes, Id(0), || {
-            let mut firsts = HashMap::new();
-            move |id: Id, node: &Node<S>, heard: &dyn Fn(Id) -> Id| {
-                // The inputs are the first layers of a table, so two tables with the same faces have them at the same places.
-                let input = matches!(node.shape(), Shape::Input)
-                    .then(|| id.0.checked_sub(olds).unwrap_or(id.0));
-                *firsts.entry((input, node.moved(heard))).or_insert(id)
-            }
-        });
+        let classes = classes(&old.table.nodes, &new.table.nodes, |layer| layer);
         let of_new = classes[olds..].iter().enumerate();
         let layers = of_new
             .filter(|(_, class)| class.0 < olds)

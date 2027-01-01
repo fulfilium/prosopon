@@ -1,5 +1,6 @@
 //! The laws of the language on random circuits, for each random order of the ticks of their two clocks.
 
+mod changed;
 mod compiled;
 #[path = "../../tests/engine/mod.rs"]
 mod engine;
@@ -94,11 +95,25 @@ impl<S: Set> Heard<S> {
 
 /// The run at each tick of the order, with a row for each layer of the circuit written out. The inputs are those of `ports`.
 fn history<S: Grows>(circuit: &Circuit<S, Two<S>>, order: &[bool], ports: &[u32]) -> Vec<Heard<S>> {
+    history_changed(circuit, &[], order, ports)
+}
+
+/// The same of a run in which each of the changes is made before its tick.
+fn history_changed<S: Grows>(
+    circuit: &Circuit<S, Two<S>>,
+    changes: &[(usize, crate::change::Change<S, Two<S>>)],
+    order: &[bool],
+    ports: &[u32],
+) -> Vec<Heard<S>> {
     let (mut run, mut ports) = (circuit.start(), Tape::new(ports));
-    let circuit = circuit.written_out();
-    let ((sound_in, frame_in), (sound_out, frame_out)) = &circuit.ports;
+    let mut circuit = circuit.written_out();
     let (mut sound, mut frame) = (Runner::new(Sound), Runner::new(Frame));
-    let step = |of_frame: &bool| {
+    let step = |(tick, of_frame): (usize, &bool)| {
+        for (_, change) in changes.iter().filter(|(at, _)| *at == tick) {
+            run = change.run(&run);
+            circuit = change.new.written_out();
+        }
+        let ((sound_in, frame_in), (sound_out, frame_out)) = &circuit.ports;
         let port = ports.port::<S>();
         let (given, gave) = if *of_frame {
             let out = run.step(frame.tick(), port.clone());
@@ -120,7 +135,7 @@ fn history<S: Grows>(circuit: &Circuit<S, Two<S>>, order: &[bool], ports: &[u32]
                 .collect(),
         }
     };
-    order.iter().map(step).collect()
+    order.iter().enumerate().map(step).collect()
 }
 
 /// A circuit without calls, with a copy of a layer in the place of each use of it for which `repeated` holds, down through the
@@ -574,34 +589,21 @@ fn a_call_is_its_equations<S: Grows>(tape: &[u32], which: usize) -> Result<(), T
     let sound = |calls| grow::definition::<S, Sound>(tape, (2, calls), which);
     let frame = |calls| grow::definition::<S, Frame>(tape, (2, calls), which);
     let replaced = called
-        .replace(&sound(Calls::Kept), &sound(changed))
-        .replace(&frame(Calls::Kept), &frame(changed));
+        .replace(&sound(Calls::Kept).becomes(&sound(changed), [].into()))
+        .circuit()
+        .replace(&frame(Calls::Kept).becomes(&frame(changed), [].into()))
+        .circuit();
     prop_assert_eq!(replaced.definition, two(changed).definition);
     Ok(())
 }
 
-/// The circuit of a tape, and the same one with something else in the place of one equation: one of its own, or one of a
-/// definition that it calls, and then in each call of it. A circuit of inputs alone has no equation, and stays as it is.
+/// The circuit of a tape, and the same one with something else in the place of one equation.
 fn changed<S: Grows>(tape: &[u32]) -> (Circuit<S, Two<S>>, Circuit<S, Two<S>>) {
-    let old = grow::two::<S>(&mut Tape::new(tape), Calls::Kept);
-    let definitions = old.definition.all();
-    let called: Vec<usize> = (0..DEFINITIONS.len())
-        .filter(|which| {
-            definitions
-                .iter()
-                .any(|one| *one.name == *DEFINITIONS[*which])
-        })
-        .collect();
-    let mut rest = Tape::new(tape);
-    let mut new = grow::two::<S>(&mut rest, Calls::Kept);
-    match rest.below(4) {
-        0 if !called.is_empty() => {
-            let which = Calls::Changed(called[rest.below(called.len())]);
-            new = grow::two::<S>(&mut Tape::new(tape), which);
-        }
-        _ => grow::change(&mut new, &mut rest),
-    }
-    (old, new)
+    let changes = changed::forth::<S>(tape);
+    let [first, .., last] = &changes[..] else {
+        return (changes[0].old.clone(), changes[0].new.clone());
+    };
+    (first.old.clone(), last.new.clone())
 }
 
 /// What a strategy gives the runner next.
@@ -612,12 +614,12 @@ fn sample<T: Strategy>(runner: &mut TestRunner, strategy: &T) -> T::Value {
 
 /// How many of 500 circuits do what the laws are about: a choice goes both ways, a crossing brings a value and then
 /// another, a loop comes back to itself with a value that changes, one change leaves a delay the same and not another, a
-/// change of the inputs is heard in a delay or a crossing as soon as its delay says, and a definition with a state is called
-/// more than once, and is called at many places, and a layer hears a run of one place where another place hears a longer one.
+/// delay that hears a changed signal goes on, a change of the inputs is heard in a delay or a crossing as soon as its delay
+/// says, and a definition with a state is called more than once, and is called at many places, and a layer hears a run of one place where another place hears a longer one.
 fn the_random_circuits_branch_cross_loop_and_call<S: Grows>() {
     let mut runner = TestRunner::deterministic();
     let (mut branch, mut cross, mut back, mut split) = (0, 0, 0, 0);
-    let (mut late, mut twice, mut many, mut runs) = (0, 0, 0, 0);
+    let (mut late, mut twice, mut many, mut runs, mut through) = (0, 0, 0, 0, 0);
     for _ in 0..500 {
         let (tape, ports, others, order) = (
             sample(&mut runner, &choices(300)),
@@ -687,16 +689,18 @@ fn the_random_circuits_branch_cross_loop_and_call<S: Grows>() {
         let delays = alike.new.layers().filter(|(_, node)| node.is_cut());
         let (kept, lost): (Vec<_>, Vec<_>) =
             delays.partition(|(id, _)| alike.layers.contains_key(id));
+        let mut forth = changed::forth::<S>(&tape).into_iter();
+        through += usize::from(forth.any(|change| changed::goes_on_through(&change)));
         split += usize::from(!kept.is_empty() && !lost.is_empty());
         back +=
             some(&|id, shape| matches!(shape, Shape::Earlier(_)) && comes_back(id) && changes(id));
     }
     let counts = format!(
-        "of 500 circuits {branch} branch, {cross} cross, {back} loop, {split} split, {late} hear late, {twice} call twice, {many} call at many places and {runs} have a run of one place beside longer ones"
+        "of 500 circuits {branch} branch, {cross} cross, {back} loop, {split} split, {through} go on through a change, {late} hear late, {twice} call twice, {many} call at many places and {runs} have a run of one place beside longer ones"
     );
     println!("{counts}");
     assert!(
-        [branch, cross, back, split, late, twice, many, runs]
+        [branch, cross, back, split, late, twice, many, runs, through]
             .iter()
             .all(|count| *count > 150),
         "{counts}"
@@ -734,6 +738,11 @@ macro_rules! laws {
                 #[test]
                 fn a_change_is_not_heard_before_its_delay(tape in choices(300), order in order(), ports in choices(200), others in choices(200), which in any::<prop::sample::Index>(), from in 0..TICKS) {
                     super::a_change_is_not_heard_before_its_delay::<$set>(&tape, &order, &ports, &others, which, from)?;
+                }
+
+                #[test]
+                fn a_change_gives_the_meaning(tape in choices(300), order in order(), ports in choices(200), from in 0..TICKS, until in 0..TICKS) {
+                    super::changed::a_change_gives_the_meaning::<$set>(&tape, &order, &ports, (from, until))?;
                 }
 
                 #[test]

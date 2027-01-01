@@ -179,7 +179,7 @@ proptest! {
         let (module, other) = (circuit.compile(), opened.compile());
         prop_assert_eq!((&module.state, &module.kept), (&other.state, &other.kept));
         for circuit in [&circuit, &opened] {
-            a_compiled_circuit_gives_the_bits_of_the_run(circuit, &order, &ports, &lengths)?;
+            a_compiled_circuit_gives_the_bits_of_the_run(circuit, &[], &order, &ports, &lengths)?;
         }
     }
 
