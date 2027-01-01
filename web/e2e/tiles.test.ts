@@ -691,3 +691,71 @@ app.scene("a key is heard by the page in focus, which a press or Tab gives, also
   await app.page.waitFor(`document.activeElement instanceof HTMLTextAreaElement`);
   await app.page.viewport(...WIDE);
 });
+
+// The shape of an application whose strip is the bar of `Topline::over`, as `components::topline` draws it, with its
+// windows in the shell under it. The tiles example draws no bar, so the scene puts one over its windows.
+const topped = (): Promise<unknown> =>
+  app.page.evaluate(`(() => {
+    const style = document.createElement("style");
+    style.textContent = ".prosopon-topped:has(> .prosopon-tiled) { flex: 1 1 0; min-height: 0 } .prosopon-topped:has(> .prosopon-tiled) > #view { flex: 1 1 0; min-height: 0 } .prosopon-topped > #view { max-width: none; padding: 0 }";
+    const view = document.getElementById("view");
+    const top = document.createElement("div");
+    top.className = "prosopon-topped";
+    top.innerHTML = '<div class="prosopon-topline" data-head=""><div class="prosopon-topline-line">Ada</div><div class="prosopon-topline-says" data-head="" role="status"></div></div>';
+    document.head.append(style);
+    view.before(top);
+    top.append(view);
+    view.classList.add("prosopon-shell");
+    dispatchEvent(new Event("resize"));
+    return true;
+  })()`);
+// The sentence that hangs under the bar, or none.
+const say = (words: string | null): Promise<unknown> =>
+  app.page.evaluate(`(() => {
+    document.querySelector(".prosopon-topline-says").innerHTML = ${JSON.stringify(words === null ? "" : `<button class="prosopon-fold prosopon-tap"><span class="prosopon-topline-words">${words}</span></button>`)};
+    return true;
+  })()`);
+// Where the names over each window begin, and how far the document is scrolled, once the page has been read again.
+const heads = async (): Promise<number[]> => {
+  await frame();
+  return app.page.evaluate<number[]>(`[...document.querySelectorAll("#view .prosopon-names")].map((n) => Math.round(n.getBoundingClientRect().top))`);
+};
+// Where the heading and the first words of the page headed `title` stand, which is what is read.
+const headingAt = async (title: string): Promise<number> => {
+  await frame();
+  return app.page.evaluate<number>(`Math.round([...document.querySelectorAll("#view h1")].find((h) => h.textContent === ${JSON.stringify(title)}).getBoundingClientRect().top)`);
+};
+const SENTENCE = "Not sent: the letter to Ada is kept on this device.";
+
+// A phone holds two windows at once by its grey bar, pulled down to the middle and let go.
+const two = async (): Promise<void> => {
+  const bar = await rect(".prosopon-tileline");
+  const [x, y] = [bar.left + bar.width / 2, bar.top + bar.height / 2];
+  await app.page.pointer("Down", [x, y], "Mouse");
+  for (const part of [0.2, 0.4]) await app.page.pointer("Move", [x, y + 844 * part], "Mouse");
+  await app.page.pointer("Up", [x, y + 844 * 0.4], "Mouse");
+  await app.page.waitFor(`document.querySelectorAll("#view > .prosopon-tile").length === 2`);
+  await frame();
+};
+
+app.scene("at 390 px a sentence that comes and goes over two windows moves none of them and leaves no band", async () => {
+  await app.page.viewport(390, 844);
+  await open("/todos/");
+  await shows("Todos");
+  await follow(TODO);
+  await shows(TODO);
+  await follow("The mail it came from");
+  await shows(LETTER);
+  await two();
+  await topped();
+  const before = await heads();
+  assert.equal(before.length, 2, "each window has its names");
+  await app.page.screenshot(join(SHOTS, "tiles-sentence-before.png"));
+  await say(SENTENCE);
+  assert.deepEqual(await heads(), before, "while it hangs");
+  await app.page.screenshot(join(SHOTS, "tiles-sentence-hangs.png"));
+  await say(null);
+  assert.deepEqual(await heads(), before, "after it went");
+  await app.page.screenshot(join(SHOTS, "tiles-sentence-after.png"));
+  await app.page.viewport(...WIDE);
+});
