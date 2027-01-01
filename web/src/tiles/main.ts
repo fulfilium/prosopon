@@ -122,6 +122,21 @@ const page = (leaf: Leaf, { box, place }: tiles.Mount<Leaf>) => (root: HTMLEleme
   }
 }
 
+// A page's code comes with the document, so none can fail to load but one that a scene names here, as if the page had to
+// be fetched with the connection gone.
+const unreachable = (leaf: Leaf): boolean => {
+  const away: unknown = Reflect.get(globalThis, "unreachable")
+  return Array.isArray(away) && away.includes(leaf.address)
+}
+
+// What stands in the tile of a page that could not be loaded. The link leads to the page itself, which loads it again.
+const unloaded = (leaf: Leaf): HTMLElement => {
+  const said = Object.assign(document.createElement("div"), { className: "unloaded" })
+  const again = Object.assign(text("a", "Try again"), { href: url(leaf.address) })
+  said.append(text("h1", leaf.name), text("p", "This page could not be loaded."), again)
+  return said
+}
+
 const host = tiles.install<Leaf, tiles.Circuit<Leaf>>(view, layers, {
   start: async () => ({
     arrives: (address, before) => desk.arrives(address, before ?? undefined),
@@ -135,7 +150,8 @@ const host = tiles.install<Leaf, tiles.Circuit<Leaf>>(view, layers, {
     heard.forEach(moved => moved())
   },
   kept: running_kept,
-  load: page,
+  load: (leaf, mount) => (unreachable(leaf) ? Promise.reject(new Error(`${leaf.address} is unreachable`)) : page(leaf, mount)),
+  unloaded,
   name: leaf => leaf.name,
   address: () => address(location.hash),
   url,

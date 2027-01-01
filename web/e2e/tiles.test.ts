@@ -156,6 +156,59 @@ app.scene("the keys of a line take it to its ends, the line read stays, and Back
 
 const focused = `document.querySelector("#view [aria-current]").textContent`;
 
+const typed = (): Promise<string> => app.page.evaluate<string>(`document.querySelector("${SCRATCH}").value`);
+// The mention in the note is followed where it stands, as a driven click would first scroll it into view.
+const mention = (): Promise<unknown> => app.page.evaluate(`[...document.querySelectorAll("a")].find((a) => a.textContent === "The letter it came from").click(); true`);
+// The pages whose code the example is not to get, as with no connection.
+const unreachable = (...pages: readonly string[]): Promise<unknown> => app.page.evaluate(`globalThis.unreachable = ${JSON.stringify(pages)}; true`);
+const UNLOADED = "This page could not be loaded.";
+
+for (const [width, height] of [[412, 860], [1440, 900]] as const) {
+  app.scene(`at ${width} px a page that cannot load says so in its own window, and the same press loads it later`, async () => {
+    await app.page.viewport(width, height);
+    await open("/note/1");
+    await app.page.type(SCRATCH, "Ada was here");
+    await unreachable("/mail/1");
+    await mention();
+    await app.page.waitFor(`document.querySelector(".prosopon-tile .unloaded")?.textContent.includes(${JSON.stringify(UNLOADED)})`);
+    assert.equal(await app.page.evaluate(focused), "Letter 1");
+    await app.page.screenshot(join(SHOTS, `tiles-unloaded-${width}.png`));
+    if (width > 860) {
+      // Beside the note, the same link is pressed again with the message up: it changes no window, and loads again.
+      assert.equal(await typed(), "Ada was here");
+      await unreachable();
+      await mention();
+    } else {
+      await close("Letter 1");
+      await shows(NOTE);
+      assert.equal(await typed(), "Ada was here");
+      await unreachable();
+      await mention();
+    }
+    await shows(...(width > 860 ? [NOTE, LETTER] : [LETTER]));
+    await app.page.screenshot(join(SHOTS, `tiles-loaded-${width}.png`));
+    await app.page.viewport(...WIDE);
+  });
+}
+
+app.scene("a page that failed to load is loaded again by Forward, and by the link in its message", async () => {
+  await app.page.viewport(412, 860);
+  await open("/note/1");
+  await app.page.type(SCRATCH, "Ada was here");
+  await unreachable("/mail/1");
+  await mention();
+  await shows("Letter 1");
+  await go("back");
+  await shows(NOTE);
+  assert.equal(await typed(), "Ada was here");
+  await go("forward");
+  await shows("Letter 1");
+  await unreachable();
+  await press("Try again");
+  await shows(LETTER);
+  await app.page.viewport(...WIDE);
+});
+
 app.scene("a finger's tap on a grey bar presses nothing that comes under it", async () => {
   await app.page.viewport(412, 860);
   await open("/note/1");

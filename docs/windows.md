@@ -348,7 +348,7 @@ Everything happens on the device. Nothing is sent, so nothing is on its way, is 
 | The page itself is still loading, or the box is out of reach | The page says so inside its window | | |
 | Undone | Back | Escape, or a drag back | Back |
 
-A page whose code cannot be loaded at all has no window yet to say so in: the host is told (`failed`), and the message stands alone in place of the windows. The desktop keeps them, so Back, or a press beside them that changes what stands, draws them again.
+A page whose code cannot be loaded says so in its own tile, in the application's words (`Spec.unloaded`), and the other windows stay as they are. Such a page is not running. The next drawing that wants it anew loads it again: its link or button pressed, Back and Forward, or the page coming back into sight. A circuit that cannot start at all is the application's to say, because there is no desktop to draw.
 
 ## Before adding a concept
 

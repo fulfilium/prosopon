@@ -9,6 +9,8 @@
 <style>
   body { margin: 0; }
   #bar { background: var(--sheet); border-top: 1px solid var(--rule); padding: var(--s-with); }
+  .unloaded { padding: var(--s-apart); }
+  .unloaded a { display: inline-flex; align-items: center; min-height: var(--tap); color: var(--act); }
   .handle { min-height: var(--tap); border: 0; border-top: 1px solid var(--rule); background: var(--sheet); color: var(--act); font: inherit; }
   .composer { display: flex; flex-direction: column; gap: var(--s-with); padding: var(--s-apart) var(--s-apart) max(var(--s-apart), env(safe-area-inset-bottom)); }
   .composer button { min-height: var(--tap); }

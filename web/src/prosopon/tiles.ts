@@ -60,6 +60,9 @@ export namespace tiles {
     readonly kept: (json: string) => string
     // A page's loader: answers how to draw it once it is loaded. Every page of a drawing is loaded before any is mounted.
     readonly load: (leaf: L, mount: Mount<L>) => Promise<(root: HTMLElement) => Mounted> | ((root: HTMLElement) => Mounted)
+    // What stands in the tile of a page whose loader failed. A browser may keep a module's failed load for the life of
+    // the document, so this may hold a button that reloads it.
+    readonly unloaded: (leaf: L) => HTMLElement | Promise<HTMLElement>
     // What a page is called over its window.
     readonly name: (leaf: L) => string
     // The address in the URL, and the URL of one.
@@ -86,8 +89,6 @@ export namespace tiles {
     readonly pages: () => readonly Name<L>[]
     // Lets go the hidden pages of the leaves `of` names: a page drawn again would show what it was made from.
     readonly forget: (of: (leaf: L) => boolean) => void
-    // `said` alone, until the address moves.
-    readonly failed: (said: HTMLElement) => void
     readonly destroy: () => void
   }
 
@@ -97,7 +98,9 @@ export namespace tiles {
   // still at the press, for the scroller was read at a width it does not come back to.
   type Left = { readonly type: "Scrolled"; readonly y: scroll.Stood } | { readonly type: "Held"; readonly y: scroll.Stood; readonly stood: Stood }
 
-  // A page that runs, and the text it is a part of: another page of one text goes on in it.
+  type Loaded = { readonly type: "Loaded"; readonly draw: (root: HTMLElement) => Mounted } | { readonly type: "Unloaded" }
+
+  // A page's tile, and the text the page is a part of: another page of one text goes on in it.
   type Tile<L> = {
     page: string
     text: string
@@ -113,8 +116,9 @@ export namespace tiles {
     readonly root: HTMLElement
     readonly layer: HTMLElement
     readonly heard: Set<() => void>
-    // Made and waiting for its turn to mount, or mounted; a page whose turn was overtaken is never mounted.
-    mounted: { readonly type: "Waiting" } | { readonly type: "Mounted"; readonly page: Mounted }
+    // Waiting for its code and its turn to mount, mounted and running, or without the code it could not load. Only a
+    // mounted page runs on while it is not drawn (`tiles::kept`); the others stay while they are drawn.
+    mounted: { readonly type: "Waiting"; readonly load: Promise<Loaded> } | { readonly type: "Mounted"; readonly page: Mounted } | { readonly type: "Failed" }
     placed: placing.Style
     // What the person last pressed in it: a click or a tap, which focuses nothing in every browser.
     pressed: Element | null
@@ -125,8 +129,8 @@ export namespace tiles {
   // A mark the drawing names: `drew` is what `fill` writes, compared before it is written again.
   type Want = { readonly key: string; readonly rect: Area; readonly drew: string; readonly make: () => HTMLElement; readonly fill: (e: HTMLElement) => void }
 
-  // Nothing drawn yet; a desktop, with its address; or a page that could not load, drawn alone until the address moves.
-  type State<M> = { readonly type: "Waiting" } | { readonly type: "Tiles"; readonly address: string; readonly circuit: M } | { readonly type: "Failed" }
+  // Nothing drawn yet, or a desktop with its address.
+  type State<M> = { readonly type: "Waiting" } | { readonly type: "Tiles"; readonly address: string; readonly circuit: M }
 
   // What the host tells `tiles::running_kept` of a page it runs, and what it gets back, as in `crates/tiles/src/running.rs`.
   type Running = { readonly type: "Waiting" } | { readonly type: "Mounted"; readonly page: string; readonly text: string; readonly seen: number }
@@ -194,7 +198,7 @@ export namespace tiles {
     // The count of pages running, drawn and kept, on `view`: written only when it moves, so a drawing that changes
     // nothing writes nothing.
     const counted = (): void => {
-      const n = String(live.length)
+      const n = String(live.filter(t => t.mounted.type !== "Failed").length)
       if (view.dataset["running"] !== n) view.dataset["running"] = n
     }
     const lone = (): boolean => drawing?.scroll !== "Tiles"
@@ -351,7 +355,7 @@ export namespace tiles {
             a.addEventListener("click", c => {
               if (elsewhere(c)) return
               c.preventDefault()
-              press({ type: "Go", from: w.key, to: n.page })
+              lead({ type: "Go", from: w.key, to: n.page })
             })
             way.append(a)
           }
@@ -396,6 +400,8 @@ export namespace tiles {
 
 
     const press = (p: Press): void => void step(m => m.pressed(p))
+    // A press that leads to a page, which is loaded again if it had failed.
+    const lead = (p: Press): void => void step(m => m.pressed(p), true)
 
     const newTile = (d: Drawn<L>): Tile<L> => {
       const t: Tile<L> = {
@@ -409,7 +415,16 @@ export namespace tiles {
         root: element("div", { class: names.of("tile") }),
         layer: element("div", { class: names.of("tilelayer") }),
         heard: new Set(),
-        mounted: { type: "Waiting" },
+        mounted: {
+          type: "Waiting",
+          // Asked a moment later, when the tile has a name to give the loader; what throws there is a failed load too.
+          load: Promise.resolve()
+            .then(() => spec.load(t.leaf, { box: box(t), place: placeFor(t), layer: t.layer }))
+            .then(
+              (draw): Loaded => ({ type: "Loaded", draw }),
+              (why: unknown): Loaded => (console.warn("a page did not load", t.page, why), { type: "Unloaded" }),
+            ),
+        },
         placed: placing.UNPLACED,
         pressed: null,
       }
@@ -418,7 +433,7 @@ export namespace tiles {
         links(on, (page, e) => {
           if (elsewhere(e)) return
           e.preventDefault()
-          press({ type: "Go", from: t.page, to: page })
+          lead({ type: "Go", from: t.page, to: page })
         })
       // A press in a page gives it the focus, but for one that led elsewhere or selected words.
       t.root.addEventListener("click", e => {
@@ -434,11 +449,33 @@ export namespace tiles {
       t.layer.remove()
     }
 
+    // Mounts a page that has loaded, or has the application say in its tile that it could not. Nothing for a tile that
+    // has left or was settled.
+    const settle = (t: Tile<L>, loaded: Loaded): void => {
+      if (t.mounted.type !== "Waiting" || !live.includes(t)) return
+      if (loaded.type === "Loaded") {
+        t.mounted = { type: "Mounted", page: loaded.draw(t.root) }
+        return
+      }
+      t.mounted = { type: "Failed" }
+      counted()
+      void Promise.resolve(spec.unloaded(t.leaf)).then(said => void (live.includes(t) && t.root.replaceChildren(said)))
+    }
+
+    // Lets go the tiles of failed pages that `wanted` names, so that they are made and loaded again; says whether there
+    // were any.
+    const retry = (wanted: (t: Tile<L>) => boolean): boolean => {
+      const failed = live.filter(t => t.mounted.type === "Failed" && wanted(t))
+      failed.forEach(leave)
+      live = live.filter(t => !failed.includes(t))
+      return failed.length > 0
+    }
+
     const placeFor = (t: Tile<L>): Place<L> => ({
       leaf: () => t.leaf,
       shown: () => t.shown,
       hear: moved => (t.heard.add(moved), () => void t.heard.delete(moved)),
-      go: to => press({ type: "Go", from: t.page, to }),
+      go: to => lead({ type: "Go", from: t.page, to }),
     })
 
     // The place of `p` in the frame of the drawing.
@@ -524,22 +561,42 @@ export namespace tiles {
       marks.clear()
     }
 
-    // Which of the pages running `at` keeps (`tiles::running_kept`): each it draws and the `keep` drawn last of those that are
-    // out, as the page each is now; the rest are let go.
-    const kept = (running: readonly Tile<L>[], at: Drawing<L>): Kept<Tile<L>, L> => {
+    // Which of the pages running are kept (`tiles::running_kept`): each of `drawn` and the `keep` drawn last of `out`, as
+    // the page each is now; the rest are let go.
+    const kept = (running: readonly Tile<L>[], drawn: readonly Open<L>[], out: readonly Open<L>[], keep: number): Kept<Tile<L>, L> => {
       const named = ({ page, text }: Open<L>) => ({ page, text })
-      const of = (t: Tile<L>): Running => (t.mounted.type === "Mounted" ? { type: "Mounted", page: t.page, text: t.text, seen: t.seen } : t.mounted)
-      const drawn = drawnIn(at)
-      const fates: readonly Fate[] = JSON.parse(spec.kept(JSON.stringify({ running: running.map(of), drawn: drawn.map(named), out: at.out.map(named), keep: at.keep })))
+      const of = (t: Tile<L>): Running => (t.mounted.type === "Mounted" ? { type: "Mounted", page: t.page, text: t.text, seen: t.seen } : { type: "Waiting" })
+      const fates: readonly Fate[] = JSON.parse(spec.kept(JSON.stringify({ running: running.map(of), drawn: drawn.map(named), out: out.map(named), keep })))
       const stays = new Map<Tile<L>, Open<L>>()
       const gone: Tile<L>[] = []
       running.forEach((tile, i) => {
         const f = fates[i]
-        const to = f?.type === "Drawn" ? drawn[f.at] : f?.type === "Hidden" ? at.out[f.at] : undefined
+        const to = f?.type === "Drawn" ? drawn[f.at] : f?.type === "Hidden" ? out[f.at] : undefined
         if (to === undefined) gone.push(tile)
         else stays.set(tile, to)
       })
       return { stays, gone }
+    }
+
+    // The tiles for `next`: those that run on (`kept`); `held`, drawn and not running, whose page waits or has failed;
+    // and `made`, one for each drawn page that has neither. The rest leave.
+    const tilesFor = (next: Drawing<L>, fresh: boolean, keep: number) => {
+      const here = drawnIn(next)
+      const held = fresh ? [] : live.filter(t => t.mounted.type !== "Mounted" && here.some(d => d.page === t.page))
+      const free = (d: Drawn<L>): boolean => !held.some(t => t.page === d.page)
+      const { stays, gone } = kept(fresh ? [] : live.filter(t => !held.includes(t)), here.filter(free), next.out, keep)
+      const runs = new Set([...stays.values()].map(to => to.page))
+      const made = here.filter(d => free(d) && !runs.has(d.page)).map(newTile)
+      return { stays, leaves: fresh ? live : gone, held, made }
+    }
+
+    // Makes `live` the tiles of a drawing. Answers those whose page is now another of its text, which are told.
+    const take = ({ stays, leaves, made }: ReturnType<typeof tilesFor>): readonly Tile<L>[] => {
+      const turned = [...stays].filter(([t, to]) => t.page !== to.page).map(([t]) => t)
+      for (const [t, { page, text, leaf }] of stays) Object.assign(t, { page, text, leaf })
+      leaves.forEach(leave)
+      live = [...live.filter(t => !leaves.includes(t)), ...made]
+      return turned
     }
 
     // Whether the latest drawing waits for its pages, and who waits for it. One a later one took over is waited for by
@@ -565,16 +622,18 @@ export namespace tiles {
       history.back()
     }
 
-    const step = async (did: (m: M) => Step | null): Promise<void> => {
+    const step = async (did: (m: M) => Step | null, leads = false): Promise<void> => {
       await coming?.popped
       const m = await opened
-      // A page that could not load leaves the desktop where the circuit has it, and what stands beside the windows still leads on.
       if (state.type === "Waiting") return
       const stepped = did(m)
-      if (stepped === null) return
-      entered(m, spec.address(), stepped)
-      await go(false, stepped.entry === "Back")
-      const blinks = live.find(t => t.page === stepped.blinks && t.shown === "Drawn")
+      if (stepped !== null) entered(m, spec.address(), stepped)
+      // Where a press leads is the page in focus after it, also where the desktop stays as it was.
+      const focus = leads ? m.drawing().open.find(n => n.at === "Focus")?.page : undefined
+      const again = retry(t => t.page === focus)
+      if (stepped === null && !again) return
+      await go(false, stepped?.entry === "Back")
+      const blinks = live.find(t => t.page === stepped?.blinks && t.shown === "Drawn")
       if (blinks !== undefined) blink(blinks.root)
     }
 
@@ -593,7 +652,7 @@ export namespace tiles {
       const here = history.state
       const before = here === null && state.type === "Tiles" ? state.address : beforeOf(here)
       const address = m.arrives(spec.address(), before)
-      if (state.type === "Failed") view.replaceChildren()
+      retry(() => true)
       state = { type: "Tiles", address, circuit: m }
       enter("replaceState", before, address)
       return go(fresh, again)
@@ -629,32 +688,26 @@ export namespace tiles {
       if (state.type !== "Tiles") return []
       const m = state.circuit
       const next = arrange(m, roomOf())
-      const { stays, gone } = kept(fresh ? [] : live, next.drawing)
-      const runs = new Set([...stays.values()].map(to => to.page))
-      const made = drawnIn(next.drawing).filter(d => !runs.has(d.page)).map(newTile)
-      const leaves = fresh ? live : gone
+      const tiles = tilesFor(next.drawing, fresh, next.drawing.keep)
+      const { held, made } = tiles
       // The pages to draw are loaded first, so a page left keeps its place until the next can draw. What is loaded already
       // is drawn before the browser draws again.
-      const loads = made.map(t => spec.load(t.leaf, { box: box(t), place: placeFor(t), layer: t.layer }))
-      const draws = loads.length === 0 ? [] : await Promise.all(loads)
+      const waiting = [...held, ...made].flatMap(t => (t.mounted.type === "Waiting" ? [{ t, load: t.mounted.load }] : []))
+      const loaded = waiting.length === 0 ? [] : await Promise.all(waiting.map(async ({ t, load }) => ({ t, loaded: await load })))
       if (turn !== latest) {
         made.forEach(t => t.layer.remove())
         return []
       }
-      const turned = [...stays].filter(([t, to]) => t.page !== to.page)
-      for (const [t, { page, text, leaf }] of stays) Object.assign(t, { page, text, leaf })
-      leaves.forEach(leave)
-      live = [...live.filter(t => !leaves.includes(t)), ...made]
+      const turned = take(tiles)
       // Arranged again as it is drawn, for the room its pages were chosen for: a room that moved meanwhile is the observer's
       // to draw.
       draw(commit(arrange(m, next.room)))
-      turned.forEach(([t]) => heard(t))
+      turned.forEach(heard)
       // Freeing the pages left is a long task of its own; each page drawn takes a task of its own after it.
-      for (const [i, t] of made.entries()) {
+      for (const { t, loaded: page } of loaded) {
         await new Promise<void>(done => soon.run(done))
         if (turn !== latest) return []
-        const mount = draws[i]
-        if (mount !== undefined) t.mounted = { type: "Mounted", page: mount(t.root) }
+        settle(t, page)
       }
       if (!again && lone() && made.length > 0) window.scrollTo(0, 0)
       moved()
@@ -663,8 +716,7 @@ export namespace tiles {
 
     // The room moved: the window, the open panel, the gutters.
     const resized = async (): Promise<void> => {
-      // A page that could not load draws no windows, but the chrome beside it still reads the window.
-      if (state.type !== "Tiles") return moved()
+      if (state.type !== "Tiles") return
       const now = roomOf()
       if (now.w !== room.w || now.h !== room.h) await go(false, true)
     }
@@ -684,7 +736,7 @@ export namespace tiles {
     return {
       arrive: fresh => arrive(fresh, fresh),
       step: did => step(did),
-      open: page => press({ type: "Open", page }),
+      open: page => lead({ type: "Open", page }),
       idle,
       goes: () => goes,
       pages: () => (state.type === "Tiles" ? (drawing?.open ?? []) : []),
@@ -693,13 +745,6 @@ export namespace tiles {
         gone.forEach(leave)
         live = live.filter(t => !gone.includes(t))
         counted()
-      },
-      failed: said => {
-        latest += 1
-        state = { type: "Failed" }
-        unmount()
-        view.classList.remove(names.of("tiled"))
-        view.replaceChildren(said)
       },
       destroy: () => {
         latest += 1
