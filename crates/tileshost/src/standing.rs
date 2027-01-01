@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use tiles::{Act, Between, Drawn, Pull, Side, Up, picture, up};
 use viewtree::Node;
 
-use crate::{Dressed, HomeStands, Press, Stage};
+use crate::{Dressed, Front, HomeStands, Press, Stage};
 
 /// What the host tells the line. It is read from the stage, and every press in it is one [`Stage::pressed`] takes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, prodrome_json::FromJson)]
@@ -18,6 +18,8 @@ pub struct Standing {
     pub turn: Turns,
     pub take_out: Option<Press>,
     pub fill: Filling,
+    /// While Home is in front, nothing of the page is offered.
+    pub front: Front,
 }
 
 /// What `‹` leads to.
@@ -94,6 +96,7 @@ impl<P: Dressed> Stage<P> {
             turn,
             take_out,
             fill,
+            front: self.front(),
         }
     }
 
@@ -161,10 +164,18 @@ pub(crate) enum Beside {
 }
 
 impl Standing {
-    /// The desktop's actions, which a page's own go before ([`Offers::then`]). `say` is the application's message for a
-    /// press.
+    /// What the line and the keys offer: `own`, which is what the application does with the page in focus, and then the
+    /// desktop's actions. Nothing while Home is over the windows, because the page is then not in sight. `say` is the
+    /// application's message for a press.
     #[must_use]
-    pub fn offers<M: Clone + 'static>(&self, say: impl Fn(Press) -> M) -> Offers<M> {
+    pub fn offers<M: Clone + 'static>(
+        &self,
+        own: Offers<M>,
+        say: impl Fn(Press) -> M,
+    ) -> Offers<M> {
+        if self.front == Front::Home {
+            return Offers::default();
+        }
         let now = |press: Press| Can::now(say(press));
         let up = match self.up {
             Level::Nothing => Offers::default(),
@@ -187,10 +198,10 @@ impl Standing {
             Filling::Fill { press } => offers![Verb::FILL => now(press.clone())],
             Filling::Show { press } => offers![Verb::SHOW_BESIDE => now(press.clone())],
         };
-        up.then(turn).then(take_out).then(fill)
+        own.then(up).then(turn).then(take_out).then(fill)
     }
 
-    /// The line at the bottom, of the keys of a page whose offers end with [`Standing::offers`].
+    /// The line at the bottom, of the keys of the page's [`Standing::offers`].
     #[must_use]
     pub fn line<M: Clone + 'static>(&self, keys: &Keys<M>) -> Node<M> {
         let above = match &self.up {

@@ -102,7 +102,7 @@ impl Program for Bar {
 
     fn view(model: &Model) -> Node<Msg> {
         let Beside { line, acts, homes } = &model.beside;
-        let offers = own(acts).then(line.offers(Msg::Press));
+        let offers = line.offers(own(acts), Msg::Press);
         model.keys.with_sheet(offers, Msg::Keys, |keys| {
             let home = match homes {
                 Homes::Alone => None,

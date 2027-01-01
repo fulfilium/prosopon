@@ -157,6 +157,15 @@ for (const [width, height] of [[412, 860], [1440, 860]] as const) {
     await app.page.waitFor(`(document.querySelector('${line("Next")}') === null) === (innerWidth <= 860)`);
     await follow(TODO);
     await seen(TODO, "Todos", TODO);
+    // Home over the windows at 412 px: the page is not in sight, and no key of its acts on it.
+    if (width <= 860) {
+      await act("Home");
+      await app.page.waitFor(`document.querySelector("#bar [data-over]") !== null`);
+      await app.page.press("d");
+      await frame();
+      await app.page.press("Escape");
+      await app.page.waitFor(`document.querySelector("#bar [data-over]") === null && document.querySelector('${line("Done")}') !== null`);
+    }
     await follow("The mail it came from");
     await seen(LETTER, TODO, LETTER);
     await follow("The todo it became");
