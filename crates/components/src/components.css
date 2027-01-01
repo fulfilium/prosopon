@@ -2157,8 +2157,13 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
   padding-block: var(--s-with);
 }
 
-body:has(> [data-foot] .home[data-over]) :is(.tiled, .tilelayer, .bottom) {
+body:has(> [data-foot] .home[data-over]) :is(.tile, .tilelines, .tilelayer, .bottom) {
   visibility: hidden;
+}
+
+/* One page alone scrolls the document, which no key does while Home is over it. */
+:root:has(> body > [data-foot] .home[data-over]) {
+  overflow: hidden;
 }
 
 /* Where Home stands, which the host reads (`tiles.ts`): on a screen wider than high it is a column beside the windows,
