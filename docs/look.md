@@ -663,3 +663,10 @@ apart by their lightness as well as their hue, and reads their names where a pro
 ### Order of the work
 
 The design, the roles with their laws, the reading in Rust and Typst, and then the pages that had colours of their own.
+
+### Drawn
+
+A chart with every kind, a held thing and a failed one, at 412 points: in `PLAIN` [by day](look/plain-light.png) and
+[by night](look/plain-dark.png), and as an eye with deuteranopia sees them, [by day](look/plain-light-deuteranopia.png) and
+[by night](look/plain-dark-deuteranopia.png); in `WARM` [by day](look/warm-light.png) and [by night](look/warm-dark.png).
+Each line ends in its name.
