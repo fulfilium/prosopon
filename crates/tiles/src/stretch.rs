@@ -3,11 +3,10 @@
 use std::ops::Range;
 
 use super::act::Between;
-use super::desktop::{Desktop, Habit};
+use super::desktop::Desktop;
 use super::divider::{Divider, Divides, Drawn, ROUNDED, Still};
 use super::layout::has_room;
 use super::measures::Measures;
-use super::once::About;
 use super::page::Home;
 use super::picture::{Bar, Placed, bar, gaps};
 use super::place::Place;
@@ -124,16 +123,8 @@ impl<P: Home> Stretch<'_, P> {
 
     /// The line after page `i` of the stretch.
     fn between(&self, i: usize) -> Line {
-        let habit = Habit {
-            axis: self.axis,
-            first: self.pages[i].kind(),
-            second: self.pages[i + 1].kind(),
-            line: Line::Free,
-        };
-        let mut habits = self.desktop.habits.iter();
-        habits
-            .find(|h| h.same(&habit))
-            .map_or(Line::Free, |h| h.line)
+        self.desktop
+            .habit(self.axis, &self.pages[i], &self.pages[i + 1])
     }
 
     fn weights(&self, i: usize) -> (u16, u16) {

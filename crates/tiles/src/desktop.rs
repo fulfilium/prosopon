@@ -234,10 +234,21 @@ impl<P: Home> Desktop<P> {
         else {
             return false;
         };
-        let pair = (*axis, first.kind(), second.kind());
-        self.habits
-            .iter()
-            .any(|h| h.line == Line::End && (h.axis, h.first, h.second) == pair)
+        self.habit(*axis, first, second) == Line::End
+    }
+
+    /// The line a person has between two pages of these kinds along `axis`; `Free` where they put none.
+    pub(crate) fn habit(&self, axis: Axis, first: &P, second: &P) -> Line {
+        let habit = Habit {
+            axis,
+            first: first.kind(),
+            second: second.kind(),
+            line: Line::Free,
+        };
+        let mut habits = self.habits.iter();
+        habits
+            .find(|h| h.same(&habit))
+            .map_or(Line::Free, |h| h.line)
     }
 
     /// Whether what the types leave open holds. `new`, `act`, `parse` and `load` answer no other
