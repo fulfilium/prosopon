@@ -152,6 +152,33 @@ pub fn home_marks_what_is_open<M>(node: &Node<M>, applications: &[Application], 
     }
 }
 
+/// The line at the bottom has one button for each action it was given, and no other, so none is lost where the row is
+/// short of room. One that cannot be done is said to be so, with why. `offered` is each action by the name a screen
+/// reader says, with why not.
+#[doc(alias = "bottom_line")]
+pub fn the_line_offers_what_the_page_does<M>(node: &Node<M>, offered: &[(String, Option<String>)]) {
+    let mut all = Vec::new();
+    elements(node, &mut all);
+    let mut drawn: Vec<(String, bool)> = all
+        .iter()
+        .filter(|e| e.tag == partnames::Tag::Button)
+        .map(|e| {
+            let refused = e.attrs.iter().any(|(a, _)| *a == Attr::AriaDisabled);
+            (e.label.clone().unwrap_or_default(), refused)
+        })
+        .collect();
+    let mut wanted: Vec<(String, bool)> = offered
+        .iter()
+        .map(|(name, why)| match why {
+            Some(why) => (format!("{name} {why}"), true),
+            None => (name.clone(), false),
+        })
+        .collect();
+    drawn.sort_unstable();
+    wanted.sort_unstable();
+    assert_eq!(drawn, wanted);
+}
+
 /// Law 3: every node that takes a tap, a handler or a link carries the `tap` class, which sets `min-height: var(--tap)`.
 #[doc(alias = "button")]
 #[doc(alias = "button_unavailable")]

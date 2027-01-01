@@ -7,9 +7,10 @@ use components::laws::{
     instant_is_its_moment, item_keeps_its_title_and_taps, layout_absent_is_nothing,
     layout_associates, layout_unit, mention_is_one_link, pile_says_why, places,
     required_is_lit_once, section_names_its_body, seen_once_and_heard_once,
-    sentence_reads_in_order, steps_cut_in_two_is_one_line, talk_is_its_messages, thumb_size,
-    waiting_is_the_button,
+    sentence_reads_in_order, steps_cut_in_two_is_one_line, talk_is_its_messages,
+    the_line_offers_what_the_page_does, thumb_size, waiting_is_the_button,
 };
+use components::{Above, Can, Here, Keyboard, Offers, Verb, bottom_line};
 use components::{Answered, Empty, column, grouped, list, row, rows, waiting};
 use components::{
     AnyKind, Case, Date, Days, Field, Heard, Keyed, Kind, Layout, Said, Typed, Unkeyed,
@@ -1164,5 +1165,43 @@ proptest! {
     fn a_sentence_of_one_part_draws_as_that_part(words in "[a-z ,.]{0,20}") {
         let (mut painter, _) = Painter::start(sentence::<()>(Telling::Read, [Sentence::from(words.as_str())]));
         prop_assert!(painter.paint(sentence::<()>(Telling::Read, words.as_str())).is_empty());
+    }
+}
+
+/// An action of a line, and whether it is offered now, refused with why, or not offered.
+fn offered() -> impl Strategy<Value = Option<Option<String>>> {
+    prop_oneof![
+        Just(None),
+        Just(Some(None)),
+        "[a-z]{1,8}".prop_map(|why| Some(Some(why)))
+    ]
+}
+
+proptest! {
+    #[test]
+    fn the_line_has_a_button_for_each_action(
+        actions in [offered(), offered(), offered(), offered(), offered(), offered()],
+        above in 0..3_u8,
+    ) {
+        const DONE: Verb = Verb::new("Done", &[viewtree::Stroke::Char('d')]);
+        let verbs = [Verb::UP, Verb::PREVIOUS, Verb::NEXT, Verb::TAKE_OUT, Verb::FILL, DONE];
+        let names = ["Up", "Previous", "Next", "Take out", "Fill", "Done"];
+        let (above, up) = match above {
+            0 => (Above::Nothing, None),
+            1 => (Above::Home, Some("Home")),
+            _ => (Above::Page("Errands"), Some("Up to Errands")),
+        };
+        let mut all = Offers::default();
+        let mut wanted = Vec::new();
+        for ((verb, name), action) in verbs.into_iter().zip(names).zip(actions) {
+            let Some(why) = action else { continue };
+            let can = why.clone().map_or_else(|| Can::now(()), Can::not);
+            all = all.then(Offers::checked(vec![(verb, can)]));
+            let name = if verb == Verb::UP { up } else { Some(name) };
+            wanted.extend(name.map(|name| (name.to_owned(), why)));
+        }
+        let keys = Keyboard::default().over(all, |_| ());
+        let here = Here { above, of: Some((1, 7)), name: "Book the ferry" };
+        the_line_offers_what_the_page_does(&bottom_line(&keys, here), &wanted);
     }
 }
