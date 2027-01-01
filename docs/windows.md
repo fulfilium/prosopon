@@ -350,6 +350,8 @@ Everything happens on the device. Nothing is sent, so nothing is on its way, is 
 
 A page whose code cannot be loaded says so in its own tile, in the application's words (`Spec.unloaded`), and the other windows stay as they are. Such a page is not running. The next drawing that wants it anew loads it again: its link or button pressed, Back and Forward, or the page coming back into sight. A circuit that cannot start at all is the application's to say, because there is no desktop to draw.
 
+A page that a held line has come to is loaded while the line is held, and is drawn as soon as it has come. No running page is let go while a line is held. When the line is let go, or Escape puts it back, the rule for running pages says what keeps running (`tiles::kept`).
+
 ## Before adding a concept
 
 | | `Window`, `points` | `Line` | `Spot` |

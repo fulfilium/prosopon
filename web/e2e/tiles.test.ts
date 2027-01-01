@@ -209,6 +209,28 @@ app.scene("a page that failed to load is loaded again by Forward, and by the lin
   await app.page.viewport(...WIDE);
 });
 
+app.scene("a bar pulled down after a reload shows the page behind it while it is held, and Escape hides it again", async () => {
+  await app.page.viewport(412, 860);
+  await open("/note/1");
+  await press("The letter it came from");
+  await shows(LETTER);
+  await app.page.navigate("about:blank");
+  await app.page.navigate(`${BASE}#${encodeURIComponent("/mail/1")}`, DRAWN);
+  await shows(LETTER);
+  await stands();
+  const bar = await rect(".prosopon-tileline");
+  const [x, y] = [bar.left + bar.width / 2, bar.top + bar.height / 2];
+  await app.page.pointer("Down", [x, y], "Mouse");
+  for (const part of [0.2, 0.5]) await app.page.pointer("Move", [x, y + 760 * part], "Mouse");
+  await app.page.waitFor(`document.querySelector(${JSON.stringify(SCRATCH)}) !== null && ${PARAGRAPHS}.length > 0`);
+  await shows(NOTE, LETTER);
+  await app.page.screenshot(join(SHOTS, "tiles-held-412.png"));
+  await app.page.press("Escape");
+  await app.page.pointer("Up", [x, y + 380], "Mouse");
+  await shows(LETTER);
+  await app.page.viewport(...WIDE);
+});
+
 app.scene("a finger's tap on a grey bar presses nothing that comes under it", async () => {
   await app.page.viewport(412, 860);
   await open("/note/1");
@@ -259,7 +281,8 @@ app.scene("a line dragged over a page until it is out of sight, then left with E
   await app.page.evaluate(`${note}.scrollTop = 600; true`);
   const top = await app.page.evaluate<string>(read);
   await stands();
-  const [x, y] = await handle();
+  const bar = await rect(".prosopon-tileline");
+  const [x, y] = [bar.left + bar.width / 2, bar.top + bar.height / 2];
   await app.page.pointer("Down", [x, y], "Mouse");
   // Step by step, as a hand goes, so the note is drawn at each width before it is out of sight.
   for (let step = 1; step <= 12; step++) {
@@ -280,7 +303,8 @@ app.scene("a line that leaves the page while it is held takes its Escape with it
   await press(NOTE);
   await shows("Notes", NOTE);
   await stands();
-  const [x, y] = await handle();
+  const bar = await rect(".prosopon-tileline");
+  const [x, y] = [bar.left + bar.width / 2, bar.top + bar.height / 2];
   await app.page.pointer("Down", [x, y], "Mouse");
   await app.page.pointer("Move", [x + 40, y], "Mouse");
   await go("back");

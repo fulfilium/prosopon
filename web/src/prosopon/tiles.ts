@@ -492,8 +492,19 @@ export namespace tiles {
       const did = state.circuit.touched(t)
       if (did.type === "Steps") void step(() => did.step)
       // While pages load for another desktop, the one on the screen is that of before.
-      else if (did.type === "Draws" && !going) draw(commit(arrange(state.circuit, room)))
+      else if (did.type === "Draws" && !going) follow(arrange(state.circuit, room))
       return did.type !== "Passes"
+    }
+
+    // Draws what a held or released line shows, and loads the pages it has come to while the line goes on. No running page
+    // is let go while a line is held.
+    const follow = (a: Arranged): void => {
+      const holds = a.drawing.lines.some(l => l.held === "Held")
+      const tiles = tilesFor(a.drawing, false, holds ? live.length : a.drawing.keep)
+      const turned = take(tiles)
+      draw(commit(a))
+      turned.forEach(heard)
+      for (const t of tiles.made) if (t.mounted.type === "Waiting") void t.mounted.load.then(loaded => settle(t, loaded))
     }
 
     // The pointer that holds a line. The layer has it and not the line, whose element may go while it is dragged.
