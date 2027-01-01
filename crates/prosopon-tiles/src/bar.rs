@@ -114,8 +114,9 @@ impl Hosted for Bar {
             } => None,
             prosopon::Input::Held { ask, .. }
             | prosopon::Input::Changed { ask, .. }
-            | prosopon::Input::Heard { ask, .. } => match ask {},
-            prosopon::Input::Opened { ask } | prosopon::Input::Lost { ask } => match ask {},
+            | prosopon::Input::Heard { ask, .. }
+            | prosopon::Input::Opened { ask }
+            | prosopon::Input::Lost { ask } => match ask {},
         }
     }
 
