@@ -26,7 +26,15 @@ pub const fn oklch(l: f64, c: f64, h: f64) -> Oklch {
 /// A colour as a screen shows it: red, green, blue, and how much of what is under it shows through.
 /// `Display` writes it as CSS and Typst read it, `#rrggbb`, with the fourth pair only where something shows through.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Colour([u8; 4]);
+pub struct Colour([u8; 4]);
+
+impl Colour {
+    /// `0xrrggbbaa`, as a scene's fill has it.
+    #[must_use]
+    pub const fn rgba(self) -> u32 {
+        u32::from_be_bytes(self.0)
+    }
+}
 
 impl std::fmt::Display for Colour {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -277,8 +285,9 @@ impl Reads {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Theme {
+/// Day or night.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Theme {
     Light,
     Dark,
 }
@@ -632,7 +641,7 @@ const HELD: Fixed = Fixed {
 };
 
 /// How many kinds of thing a look tells apart.
-const KINDS: usize = 6;
+pub const KINDS: usize = 6;
 
 /// Kinds differ in lightness too, which is what an eye that parts no hues has left. Their hues are not turned with a look's
 /// hue: turned, two of them come together for some looks and some eyes.
@@ -682,40 +691,42 @@ impl Fixed {
     }
 }
 
-/// Every role that is a colour.
+/// Every role that is a colour, with its value for one look in one theme. It is the one answer: the style sheet
+/// ([`tokens_css`]), the Typst dictionaries ([`tokens_typ`]) and a program with a window all read it. `docs/look.md` says
+/// what each role means.
 #[derive(Clone, Copy, Debug)]
-struct Palette {
-    ground: Colour,
-    raised: Colour,
-    sheet: Colour,
-    fill: Colour,
-    chosen: Colour,
-    ink: Colour,
-    note: Colour,
-    heading: Colour,
-    act: Colour,
-    main: Colour,
+pub struct Palette {
+    pub ground: Colour,
+    pub raised: Colour,
+    pub sheet: Colour,
+    pub fill: Colour,
+    pub chosen: Colour,
+    pub ink: Colour,
+    pub note: Colour,
+    pub heading: Colour,
+    pub act: Colour,
+    pub main: Colour,
     /// The main act under a finger.
-    main_held: Colour,
-    on_main: Colour,
-    rule: Colour,
+    pub main_held: Colour,
+    pub on_main: Colour,
+    pub rule: Colour,
     /// The mark between two facts, and its edge.
-    mark: Colour,
-    mark_edge: Colour,
-    edge: Colour,
+    pub mark: Colour,
+    pub mark_edge: Colour,
+    pub edge: Colour,
     /// A refusal, and a thing that failed.
-    danger: Colour,
+    pub danger: Colour,
     /// A thing that held. A sign stands beside it, as one stands beside `danger`.
-    held: Colour,
+    pub held: Colour,
     /// What tells the lines of a chart and the parts of a drawing apart. A program with more kinds than these joins them,
     /// draws them apart or writes their names.
-    kinds: [Colour; KINDS],
-    scrim: Colour,
+    pub kinds: [Colour; KINDS],
+    pub scrim: Colour,
 }
 
 impl Palette {
     /// Each role by its name: the custom property without `--`, and the key in Typst.
-    fn named(&self) -> impl Iterator<Item = (String, Colour)> {
+    pub fn named(&self) -> impl Iterator<Item = (String, Colour)> {
         let roles = [
             ("ground", self.ground),
             ("raised", self.raised),
@@ -747,7 +758,9 @@ impl Palette {
     }
 }
 
-fn palette(look: &Look, theme: Theme) -> Palette {
+/// The colours of `look` in `theme`.
+#[must_use]
+pub fn palette(look: &Look, theme: Theme) -> Palette {
     let ramp = look.ramp;
     let strong = ramp.strong().l;
     let paper = theme.pick(look.day.0, look.night.0);
@@ -895,6 +908,24 @@ fn colours(look: &Look, theme: Theme) -> Vec<Token> {
         .named()
         .map(|(name, colour)| (name, colour.to_string()))
         .collect()
+}
+
+/// The colours of `look` for a Typst document: `light` and `dark`, each a dictionary from a role's name to its colour, so
+/// a document writes `light.ink` or `dark.kind-2`.
+#[must_use]
+pub fn tokens_typ(look: &Look) -> String {
+    let theme = |name: &str, theme| {
+        let lines: String = palette(look, theme)
+            .named()
+            .map(|(role, colour)| format!("  {role}: rgb(\"{colour}\"),\n"))
+            .collect();
+        format!("#let {name} = (\n{lines})\n")
+    };
+    format!(
+        "// Written from `components::look`; do not edit.\n{}{}",
+        theme("light", Theme::Light),
+        theme("dark", Theme::Dark)
+    )
 }
 
 fn measures(look: &Look) -> Vec<Token> {

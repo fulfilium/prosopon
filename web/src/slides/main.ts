@@ -23,6 +23,7 @@ type Source = Sub<never>
 const here = (path: string): URL => new URL(path, import.meta.url)
 const deck = typeset.of({
   source: here("./deck.typ"),
+  files: {},
   compiler: { script: here("./typst/typeset.js"), wasm: here("./typst/typeset_bg.wasm") },
   fonts: ["DejaVuSans.ttf", "DejaVuSans-Bold.ttf", "DejaVuSansMono.ttf"].map(font => here(`./typst/${font}`)),
 })

@@ -284,7 +284,8 @@ language of dates need no flag, since `TZ` and `LANGUAGE` set them.
 
 `typeset.of(assets)` (`web/src/prosopon/typeset.ts`) compiles one Typst source in the tab with
 the `typeset` crate's WebAssembly module (`crates/typeset`), which the application serves beside the
-page with the fonts the source names. The module is Typst's compiler for paged documents and its
+page with the fonts the source names, and with the files it imports (`files`, such as the look's
+colours in `look.typ`). The module is Typst's compiler for paged documents and its
 SVG export and nothing else: no PDF, HTML, bibliography or package code is reached. Each page
 comes out as an SVG of outlines, with the page's words as invisible text over it, so a search of
 the page finds them and `textContent` reads them. It gives the host two things:

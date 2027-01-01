@@ -16,6 +16,7 @@ import init, { ViewerPage } from "./viewer.js"
 const here = (path: string): URL => new URL(path, import.meta.url)
 const list = typeset.of({
   source: here("./list.typ"),
+  files: { "/look.typ": here("./look.typ") },
   compiler: { script: here("./typst/typeset.js"), wasm: here("./typst/typeset_bg.wasm") },
   fonts: ["DejaVuSans.ttf", "DejaVuSans-Bold.ttf"].map(font => here(`./typst/${font}`)),
 })

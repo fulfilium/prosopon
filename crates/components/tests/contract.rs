@@ -1,6 +1,6 @@
 //! `web/src/wire/generated/components.ts` declares what it must hold.
 
-use components::look::{PLAIN, WARM, tokens_css};
+use components::look::{PLAIN, WARM, tokens_css, tokens_typ};
 
 #[test]
 fn generates_the_settle_inset_and_key_types() {
@@ -12,32 +12,34 @@ fn generates_the_settle_inset_and_key_types() {
     assert!(out.contains("export type StackEvent<L>"), "{out}");
 }
 
-/// Each stylesheet of a look is written from it, and the files that it names stand beside it. A stale stylesheet is rewritten
-/// and the test fails, so the next run passes and the change is in the diff.
+/// Each stylesheet of a look and its Typst colours are written from it, and the files that the stylesheet names stand beside
+/// it. A stale file is rewritten and the test fails, so the next run passes and the change is in the diff.
 #[test]
 fn every_look_has_its_stylesheet_and_its_typefaces() {
     let web = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
     let looks = [("src/prosopon", PLAIN), ("looks/warm", WARM)];
     let stale: Vec<_> = looks
         .iter()
-        .filter(|(at, look)| {
-            let current = tokens_css(look);
-            for named in current.split("url(\"").skip(1) {
+        .flat_map(|(at, look)| {
+            let css = tokens_css(look);
+            for named in css.split("url(\"").skip(1) {
                 let (file, _) = named.split_once('"').expect("a url ends");
                 assert!(web.join(at).join(file).is_file(), "{at} lacks {file}");
             }
-            let path = web.join(at).join("tokens.css");
-            let written = std::fs::read_to_string(&path).is_ok_and(|held| held == current);
-            if !written {
-                std::fs::write(&path, &current).expect("a look's stylesheet is writable");
-            }
-            !written
+            [("tokens.css", css), ("look.typ", tokens_typ(look))].map(|(name, current)| {
+                let path = web.join(at).join(name);
+                let written = std::fs::read_to_string(&path).is_ok_and(|held| held == current);
+                if !written {
+                    std::fs::write(&path, &current).expect("a look's file is writable");
+                }
+                (!written).then(|| format!("{at}/{name}"))
+            })
         })
-        .map(|(at, _)| at)
+        .flatten()
         .collect();
     assert!(
         stale.is_empty(),
-        "tokens.css in {stale:?} was stale and is rewritten; commit it"
+        "{stale:?} was stale and is rewritten; commit it"
     );
 }
 
