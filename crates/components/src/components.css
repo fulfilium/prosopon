@@ -2012,30 +2012,44 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
   }
 }
 
-@media (orientation: portrait) {
-  .home[data-over] > .home-panels {
-    display: block;
-    position: fixed;
-    inset: 0 0 var(--home-below, calc(var(--tap) + var(--s-with) + env(safe-area-inset-bottom))) 0;
-    padding-block: var(--s-with);
-  }
+/* Home over the screen is the column of the wide screen, and the windows under it are neither seen nor reached. They
+   keep their room. */
+.home:where([data-over]) > .home-panels {
+  display: block;
+  position: fixed;
+  inset: 0 0 var(--home-below, calc(var(--tap) + var(--s-with) + env(safe-area-inset-bottom))) 0;
+  padding-block: var(--s-with);
+}
+
+body:has(> [data-foot] .home[data-over]) :is(.tiled, .tilelayer) {
+  visibility: hidden;
+}
+
+/* Where Home stands, which the host reads (`tiles.ts`): on a screen wider than high it is a column beside the windows,
+   and this is the one place that says so. */
+body {
+  --home-stands: over;
 }
 
 @media (orientation: landscape) {
+  body {
+    --home-stands: beside;
+  }
+
   /* The column is placed on the screen, and the element that holds it takes no room where it stands. */
   .home {
     position: absolute;
   }
 
-  .home-bar {
+  .home > .home-bar {
     display: none;
   }
 
-  .home-panels {
+  .home > .home-panels {
     display: block;
     position: fixed;
     inset-block: 0;
-    inset-inline-start: 0;
+    inset-inline: 0 auto;
     width: var(--home-width);
     box-sizing: border-box;
     padding-block: var(--s-with);

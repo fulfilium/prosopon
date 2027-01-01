@@ -36,22 +36,13 @@ window.addEventListener("online", () => notices.aside("Back online."))
 const KEPT = "prosopon-tiles"
 const desk = new Desk(localStorage.getItem(KEPT) ?? undefined)
 
-// The press on Home's button, and Escape while Home is over the windows.
-const home = (): Promise<void> => host.step(() => JSON.parse(desk.pressed(JSON.stringify({ type: "Home" }))))
-const over = (): boolean => (JSON.parse(desk.beside()) as { front: string }).front === "Home"
-// On a screen wider than high Home is the column, and nothing stands over the windows: Home's entry goes.
-const wide = matchMedia("(orientation: landscape)")
-const shutWhereBeside = (): void => {
-  if (wide.matches && over()) void home()
-}
-
 // A press on a button of a page or of the bar, which the desk performs.
 const post = async (path: string, body: unknown): Promise<ReturnType<typeof effects.done>> => {
   if (path === "/story") desk.asked(JSON.stringify(body))
   else {
     const does = body as Does
     if (does.type === "Done") desk.done(does.todo)
-    else if (does.type === "Home") await home()
+    else if (does.type === "Home") host.press({ type: "Home" })
     else await host.step(() => JSON.parse(does.type === "Ask" ? desk.ask() : desk.take_out()))
   }
   changed()
@@ -104,10 +95,4 @@ links(bar, (page, e) => {
   host.open(page)
 })
 
-window.addEventListener("keydown", k => {
-  if (k.key === "Escape" && !k.defaultPrevented && over()) void home()
-})
-wide.addEventListener("change", shutWhereBeside)
-
 await arrive()
-shutWhereBeside()

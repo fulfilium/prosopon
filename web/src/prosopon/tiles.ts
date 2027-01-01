@@ -86,6 +86,8 @@ export namespace tiles {
     // Steps the circuit, enters in the history what it answers, and draws. A page in focus after it that had failed to
     // load is loaded again.
     readonly step: (did: () => Step | null) => Promise<void>
+    // A press outside the windows, such as one on Home's button.
+    readonly press: (p: Press) => void
     // A press outside the windows on what opens `page`.
     readonly open: (page: string) => void
     // Resolves once no drawing waits for its pages to load.
@@ -720,6 +722,8 @@ export namespace tiles {
       if (state.type === "Waiting") return
       const stepped = did(m)
       if (stepped !== null) entered(m, spec.address(), stepped)
+      // After the entry is made, so that the step out of it follows it.
+      if (stepped?.front === HOME) putRight()
       // Where a press leads is the page in focus after it, also where the desktop stays as it was.
       const focus = leads ? m.drawing().open.find(n => n.at === "Focus")?.page : undefined
       const again = retry(t => t.page === focus)
@@ -748,8 +752,19 @@ export namespace tiles {
       retry(() => true)
       state = { type: "Tiles", address, circuit: m }
       enter("replaceState", before, front, address)
-      return go(fresh, again)
+      const made = go(fresh, again)
+      putRight()
+      return made
     }
+
+    // Home is a column where the screen has room for it beside the windows, which the sheet decides (`--home-stands`),
+    // and then nothing stands over them. Else Home over them is taken away by Escape.
+    const beside = (): boolean => getComputedStyle(document.body).getPropertyValue(`--${names.of("home-stands")}`).trim() === "beside"
+    const shut = (): Promise<void> => step(m => (frontOf(history.state) === HOME ? m.pressed({ type: "Home" }) : null))
+    const putRight = (): void => void (beside() && shut())
+    window.addEventListener("keydown", k => {
+      if (k.key === "Escape" && !k.defaultPrevented) void shut()
+    })
     window.addEventListener("popstate", () => {
       if (coming === null) return void arrive(false, true)
       const { pop } = coming
@@ -828,10 +843,12 @@ export namespace tiles {
     const sizes = new ResizeObserver(resize)
     for (const e of [view, ...around]) sizes.observe(e)
     window.addEventListener("resize", resize)
+    window.addEventListener("resize", putRight)
 
     return {
       arrive: fresh => arrive(fresh, fresh),
       step: did => step(did, true),
+      press: lead,
       open: page => lead({ type: "Open", page }),
       idle,
       goes: () => goes,
