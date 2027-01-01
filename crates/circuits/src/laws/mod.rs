@@ -589,10 +589,10 @@ fn a_call_is_its_equations<S: Grows>(tape: &[u32], which: usize) -> Result<(), T
     let sound = |calls| grow::definition::<S, Sound>(tape, (2, calls), which);
     let frame = |calls| grow::definition::<S, Frame>(tape, (2, calls), which);
     let replaced = called
-        .replace(&sound(Calls::Kept).becomes(&sound(changed), []))
-        .new
-        .replace(&frame(Calls::Kept).becomes(&frame(changed), []))
-        .new;
+        .replace(&sound(Calls::Kept).becomes(&sound(changed), [].into()))
+        .circuit()
+        .replace(&frame(Calls::Kept).becomes(&frame(changed), [].into()))
+        .circuit();
     prop_assert_eq!(replaced.definition, two(changed).definition);
     Ok(())
 }
@@ -614,9 +614,8 @@ fn sample<T: Strategy>(runner: &mut TestRunner, strategy: &T) -> T::Value {
 
 /// How many of 500 circuits do what the laws are about: a choice goes both ways, a crossing brings a value and then
 /// another, a loop comes back to itself with a value that changes, one change leaves a delay the same and not another, a
-/// delay goes on that hears a change, a
-/// change of the inputs is heard in a delay or a crossing as soon as its delay says, and a definition with a state is called
-/// more than once, and is called at many places, and a layer hears a run of one place where another place hears a longer one.
+/// delay that hears a changed signal goes on, a change of the inputs is heard in a delay or a crossing as soon as its delay
+/// says, and a definition with a state is called more than once, and is called at many places, and a layer hears a run of one place where another place hears a longer one.
 fn the_random_circuits_branch_cross_loop_and_call<S: Grows>() {
     let mut runner = TestRunner::deterministic();
     let (mut branch, mut cross, mut back, mut split) = (0, 0, 0, 0);

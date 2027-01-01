@@ -152,7 +152,7 @@ impl<S: Runs, F: Faces<S>> Circuit<S, F> {
 }
 
 impl<S: Runs, F: Faces<S>> Change<S, F> {
-    /// The new circuit, going on from a run of the old one: each delay and each crossing that [goes on](Change::kept) has the
+    /// The new circuit, going on from a run of the old one: each delay and each crossing that goes on has the
     /// value that the old one has, and the others begin.
     ///
     /// ```
@@ -174,7 +174,7 @@ impl<S: Runs, F: Faces<S>> Change<S, F> {
     /// let mut sound = clocked::Runner::new(Sound);
     /// let mut run = ones.start();
     /// assert_eq!([(); 2].map(|()| run.step(sound.tick(), ())), [1.0, 2.0]);
-    /// let mut run = ones.becomes(&tens, [(old, new)]).run(&run);
+    /// let mut run = ones.becomes(&tens, [(new, old)].into()).run(&run);
     /// assert_eq!([(); 2].map(|()| run.step(sound.tick(), ())), [12.0, 22.0]);
     /// ```
     ///

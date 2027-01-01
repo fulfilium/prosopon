@@ -350,25 +350,28 @@ of one length, others have empty runs and runs of one place beside longer ones.
 | the circuit of §6 is the looper's hammer on a group of eight modes, and its text is the one above | 48,000 samples |
 | another `power` is heard in the key, and a count beside the key keeps its class | the circuit of §6 with a count beside it |
 | a change of one input from some tick on is not heard in a layer before that tick and the layer's delay from the input | the circuits on two clocks |
+| a circuit that takes the place of another while it runs, and then goes back, gives the meaning in which each signal has the old equation before the change and the new one from there on (§8) | the circuits on two clocks, each with one equation changed, of its own or of a definition, or with a definition that gives other signals |
 | what `Circuit::same` pairs has the same value at each tick, also within one circuit | the circuits on two clocks, each beside itself with one equation changed, of its own or of a definition: a constant, another first value, the other way of a choice, another operation, or other runs |
 | the work of a tick is how many operations the meaning of §1 does for it, worked out in the same way | the circuits on two clocks |
 | two circuits with one text give the same | the circuits on two clocks, each beside itself changed in the same way |
 | on one clock, the text of a circuit is the `equations()` of itself and of each definition that its equations call, and that those call, each once, with an empty line between them, where no two have names that are written the same and none has a word of the language | 500 random circuits on one clock |
 | a compiled circuit gives the bits of the run at each output, and keeps what the run keeps after each block: with one tick in each call, with blocks of random lengths, and with each of these blocks in a fresh module that was given the state of the one before | 500 random circuits of numbers on two clocks, each with a random order of 48 ticks |
+| a compiled circuit that is changed between two blocks gives the bits of the run that is changed there | the same kind of circuits, with the changes of above |
 | the compiled key gives the samples of the looper's hammer, also when its state goes to a fresh module while the hammer is on the string | 48,000 samples in blocks of 128 |
 
 The values are compared by their bytes and not by the sameness of the set, which is under test itself. That two values are
 the same, and have one constant in the text, just when their bytes are, is tested for each kind on the values where an
 operation is most likely to be wrong. (All NaN count as one.)
 
-One more test counts how many random circuits choose, cross and loop, how many call one definition with a state more than
-once, or at many places, in how many the change of one equation parts some delays and leaves others the same, and in how
-many a change of the inputs is heard at a delay exactly when its delay says, and how many have a run of one place beside
-longer ones, for each set, because a circuit that does none of these proves little. Another counts, for the compiler, how
-many of them test a truth in a loop, and how many join all places of a loop, several runs of them, or the runs of two maps.
-A third counts how many have a loop that goes past a run for one answer of an owner's truth (§8), in how many such a truth
-turns false, stays and turns true, what the loop leaves there, how many have a run without a place, how many ask a truth of
-the whole circuit and how many work out less of a stretch without going past it.
+One more test counts how many random circuits choose, cross and loop, how many call one definition with a state more
+than once, or at many places, in how many the change of one equation parts some delays and leaves others the same, in
+how many a delay goes on that hears a changed signal, and in how many a change of the inputs is heard at a delay exactly
+when its delay says, and how many have a run of one place beside longer ones, for each set, because a circuit that does
+none of these proves little. Another counts, for the compiler, how many of them test a truth in a loop, and how many
+join all places of a loop, several runs of them, or the runs of two maps. A third counts how many have a loop that goes
+past a run for one answer of an owner's truth (§8), in how many such a truth turns false, stays and turns true, what the
+loop leaves there, how many have a run without a place, how many ask a truth of the whole circuit and how many work out
+less of a stretch without going past it.
 
 The law of the text is one for these pairs and not for any two circuits: the text leaves out what §5 says it does, so the sum
 of one value in eight places reads as the sum of it in four.
@@ -736,13 +739,18 @@ turn          = the new equation
 delay x turn  = what the old equation gave for turn one tick ago
 ```
 
-and this is the whole meaning. The program that changes a circuit says which signals have another equation, as pairs of a
-layer of the old circuit and a layer of the new one. Everything else follows from the classes: **in the new circuit, what
-hears a signal with another equation is compared as if it heard the old signal.** A delay of the new circuit that is then in
-one class with a delay of the old one is that delay, and goes on with its value. If the signal with another equation is a
-delay itself, it goes on with its own value too. Another delay hears a signal that was not there, and begins at its first
-value. All this is so for a `latest` as well: it keeps what its part gave last, and that stays until the clock of the part
-ticks again.
+and this is the whole meaning. The program that changes a circuit says which signals have another equation, as a map from a
+layer of the new circuit to the layer of the old one that it was. Everything else follows from the classes: **in the new
+circuit, what hears a signal with another equation is compared as if it heard the old signal.** A delay of the new circuit
+that is then in one class with a delay of the old one is that delay, and goes on with its value. If the signal with another
+equation is a delay itself, also one that a call gives, it goes on with its own value too. Another delay hears a signal that
+was not there, and begins at its first value. All this is so for a `latest` as well: it keeps what its part gave last, and
+that stays until the clock of the part ticks again.
+
+A layer of the new circuit is one signal for all that hears it. A program that gives two old signals one equation writes
+that equation twice, when each is to go on. And where the new equation of a signal is an input or another signal alone, as
+in `hit = far`, the program calls a definition that gives its input, because the output of a call is a layer of its own. An
+input of a definition is a signal of that definition too, and not of the caller that puts something in.
 
 With no pair this is the rule of the classes, and it serves two circuits that Rust wrote apart, or equations that moved into a
 definition. `replace` needs nobody to name a pair: an output of a call is one signal of the caller, whichever definition is
@@ -753,9 +761,11 @@ definition with delays, the change of that definition names the pair, and `repla
 The classes alone do not say which of two delays is which when they are written the same. In a circuit that was never changed
 they have one value. After a change they can have two: a right channel that got the equation of the left one went on with its
 own value. So the delays of a class are taken in the order of the table, the first for the first. A circuit that takes the
-place of itself then keeps all it has, also after other changes.
+place of itself then keeps all it has, also after other changes. When the new circuit has fewer of them, the first ones go
+on, because the two circuits do not say which of them is gone. The program says it, with the one that stays as one of its
+pairs.
 
-This is built as one value. `old.becomes(&new, signals)` is a `Change`, and `Change::kept` says which delay of the new circuit
+This is built as one value. `old.becomes(&new, signals)` is a `Change`. One function of it says which delay of the new circuit
 goes on with which of the old one. Two readings of that answer make the change: `Change::run` goes on from a run, and
 `Change::rows` says which bytes of the state of the old module go to which of the new one. An audio thread gets the new
 module ready to play, copies these bytes between two blocks, and plays it. It compiles nothing and allocates nothing. The

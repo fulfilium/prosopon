@@ -193,8 +193,8 @@ fn another_power_is_heard_in_the_key_and_leaves_what_is_beside_it() {
             (key(p, [cos, sin, touch], felt, strike), ticks)
         },
     );
-    let change = old.replace(&power.becomes(&root, []));
-    let new = &change.new;
+    let change = old.replace(&power.becomes(&root, [].into()));
+    let new = &change.circuit();
 
     let (mut sound, mut before, mut after) = (Runner::new(Sound), old.start(), new.start());
     let first = rust::STRIKES[0].0;

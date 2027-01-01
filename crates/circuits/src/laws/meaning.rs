@@ -114,15 +114,23 @@ impl<'a, S: Grows> Meaning<'a, S> {
         Meaning { later, ..self }
     }
 
-    /// The equation of a layer at a tick of its clock. Another first value of a delay is none, since its signal has begun.
+    /// The equation of a layer at a tick of its clock. A delay gives an earlier value of the signal that it heard then, and
+    /// another first value is none, since its signal has begun.
     fn equation(&self, id: Id, tick: usize) -> &'a Node<S> {
         let node = self.table.node(id);
         let mut ticks = self.order.iter().enumerate();
         let mut ticks = ticks.by_ref().filter(|(_, clock)| **clock == node.clock);
         let (at, _) = ticks.nth(tick).expect("a tick of the order");
-        let later = self.later.iter().rev().find(|(from, _)| *from <= at);
-        let now = later.map_or(node, |(_, table)| table.node(id));
-        if now.is_cut() { node } else { now }
+        let then = |at: usize| {
+            let later = self.later.iter().rev().find(|(from, _)| *from <= at);
+            later.map_or(node, |(_, table)| table.node(id))
+        };
+        let Shape::Earlier(of) = then(at).shape() else {
+            return then(at);
+        };
+        let of = self.table.node(of).clock;
+        let heard = self.order[..at].iter().rposition(|clock| *clock == of);
+        heard.map_or(node, then)
     }
 
     fn copy(&self, call: usize, copy: usize) -> Meaning<'_, S> {

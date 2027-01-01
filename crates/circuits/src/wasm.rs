@@ -1180,7 +1180,7 @@ fn remembered<S: Compiles>(table: &Table<S>) -> Vec<(Id, Lane, Range<usize>, Vec
 
 impl<S: Compiles, F: Faces<S>> Change<S, F> {
     /// What goes from the state of the old module into that of the new one: for each delay and each crossing that
-    /// [goes on](Change::kept), its bytes in `old.compile()` and its bytes in `new.compile()`, as many. The others begin, so
+    /// goes on, its bytes in `old.compile()` and its bytes in `new.compile()`, as many. The others begin, so
     /// the new module has its own [`state`](Compiled::state) before. Between two blocks that is the whole change: after it
     /// the new module plays what [`run`](Change::run) gives.
     #[must_use]

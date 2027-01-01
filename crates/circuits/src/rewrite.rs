@@ -17,49 +17,44 @@ use crate::text::Writes;
 impl<S: Set> Table<S> {
     /// Writes the layers of `definition` after those that are here, with the layers `given` in the places of its inputs, and
     /// says where each of its layers went, also those of each definition that it calls. Each has a row for `copies` of the
-    /// definition, one after the other. `output` says which layer an output of a call is, from its own node and the layer of
-    /// the definition that gives it. This is what a call means, and nothing else knows it.
+    /// definition, one after the other. `port` says which layer an input or an output of a call is, from its own node and
+    /// the layer that gives it. This is what a call means, and nothing else knows it.
     fn write(
         &mut self,
         definition: &Definition<S>,
         given: &[Id],
         copies: usize,
-        output: &mut Output<'_, S>,
+        port: &mut Port<'_, S>,
     ) -> Went {
         let layers = &definition.table.nodes;
         let mut went = Vec::with_capacity(layers.len());
         let mut calls = definition.table.calls.iter().peekable();
         let (mut own, mut last_call, mut inner) = (vec![], vec![], vec![]);
-        let wide = |node: &Node<S>| Node {
-            places: node.places * copies,
-            ..node.clone()
-        };
         for (at, node) in layers.iter().enumerate() {
             while let Some(call) = calls.next_if(|call| call.first == at) {
-                let (outputs, went) = self.write_call(call, &went, copies, output);
+                let (outputs, went) = self.write_call(call, &went, copies, port);
                 last_call = outputs;
                 inner.push(went);
             }
             let to = match node.shape() {
                 Shape::Input => given[at],
-                Shape::Output {
-                    call: _,
-                    output: port,
-                } => output(self, wide(node), last_call[port]),
+                Shape::Output { call: _, output } => {
+                    port(self, wide(node, copies), last_call[output])
+                }
                 Shape::Is
                 | Shape::Choose { .. }
                 | Shape::Earlier(_)
                 | Shape::Each(..)
                 | Shape::Operation => {
                     own.push(at);
-                    self.nodes.push(wide(node));
+                    self.nodes.push(wide(node, copies));
                     Id(self.nodes.len() - 1)
                 }
             };
             went.push(to);
         }
         for call in calls {
-            inner.push(self.write_call(call, &went, copies, output).1);
+            inner.push(self.write_call(call, &went, copies, port).1);
         }
         // What a delay hears may be later in the table, so the parts move once each layer has its place.
         for at in own {
@@ -79,12 +74,14 @@ impl<S: Set> Table<S> {
         call: &Call<S>,
         went: &[Id],
         copies: usize,
-        output: &mut Output<'_, S>,
+        port: &mut Port<'_, S>,
     ) -> (Vec<Id>, Went) {
+        let (definition, copies) = (&call.definition, copies * call.places);
+        let inputs = call.inputs.iter().zip(&definition.table.nodes);
+        let given = inputs.map(|(input, node)| port(self, wide(node, copies), went[input.0]));
+        let given: Vec<Id> = given.collect();
         let first = Id(self.nodes.len());
-        let given: Vec<Id> = call.inputs.iter().map(|input| went[input.0]).collect();
-        let definition = &call.definition;
-        let went = self.write(definition, &given, copies * call.places, output);
+        let went = self.write(definition, &given, copies, port);
         self.names.extend(
             renamed(&definition.table.names, &|id| went.layers[id.0])
                 .into_iter()
@@ -96,8 +93,16 @@ impl<S: Set> Table<S> {
     }
 }
 
-/// Which layer stands for an output of a call in the table that is written.
-pub(crate) type Output<'a, S> = dyn FnMut(&mut Table<S>, Node<S>, Id) -> Id + 'a;
+/// A layer with a row for this many copies.
+fn wide<S: Set>(node: &Node<S>, copies: usize) -> Node<S> {
+    Node {
+        places: node.places * copies,
+        ..node.clone()
+    }
+}
+
+/// Which layer stands for an input or an output of a call in the table that is written.
+pub(crate) type Port<'a, S> = dyn FnMut(&mut Table<S>, Node<S>, Id) -> Id + 'a;
 
 /// Where the layers of a definition went when it was written out, and those of each of its calls, in their order.
 pub(crate) struct Went {
@@ -216,10 +221,11 @@ impl<S: Writes, F: Faces<S>> Circuit<S, F> {
 }
 
 impl<S: Set, F: Faces<S>> Circuit<S, F> {
-    /// The circuit with `change.new` in the place of `change.old` in each call, also in the definitions that it calls, as a
-    /// change of this circuit. The old definition is each one that is equal to it: the name, the equations, the names of the
-    /// signals in them, their clocks and the definitions that they call. A circuit that does not call it stays as it is. So
-    /// of two definitions replace the one that calls the other first, because it is another one after the other is replaced.
+    /// The circuit with the new definition of `change` in the place of the old one in each call, also in the definitions
+    /// that it calls, as a change of this circuit. The old definition is each one that is equal to it: the name, the
+    /// equations, the names of the signals in them, their clocks and the definitions that they call. A circuit that does
+    /// not call it stays as it is. So of two definitions replace the one that calls the other first, because it is another
+    /// one after the other is replaced.
     ///
     /// An output of a call is one signal of its caller, whichever definition gives it, so all that the callers keep goes on
     /// when the change is made [in a run](Change::run). The signals that `change` itself names go on in each call.
@@ -238,9 +244,9 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
     /// let both = Circuit::<On<Sound, (f32, f32), f32>>::new("both", (("a", "b"), "out"), |p, (a, b)| {
     ///     p.call(&louder(2.0), a) + p.call(&louder(2.0), b)
     /// });
-    /// let change = both.replace(&louder(2.0).becomes(&louder(3.0), []));
+    /// let change = both.replace(&louder(2.0).becomes(&louder(3.0), [].into()));
     /// let mut sound = clocked::Runner::new(Sound);
-    /// let mut run = change.new.start();
+    /// let mut run = change.circuit().start();
     /// assert_eq!(run.step(sound.tick(), (1.0, 10.0)), 33.0);
     /// ```
     #[must_use]
@@ -294,15 +300,15 @@ impl<S: Set> Definition<S> {
         self.written_with(&mut |_, _, layer| layer)
     }
 
-    /// The same, with the layer that `output` says for each output of a call.
-    pub(crate) fn written_with(&self, output: &mut Output<'_, S>) -> (Self, Went) {
+    /// The same, with the layer that `port` says for each input and each output of a call.
+    pub(crate) fn written_with(&self, port: &mut Port<'_, S>) -> (Self, Went) {
         let table = &self.table;
         let mut written = Table::new();
         let inputs = table.nodes.iter();
         let inputs = inputs.take_while(|node| matches!(node.shape(), Shape::Input));
         written.nodes.extend(inputs.cloned());
         let given: Vec<Id> = (0..written.nodes.len()).map(Id).collect();
-        let went = written.write(self, &given, 1, output);
+        let went = written.write(self, &given, 1, port);
         let to = |id: Id| went.layers[id.0];
         written.names.extend(renamed(&table.names, &to));
         let definition = Definition {
