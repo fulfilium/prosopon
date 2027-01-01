@@ -3,7 +3,7 @@
 // `#view`, `#layers` and `#bar`, links `tokens.css` and `components.css`, and says what its pages are and which program
 // draws each.
 
-import type { Does, Question } from "../wire/generated/tileshost"
+import type { Does, Question, Step } from "../wire/generated/tileshost"
 import effects from "./effects"
 import type host from "./host"
 import names from "./names"
@@ -56,8 +56,8 @@ export namespace desktop {
     readonly key?: string
     // `fragments.escaped` where left out.
     readonly fragments?: Fragments
-    // What the desk needs fetched now and has not begun to fetch: the first drawing waits for it, and every page is told
-    // when each has come. Asked again after every change, so what was asked for and failed is not answered again.
+    // What the desk needs fetched now and has not begun to fetch: the first drawing waits for all that is on its way,
+    // and every page is told when each has come. Asked again after every change, so what was asked for and failed is not answered again.
     readonly wants?: (door: D) => readonly Promise<unknown>[]
   }
 
@@ -67,6 +67,8 @@ export namespace desktop {
     // The desk's data changed: the desktop is kept, the names over the windows and the line are written again, and the
     // pages in view are told.
     readonly changed: () => void
+    // Hears that the windows were drawn again or the data changed, for what a program draws beside them.
+    readonly hear: (moved: () => void) => () => void
   }
 
   const text = (tag: string, words: string): HTMLElement => Object.assign(document.createElement(tag), { textContent: words })
@@ -76,7 +78,6 @@ export namespace desktop {
     const layers = document.getElementById("layers")
     const bar = document.getElementById("bar")
     if (view === null || layers === null || bar === null) throw new Error("the page has no #view, #layers or #bar")
-    document.body.classList.add(names.of("desktop"))
     bar.classList.add(names.of("tilebar"))
 
     const { address, url, link } = spec.fragments ?? fragments.escaped
@@ -96,7 +97,21 @@ export namespace desktop {
       heard.forEach(moved => moved())
       fetching()
     }
-    const fetching = (): Promise<unknown> => Promise.all((spec.wants?.(door) ?? []).map(wanted => wanted.then(changed, () => {})))
+    const coming = new Set<Promise<void>>()
+    const fetching = (): void => {
+      for (const wanted of spec.wants?.(door) ?? []) {
+        const come: Promise<void> = wanted.then(
+          () => (coming.delete(come), changed()),
+          () => void coming.delete(come),
+        )
+        coming.add(come)
+      }
+    }
+    // What has come may name more to fetch.
+    const ready = async (): Promise<void> => {
+      fetching()
+      while (coming.size > 0) await Promise.all(coming)
+    }
 
     const drawn = ({ Page, flags, ...rest }: Page, { box, place }: tiles.Mount<L>) => (root: HTMLElement): tiles.Mounted => {
       const body = document.createElement("div")
@@ -149,7 +164,7 @@ export namespace desktop {
         touched: touch => ask({ type: "Touched", touch }),
         drawing: () => ask({ type: "Drawing" }),
       }),
-      ready: fetching,
+      ready,
       moved: changed,
       kept: spec.running_kept,
       load: async (leaf, at) => drawn(await spec.page(leaf, at.place.page()), at),
@@ -174,7 +189,8 @@ export namespace desktop {
           const does = body as Does<unknown>
           if (does.type === "Press") desk.press(does.press)
           else {
-            await desk.step(() => ask({ type: "Does", act: does.act }))
+            const step = ask<Step | null>({ type: "Does", act: does.act })
+            if (step !== null) await desk.step(() => step)
             changed()
           }
           return effects.done(null)
@@ -189,7 +205,7 @@ export namespace desktop {
     })
 
     await desk.arrive(false)
-    return { door, host: desk, changed }
+    return { door, host: desk, changed, hear }
   }
 }
 

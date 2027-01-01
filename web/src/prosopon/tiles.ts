@@ -60,7 +60,7 @@ export namespace tiles {
   export type Spec<L, M extends Circuit<L>> = {
     // The circuit, made once. The host tells it the room before anything else.
     readonly start: () => Promise<M>
-    // Resolves when what the pages at the address need is there: the drawing waits for it.
+    // Resolves when what the pages at the address need is there: the first drawing waits for it, whatever asks to draw.
     readonly ready?: () => Promise<unknown>
     // The windows moved or were drawn again.
     readonly moved: () => void
@@ -367,8 +367,9 @@ export namespace tiles {
       counted()
     }
 
-    // The names over a window: each leads to its page, and × closes the window. A row written again gives the keyboard back
-    // to the name that had it.
+    // The names over a window: each leads to its page, and × closes the window. Where only the words have changed they are
+    // written into the row that stands, which keeps the keyboard, its scroll and a press under way; a row made again gives
+    // the keyboard back to the name that had it.
     function names_(w: Shows<L>): Want {
       return {
         key: `names ${w.key}`,
@@ -376,6 +377,17 @@ export namespace tiles {
         drew: JSON.stringify([w.names, w.names.map(n => spec.name(n.leaf, n.page)), w.close]),
         make: () => element("nav", { class: names.of("names"), "aria-label": words.names }),
         fill: e => {
+          const closes = w.names.find(n => n.page === w.close)
+          const shape = JSON.stringify([w.names.map(n => [n.page, n.at]), w.close])
+          if (e.dataset["shape"] === shape) {
+            e.querySelectorAll("a").forEach((a, i) => {
+              const n = w.names[i]
+              if (n !== undefined) a.textContent = spec.name(n.leaf, n.page)
+            })
+            if (closes !== undefined) e.querySelector("button")?.setAttribute("aria-label", words.close(spec.name(closes.leaf, closes.page)))
+            return
+          }
+          e.dataset["shape"] = shape
           const way = element("div", { class: names.of("names-way") })
           const had = document.activeElement !== null && e.contains(document.activeElement) ? document.activeElement.getAttribute("href") : null
           for (const n of w.names) {
@@ -389,7 +401,6 @@ export namespace tiles {
             way.append(a)
           }
           e.replaceChildren(way)
-          const closes = w.names.find(n => n.page === w.close)
           if (closes !== undefined) {
             const x = element("button", { type: "button", "aria-label": words.close(spec.name(closes.leaf, closes.page)) })
             x.addEventListener("click", () => press({ type: "Close", page: closes.page }))
@@ -468,7 +479,9 @@ export namespace tiles {
         const said = circuit()?.followed(t.page, written)
         return said?.type === "Leads" ? said.press : null
       }
-      return t.mounted.type === "Failed" ? { type: "Go", from: t.page, to: spec.fragment(a.hash) } : null
+      if (t.mounted.type !== "Failed") return null
+      // The link to the page itself is not read back: a URL's fragment need not be written as a page writes a link.
+      return { type: "Go", from: t.page, to: a.getAttribute("href") === spec.url(t.page) ? t.page : spec.fragment(a.hash) }
     }
     const pressedLink = (t: Tile<L>, e: Event): void => {
       const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a[href]") : null
@@ -767,8 +780,10 @@ export namespace tiles {
       const address = m.arrives(spec.address(), before, front)
       retry(() => true)
       state = { type: "Tiles", address, circuit: m }
-      enter("replaceState", before, front, address)
-      await spec.ready?.()
+      // The entry is written once the first drawing can be made, unless a press or a move of the history wrote another.
+      const asked = location.href
+      if (drawing === null) await spec.ready?.()
+      if (location.href === asked) enter("replaceState", before, front, address)
       const made = go(fresh, again)
       putRight()
       return made
@@ -820,6 +835,8 @@ export namespace tiles {
     }
 
     const went = async (fresh: boolean, again: boolean): Promise<readonly HTMLElement[]> => {
+      // Here, where a press, a move of the history and a room that moved draw too: none of them draws before the first.
+      if (drawing === null) await spec.ready?.()
       const turn = ++latest
       if (state.type !== "Tiles") return []
       const m = state.circuit

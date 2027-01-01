@@ -1244,15 +1244,11 @@ textarea.field-input {
    The host (`web/src/prosopon/tiles.ts`) places each page, each window's names and each line by its rectangle. A page's
    tile is a query container: a page asks its tile's width, never the window's. One page alone flows and the document
    scrolls; pages drawn together stand in what the window's chrome leaves of it, each scrolling itself. A desktop
-   (`web/src/prosopon/desktop.ts`) is the body of its page, with the line at the bottom in its bar and, in the tile of a
-   page that could not be loaded, what says so. It reads --rule, --edge, --act, --note, --sheet, --tap, --s-near and
+   (`web/src/prosopon/desktop.ts`) has the line at the bottom in its bar and, in the tile of a page that could not be
+   loaded, what says so. It reads --rule, --edge, --act, --note, --sheet, --tap, --s-near and
    --s-apart from the page, besides the properties above. */
 
-:where(.desktop) {
-  margin: 0;
-}
-
-.desktop > .tilebar {
+nav.tilebar {
   background: var(--sheet);
   border-top: 1px solid var(--rule);
 }

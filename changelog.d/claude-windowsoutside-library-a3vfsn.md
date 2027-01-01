@@ -8,5 +8,5 @@
 - Breaking: `tiles.Spec.start` of `prosopon/tiles.ts` takes no argument, and the host tells the circuit the room itself.
   To upgrade, remove the parameter of your `start` and the call of `room` in it.
 - Breaking: the desks of `prosopon-todos` and `prosopon-tiles` implement `tileshost::Desk`, and `restored`, `standing`,
-  `name(address)`, `around_todo`, `beside`, `ask`, `asked`, `done` and the bar of
+  `name(address)`, `around_todo`, `beside`, `desk(kept)`, `ask`, `asked`, `done` and the bar of
   `prosopon-tiles` are gone. To upgrade, ask a desk through `tileshost::Desk` (`open`, `called`, `told`, `does`) and `Beside::of`.

@@ -177,7 +177,17 @@ await desktop.mount<null>({ Door, Bar: BarPage, running_kept, key: "notes", page
 `key` is the name under which the device keeps the desktop; without it the address holds all of it. `fragments`
 says how an address is written in the URL, `wants` what is fetched before the first drawing and after a change, and
 `page` may answer a promise, for code that is fetched. The HTML page links `tokens.css` and `components.css` and
-holds `#view`, `#layers` and `#bar`. `web/src/tiles` has two such pages, one of six applications and one of the
+holds `#view`, `#layers` and `#bar`.
+
+Two applications beside each other ([above](#applications-of-different-crates)) change only what the enum of their
+pages is: the desk's `Page` is that enum, `name` and `told` match on its case (`Told` is an untagged enum of what
+each is told), `applications` names both where Home is wanted, and `page` picks the program by the leaf:
+
+```ts
+await desktop.mount<Leaf>({ Door, Bar: BarPage, running_kept, page: leaf => ({ Page: leaf.type === "Notes" ? NotesPage : ClaimsPage }) })
+```
+
+`web/src/tiles` has two such pages, one of six applications and one of the
 todos alone.
 
 ## A history of desktops
