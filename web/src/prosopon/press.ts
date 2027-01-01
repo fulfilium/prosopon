@@ -249,8 +249,14 @@ function hear(): void {
   // A finger's focus and a keyboard's differ only as the focus comes: a key that follows makes either one visible.
   let reached: Element | null = null
   addEventListener("focusin", ev => {
-    reached = ev.target instanceof Element && ev.target.matches(":focus-visible") ? ev.target : null
+    const at = ev.target instanceof Element ? ev.target : null
+    reached = at?.matches(":focus-visible") === true ? at : null
+    // Such a control's Space is the page's (`theirs`), but the browser would ring it at the next key: the mark takes the
+    // ring off.
+    if (at !== reached && at?.matches(control.CONTROL) === true && !at.matches(":read-write, select, input[type=range], input[type=radio]"))
+      at.setAttribute("data-quiet", "")
   }, true)
+  addEventListener("focusout", ev => void (ev.target instanceof Element && ev.target.removeAttribute("data-quiet")), true)
   // A key held since before this page heard it means nothing.
   const meant = (ev: KeyboardEvent): boolean => !ev.repeat && !browsers(ev)
   const give = (ev: KeyboardEvent): void => {

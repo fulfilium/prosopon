@@ -11,6 +11,7 @@ import { serveSite, suite } from "../harness/harness";
 
 const site = mkdtempSync(join(tmpdir(), "prosopon-press-"));
 copyFileSync("web/serve.mjs", join(site, "serve.mjs"));
+copyFileSync("crates/components/src/components.css", join(site, "components.css"));
 execFileSync("esbuild", ["web/src/prosopon/press.ts", "--bundle", "--format=esm", `--outfile=${join(site, "press.js")}`], { encoding: "utf8" });
 writeFileSync(
   join(site, "index.html"),
@@ -42,7 +43,7 @@ writeFileSync(
 // `#page` and what is in it hear strokes: each says its name with the key it took, and takes the keys in its `data-hears`.
 writeFileSync(
   join(site, "keys.html"),
-  `<!doctype html><meta charset="utf-8"><style>button, input { display: block; width: 200px; height: 40px }</style>
+  `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="components.css"><style>:root { --act: blue } button, input { display: block; width: 200px; height: 40px }</style>
 <div id="page" data-hears="j,PageDown, ,Enter,Escape,Ctrl k,Ctrl +"><button id="other">Other</button><input id="field"><input id="clears"><select id="pick"><option>a</option></select><input id="slider" type="range">
 <div id="row" data-hears="j,x"><button id="inner">Inner</button></div></div><div id="bar" data-hears="j,b"><button id="low">Low</button></div>
 <script type="module">
@@ -476,6 +477,19 @@ scene("of two tiles, the one whose page is in focus is asked", async () => {
   await page.click("#other");
   for (const key of ["z", "b"]) await stroke(key);
   assert.deepEqual(await heard(), ["click other", "one z", "bar b"]);
+});
+
+scene("no ring stands on a button that a mouse gave the focus and that Space would not press", async () => {
+  await openKeys();
+  const ring = (): Promise<string> => page.evaluate(`getComputedStyle(document.activeElement).outlineStyle`);
+  await page.click("#inner");
+  for (const key of ["j", " "]) await stroke(key);
+  assert.equal(await ring(), "none");
+  // Space went to the page's list and not to the button.
+  assert.deepEqual(await heard(), ["click inner", "row j", "page  "]);
+  await stroke("Tab");
+  assert.equal(await ring(), "solid");
+  assert.deepEqual(await page.evaluate(`document.querySelectorAll("[data-quiet]").length`), 0);
 });
 
 scene("a heading that the page focused keeps no key", async () => {

@@ -20,6 +20,12 @@
   outline: 2px solid var(--act);
 }
 
+/* A control that a finger or a mouse gave the focus, on a page that hears keys, which has its Space (`press.ts`). */
+[data-quiet]:focus-visible,
+[data-quiet]:focus-visible::after {
+  outline-style: none !important;
+}
+
 .tap {
   min-height: var(--tap);
 }
