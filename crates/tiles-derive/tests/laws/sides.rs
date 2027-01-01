@@ -63,11 +63,28 @@ impl Application for Pg {
     const NAME: &'static str = "notes";
 }
 
-impl Dressed for Pg {
-    type Leaf = String;
+/// The leaf of one application, and `shelf::Leaf` of another: one name in the declaration of each alone.
+pub mod notes {
+    #[derive(Debug, Clone, serde::Serialize, ts_rs::TS)]
+    pub struct Leaf {
+        pub note: String,
+    }
+}
 
-    fn leaf(&self) -> String {
-        format!("{self:?}")
+pub mod shelf {
+    #[derive(Debug, Clone, serde::Serialize, ts_rs::TS)]
+    pub struct Leaf {
+        pub book: String,
+    }
+}
+
+impl Dressed for Pg {
+    type Leaf = notes::Leaf;
+
+    fn leaf(&self) -> notes::Leaf {
+        notes::Leaf {
+            note: format!("{self:?}"),
+        }
     }
 }
 
@@ -175,10 +192,12 @@ impl Application for Shelf {
 }
 
 impl Dressed for Shelf {
-    type Leaf = String;
+    type Leaf = shelf::Leaf;
 
-    fn leaf(&self) -> String {
-        format!("{self:?}")
+    fn leaf(&self) -> shelf::Leaf {
+        shelf::Leaf {
+            book: format!("{self:?}"),
+        }
     }
 }
 
