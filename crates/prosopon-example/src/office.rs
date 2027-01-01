@@ -19,7 +19,7 @@ use crate::tasks::{Event, Tasks, vocabulary};
 const SEEDED: u64 = 1_767_225_600_000;
 
 /// The name of the store.
-const STORE: &str = "example";
+pub(crate) const STORE: &str = "example";
 
 /// The task the office refuses every lifecycle write about.
 pub const CLOSED: &str = "sign-off";
@@ -91,18 +91,10 @@ pub fn get(office: &Office<Tasks>, path: &str) -> Result<String, String> {
 mod browser {
     use prodrome::event::Actor;
     use prosopon_store::office::Office;
-    use prosopon_store::server::opening_named;
     use wasm_bindgen::JsError;
     use wasm_bindgen::prelude::wasm_bindgen;
 
     use crate::tasks::Tasks;
-
-    /// The office before any write, for a program that hears all of it from another.
-    #[wasm_bindgen]
-    pub fn opening() -> Result<String, JsError> {
-        let opening = opening_named::<Tasks>(super::STORE).map_err(|e| JsError::new(&e))?;
-        serde_json::to_string(&opening).map_err(|e| JsError::new(&e.to_string()))
-    }
 
     /// The office as the page's script holds it.
     #[wasm_bindgen]

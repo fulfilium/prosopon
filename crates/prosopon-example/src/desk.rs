@@ -19,7 +19,7 @@ use prosopon_store::objects::{History, Write};
 use prosopon_store::office::{Case, Judges, Office, Record, Verdict};
 use prosopon_store::proof::{Keys, Signed, Writer};
 use prosopon_store::run::Run;
-use prosopon_store::server::{Server, opening_named};
+use prosopon_store::server::{Server, genesis_named};
 use prosopon_store::shelf::{CameIn, Folded, Recorded, Shelf};
 use serde::Serialize;
 use viewtree::gap::Mark;
@@ -384,12 +384,7 @@ impl TryFrom<Seed> for Opening {
     fn try_from(seed: Seed) -> Result<Self, String> {
         let key = PublicKey::new(seed.key).map_err(|e| e.to_string())?;
         let writer = writer(seed.run, seed.machine.word(), key.clone(), key)?;
-        let shelf = Shelf::open(
-            &vocabulary()?,
-            writer,
-            &opening_named::<Desk>(DESK)?,
-            &seed.device,
-        )?;
+        let shelf = Shelf::kept(&vocabulary()?, writer, &genesis_named(DESK)?, &seed.device)?;
         let now = seed.now;
         Ok(Self { now, shelf })
     }

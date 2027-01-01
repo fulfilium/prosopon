@@ -24,7 +24,7 @@ impl Browser {
             .expect("a store")
             .frame(&viewtree::replica::Needs::everything())
             .expect("a frame");
-        let flags = json!({"run": Run::from([2; 32]), "actor": "ada", "epoch": 1_800_000_000_000_u64, "store": store, "device": {"type": "Barred"}, "holder": "Office"});
+        let flags = json!({"run": Run::from([2; 32]), "actor": "ada", "epoch": 1_800_000_000_000_u64, "device": {"type": "Barred"}, "holder": {"Office": store}});
         let (host, first) = Host::<ExampleProgram>::start(&flags.to_string()).expect("flags");
         let mut browser = Self {
             host,

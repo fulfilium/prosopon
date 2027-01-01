@@ -14,9 +14,6 @@ export class ExampleOffice {
   free(): void
 }
 
-/** The office before any write, as an answer of it. */
-export function opening(): string
-
 /** The desk, kept in the page: it asks for amounts, and judges the answers that the phone posts. */
 export class DeskOffice {
   constructor(run: string)

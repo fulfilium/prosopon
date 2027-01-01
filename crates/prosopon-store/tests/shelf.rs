@@ -22,7 +22,7 @@ use prosopon_store::office::{Asks, Office, Record};
 use prosopon_store::proof::{Session, Writer};
 use prosopon_store::run::Run;
 use prosopon_store::server::{
-    self, Gives, Posted, SERVER, Says, Server, Stored, Value, genesis_named, opening_named,
+    self, Gives, Posted, SERVER, Says, Server, Stored, Value, genesis_named,
 };
 use prosopon_store::shelf::{CameIn, Folded, Recorded, Shelf};
 use viewtree::replica::{
@@ -98,10 +98,10 @@ fn opened() -> Page {
 
 /// A page of `actor`.
 fn opened_as(actor: &str) -> Page {
-    Shelf::open(
+    Shelf::kept(
         &vocabulary(),
         writer(1, actor, 0),
-        &opening_named::<Titles>("example.test").expect("a genesis with a plain name prints"),
+        &genesis_named("example.test").expect("a plain name has a genesis"),
         &Device::Barred,
     )
     .expect("the genesis reads")
@@ -558,11 +558,11 @@ fn writes_from_before_the_page_opened_are_read_in_the_order_they_were_made_in() 
         })
         .collect();
     let kept = letter(&before);
-    let opening = opening_named::<Titles>("example.test").expect("prints");
-    let mut after: Page = Shelf::open(
+    let begins = genesis_named("example.test").expect("begins");
+    let mut after: Page = Shelf::kept(
         &vocabulary(),
         writer(2, "ada", 1_000_000),
-        &opening,
+        &begins,
         &Device::Barred,
     )
     .expect("reads");

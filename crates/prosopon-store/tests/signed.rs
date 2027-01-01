@@ -22,7 +22,7 @@ use prosopon::kept::{Device, Given, Line, Thing};
 use prosopon_store::office::{Case, Judges, Office, Record, Verdict};
 use prosopon_store::people::{People, meet, person};
 use prosopon_store::proof::{Keys, Proves, Session, Signed, Writer, added, signed, signed_by};
-use prosopon_store::server::{Gives, Says, Server, opening, opening_named, server};
+use prosopon_store::server::{Gives, Says, Server, genesis_named, server};
 use prosopon_store::shelf::{Recorded, Shelf};
 use prosopon_store::tells::Sent;
 use serde_json::json;
@@ -398,8 +398,8 @@ fn a_first_write_stays_after_a_crash() {
         let mut writer = writer('b');
         writer.key.root = own.clone();
         let vocabulary = Notes::<false>::vocabulary();
-        let begun = opening_named::<Notes<false>>("notes").expect("begins");
-        Shelf::open(&vocabulary, writer, &begun, device).expect("opens")
+        let begun = genesis_named("notes").expect("begins");
+        Shelf::kept(&vocabulary, writer, &begun, device).expect("opens")
     };
     let count = |page: &Shelf<_, Signed, Server>| page.read().by(&own).expect("read").len();
     let mut first = open(&Device::Barred);
@@ -1040,10 +1040,10 @@ fn desk<'a>(store: &str, asked: &'a RefCell<BTreeMap<Hash, PublicKey>>, says: Ve
 
 /// A page of `me` that holds the first objects of the office's store and what the office has said by now.
 fn page(me: char, office: &Desk<'_>) -> Shelf<Notes<false>, Signed, Server> {
-    let mut page = Shelf::open(
+    let mut page = Shelf::kept(
         &Notes::<false>::vocabulary(),
         writer(me),
-        &opening_named::<Notes<false>>("notes").expect("begins"),
+        &genesis_named("notes").expect("begins"),
         &Device::Barred,
     )
     .expect("opens");
@@ -1208,9 +1208,9 @@ fn changes<P: Proves>(
     first: Vec<String>,
 ) -> Vec<[BTreeSet<Hash>; 3]> {
     let vocabulary = Notes::<false>::vocabulary();
-    let begins = opening_named::<Notes<false>>("notes").expect("begins");
+    let begins = genesis_named("notes").expect("begins");
     let mut pages = pages.map(|writer| {
-        Shelf::<Notes<false>, P, Server>::open(&vocabulary, writer, &begins, &Device::Barred)
+        Shelf::<Notes<false>, P, Server>::kept(&vocabulary, writer, &begins, &Device::Barred)
             .expect("opens")
     });
     let mut office =
@@ -1326,9 +1326,8 @@ fn an_office_speaks_for_a_history_that_was_made_elsewhere() {
     let mut ada = writer('b');
     ada.key.root = ada.key.key.clone();
     ada.key.roots.insert(root());
-    let began = opening::<Notes<false>>(&begun());
     let mut page =
-        Shelf::<Notes<false>, Signed, Server>::open(&vocabulary, ada, &began, &Device::Barred)
+        Shelf::<Notes<false>, Signed, Server>::kept(&vocabulary, ada, &begun(), &Device::Barred)
             .expect("opens");
     let frame = office.frame(&Needs::everything()).expect("answers");
     page.join(&server(), &Says::Server(frame)).expect("joins");

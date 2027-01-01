@@ -3,7 +3,7 @@ use prodrome_json::FromJson;
 use prosopon::{Device, Never, Reply, ToastKind, answered};
 use prosopon_store::proof::{Session, Writer};
 use prosopon_store::run::Run;
-use prosopon_store::server::{Server, Stored};
+use prosopon_store::server::{Server, Stored, genesis_named};
 use prosopon_store::shelf::Shelf;
 use viewtree::kit::button;
 use viewtree::node::{block, slot};
@@ -14,7 +14,7 @@ use viewtree::state::{Known, Set, Update};
 use viewtree::{Answer, Handle, Node, Parts, Text, view};
 
 use crate::added::{Added, words};
-use crate::office::ADDED;
+use crate::office::{ADDED, STORE};
 use crate::row::{Row, RowId, Rows, Said};
 use crate::tally::TASKS;
 use crate::tasks::{Event, Tasks, vocabulary};
@@ -73,18 +73,17 @@ struct Seed {
     actor: String,
     /// The wall clock, in ms since 1970, when the page's clock read zero.
     epoch: u64,
-    /// What the store holds as the page opens.
-    store: Stored,
-    /// What this device kept of it.
+    /// What this device kept of the store.
     device: Device,
     holder: Beside,
 }
 
 /// Who stands between the page and its device.
-#[derive(Debug, Clone, Copy, FromJson)]
+#[derive(Debug, FromJson)]
 enum Beside {
-    /// The office. The page alone has what the device kept, so it folds the tasks, also with no network.
-    Office,
+    /// The office, with what it holds as the page opens. The page alone has what the device kept, so it folds the tasks,
+    /// also with no network.
+    Office(Box<Stored>),
     /// A thread, which has what the device kept and answers with no network, so the page folds nothing.
     Thread,
 }
@@ -94,7 +93,7 @@ enum Beside {
 #[serde(try_from = "Seed")]
 pub struct Flags {
     store: Shelf<Tasks, Session, Server>,
-    holder: Beside,
+    tasks: Computes<Shelf<Tasks, Session, Server>, Tasks>,
 }
 
 impl TryFrom<Seed> for Flags {
@@ -104,14 +103,22 @@ impl TryFrom<Seed> for Flags {
             run,
             actor,
             epoch,
-            store,
             device,
             holder,
         }: Seed,
     ) -> Result<Self, String> {
         let writer = Writer::session(run, &actor, epoch)?;
-        let store = Shelf::open(&vocabulary()?, writer, &store, &device)?;
-        Ok(Self { store, holder })
+        let (store, tasks) = match holder {
+            Beside::Office(frame) => (
+                Shelf::open(&vocabulary()?, writer, &frame, &device)?,
+                Computes::tab(),
+            ),
+            Beside::Thread => (
+                Shelf::kept(&vocabulary()?, writer, &genesis_named(STORE)?, &device)?,
+                Computes::server(TASKS),
+            ),
+        };
+        Ok(Self { store, tasks })
     }
 }
 
@@ -156,10 +163,7 @@ impl Expresses for Example {
 fn replica(flags: &Flags) -> StateReplica {
     StateReplica {
         store: flags.store(),
-        tasks: match flags.holder {
-            Beside::Office => Computes::tab(),
-            Beside::Thread => Computes::server(TASKS),
-        },
+        tasks: flags.tasks.clone(),
         added: Computes::server(ADDED),
     }
 }

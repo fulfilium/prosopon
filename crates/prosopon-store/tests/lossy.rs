@@ -14,7 +14,7 @@ use prodrome::store::{MemoryStore, Replica as _};
 use prosopon::{Device, Line, Thing};
 use prosopon_store::proof::{Session, Writer};
 use prosopon_store::run::Run;
-use prosopon_store::server::{self, Says, Server, opening_named};
+use prosopon_store::server::{self, Says, Server, genesis_named, opening_named};
 use prosopon_store::shelf::{Recorded, Shelf};
 use viewtree::replica::Store as _;
 use viewtree::state::{Holder, Part, Writers};
@@ -113,10 +113,10 @@ fn a_page_that_is_brought_an_object_with_no_print_still_writes_its_letter() {
         (server::server(), Says::Server(answer)),
     ] {
         let writer = Writer::session(Run::from([1; 32]), "ada", 0).expect("an actor");
-        let mut page: Shelf<Notes, Session, Server> = Shelf::open(
+        let mut page: Shelf<Notes, Session, Server> = Shelf::kept(
             &<Event<Lossy> as Schema>::Vocabulary::default(),
             writer,
-            &opening,
+            &genesis_named("example.test").expect("a genesis"),
             &Device::Barred,
         )
         .expect("opens");
