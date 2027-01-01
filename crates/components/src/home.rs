@@ -180,8 +180,8 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
     crate::catalogue::states(
         "home",
         [
-            ("beside the windows", drawn(Fold::Shut)),
-            ("over the screen", drawn(Fold::Open)),
+            ("shut", drawn(Fold::Shut)),
+            ("open", drawn(Fold::Open)),
         ],
     )
 }

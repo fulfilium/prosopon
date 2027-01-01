@@ -14,6 +14,8 @@
   /* A fixed layer is placed inside its entry, so an open sheet does not cover the page. */
   .frame.home, .frame.sheet, .frame.action_sheet, .frame.keys_sheet { position: relative; height: 24rem; transform: translateZ(0); overflow: hidden; --head-edge: 0px; --foot: 0px; }
   .frame.keys_sheet { height: 44rem; }
+  /* Home's bar stands at the foot, as on a page, so that it is seen under what it opens. */
+  .frame.home { display: flex; flex-direction: column; justify-content: flex-end; }
   /* What stands at the foot of a window stands in its entry too, where the window would have them all. */
   .frame [data-foot]:not([data-foot="sheet"]) { position: static; }
   /* A page to write on is as high as the window without its foot: here, 28rem. */

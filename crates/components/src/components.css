@@ -1939,6 +1939,10 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
   background: var(--ground);
 }
 
+.home-app + .home-app {
+  margin-top: var(--s-with);
+}
+
 .home-head,
 .home-thing {
   display: flex;
