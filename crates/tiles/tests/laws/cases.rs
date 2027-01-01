@@ -263,6 +263,22 @@ fn a_desktop_has_at_most_32_windows() {
     assert_eq!(more.around(&Ask), []);
 }
 
+/// Of eight windows the eighth lets go the one that a todo was taken out of. Its list remembers
+/// that the focus went up to it first, as in a window that stays.
+#[test]
+fn a_window_let_go_by_what_was_taken_out_of_it_leaves_its_list_in_focus() {
+    let after = |mentions: u8| {
+        let letters = (0..mentions).map(Letter);
+        let crowd = letters.fold(todo(), |d, to| go(&d, *d.focused(), to, PHONE));
+        let out = take_out(&crowd, Todo(0), PHONE);
+        let count = out.windows().count();
+        let closed = act(close(&out, Todo(0)), Act::Close(Todos));
+        (count, *open(&closed, Todos, PHONE).focused())
+    };
+    assert_eq!(after(6), (8, Todos));
+    assert_eq!(after(7), (8, Todos));
+}
+
 /// Law 8: the line between two kinds of page moves in every window that shows them.
 #[test]
 fn a_line_between_pages_moves_wherever_its_kinds_stand() {
