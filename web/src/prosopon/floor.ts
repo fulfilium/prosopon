@@ -15,8 +15,10 @@
 // of the page shows between the two.
 //
 // A head drawn in another head hangs under it and over the page's first lines, such as a sentence that comes by itself.
-// `--head-room` is the room the page begins with for it, and the page is scrolled by as much as the room changes. So no line
-// of the page moves in the window as it comes or goes, and at the page's top one scroll up shows the lines it covers.
+// `--head-room` is the room the page begins with for it, so that a scroll can answer it: the scroller is scrolled by as
+// much as the room changes, so no line of the page moves in the window as it comes or goes, and at the page's top one
+// scroll up shows the lines it covers. A scroller that does not scroll gets no room, and what hangs covers the first
+// lines while it is there. That is the document of a tiled page, where each tile scrolls itself.
 //
 // The browser is told both edges by `scroll-padding` (`components.css`) and scrolls a control that takes the focus clear of
 // them.
@@ -129,12 +131,15 @@ export namespace floor {
 
   type Place = { held: Foot; room: number; over: Over }
 
+  // How far a scroller is scrolled, or that it does not scroll.
+  export type At = number | "Still"
+
   // The room at the head for what is `height` high there, of a page scrolled by `at`. It goes once all that goes of it is
   // out of view. Another page begins with its own.
-  export const above = (had: Over, page: Element | null, height: number, at: number): Over => ({
+  export const above = (had: Over, page: Element | null, height: number, at: At): Over => ({
     page,
     height,
-    room: had.page === page && at < had.room - height ? had.room : height,
+    room: at === "Still" ? 0 : had.page === page && at < had.room - height ? had.room : height,
   })
 
   const layerOf = (e: Element): Layer | undefined => LAYERS.find(l => l !== "keyboard" && l === e.getAttribute("data-foot"))
@@ -164,11 +169,11 @@ export namespace floor {
 
     // How far a page scrolled by `from` is scrolled on as the room at its head changes. Another page that opens at its top
     // stays there, with its first lines under what hangs over it.
-    const headroom = (at: HTMLElement, page: Element | null, height: number, from: number): number => {
+    const headroom = (at: HTMLElement, page: Element | null, height: number, from: At): number => {
       const place = placeOf(at)
       const had = place.over
       place.over = above(had, page, height, from)
-      return had.page === page || from > 0 ? place.over.room - had.room : 0
+      return from !== "Still" && (had.page === page || from > 0) ? place.over.room - had.room : 0
     }
 
     // A thing's height with its margins; a sheet's, from the window's bottom to its top, which its slide does not move.
@@ -224,7 +229,8 @@ export namespace floor {
         const box = at?.getBoundingClientRect() ?? new DOMRect(0, 0, width, root.clientHeight)
         const now = at === null ? across(outside, tiles.map(tileAt)) : inTile(outside, tileAt(at))
         const scroller = at ?? root
-        return { at, scroller, box, gap: under(box), now, from: scroller.scrollTop }
+        const from: At = at === null && tiles.length > 0 ? "Still" : scroller.scrollTop
+        return { at, scroller, box, gap: under(box), now, from }
       })
 
       let moved = false
@@ -248,7 +254,7 @@ export namespace floor {
         return { scroller, place, wanted: top(now), from, by }
       })
 
-      for (const { scroller, from, by } of written) if (by !== 0) scroller.scrollTop = from + by
+      for (const { scroller, from, by } of written) if (from !== "Still" && by !== 0) scroller.scrollTop = from + by
 
       // What is kept of a room is never more than the room, so one no larger than what is wanted is not read.
       const rooms = written.map(({ scroller, place, wanted }) => ({ scroller, place, room: place.room <= wanted ? wanted : Math.max(wanted, scroll.kept(place.room, seen(scroller, place.room))) }))

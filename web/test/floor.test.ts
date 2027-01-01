@@ -103,12 +103,14 @@ test("a tile's gap counts once, however many layers it has", () => {
   assert.equal(floor.top(window), 156);
 });
 
-test("the room at the head holds what hangs there, and the page can always be scrolled by as much as the room changes", () => {
+test("the room at the head holds what hangs there, and the page can always be scrolled by as much as the room changes; a scroller that stays still has none", () => {
   const next = random(23);
   const page = {} as Element;
   let [had, at] = [floor.above({ page, height: 0, room: 0 }, page, 0, 0), 0];
   for (let i = 0; i < 2000; i++) {
-    const now = floor.above(had, page, [0, 0, 44, 68, 120][next(5)] ?? 0, at);
+    const height = [0, 0, 44, 68, 120][next(5)] ?? 0;
+    assert.equal(floor.above(had, page, height, "Still").room, 0, `a still scroller has room for ${height}`);
+    const now = floor.above(had, page, height, at);
     const scrolled = at + now.room - had.room;
     assert.ok(now.room >= now.height, `the room ${now.room} is lower than what hangs there, ${now.height}`);
     assert.ok(scrolled >= 0, `from ${at} the page would scroll to ${scrolled}`);
