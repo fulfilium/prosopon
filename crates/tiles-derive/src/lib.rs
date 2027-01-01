@@ -17,6 +17,7 @@
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as Tokens;
 use quote::{format_ident, quote, quote_spanned};
+use syn::ext::IdentExt as _;
 use syn::punctuated::Punctuated;
 use syn::{Data, DeriveInput, Error, Fields, Ident, Path, Result, Token, Type, Variant};
 
@@ -112,7 +113,7 @@ fn on_kind(input: &DeriveInput) -> Result<Vec<Path>> {
 fn names(cases: &[Case]) -> Tokens {
     let each = cases.iter().enumerate().map(|(k, Case { name, page })| {
         let no_name = format!(
-            "the name of the application in `{name}` is not one or more letters, digits and `-`"
+            "the name of the application in `{name}` is not one or more ASCII letters, digits and `-`"
         );
         let earlier = cases[..k].iter().map(|other| {
             let (first, its) = (other.name, other.page);
@@ -140,14 +141,17 @@ fn expand(input: &DeriveInput) -> Result<Tokens> {
     let (screen, vis) = (&input.ident, &input.vis);
     let (kind, leaf) = (format_ident!("{screen}Kind"), format_ident!("{screen}Leaf"));
     let case: Vec<&Ident> = all.iter().map(|c| c.name).collect();
+    let tag: Vec<String> = case.iter().map(|name| name.unraw().to_string()).collect();
     let page: Vec<&Type> = all.iter().map(|c| c.page).collect();
     let names = names(&all);
     Ok(quote! {
         #names
 
+        #[allow(missing_docs)]
         #[derive(Debug, Clone, Copy, PartialEq, Eq, #(#derives),*)]
         #vis enum #kind { #(#case(<#page as ::tiles::Page>::Kind),)* }
 
+        #[allow(missing_docs)]
         #[derive(Clone, ::tileshost::derived::ts_rs::TS)]
         #[ts(crate = "::tileshost::derived::ts_rs", tag = "type", content = "leaf")]
         #vis enum #leaf { #(#case(<#page as ::tileshost::Dressed>::Leaf),)* }
@@ -163,7 +167,7 @@ fn expand(input: &DeriveInput) -> Result<Tokens> {
                 let mut object = to.serialize_struct(::core::stringify!(#leaf), 2)?;
                 match self {
                     #(Self::#case(leaf) => {
-                        object.serialize_field("type", ::core::stringify!(#case))?;
+                        object.serialize_field("type", #tag)?;
                         object.serialize_field("leaf", leaf)?;
                     })*
                 }

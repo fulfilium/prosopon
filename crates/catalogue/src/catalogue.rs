@@ -85,7 +85,7 @@ enum Print {
     Names,
 }
 
-/// The crates an application builds on. The derive crates are read only for what `viewtree` and `clocked` re-export.
+/// The crates an application builds on. The derive crates are read only for what `viewtree`, `clocked` and `tileshost` re-export.
 const LISTED: &[(&str, Print)] = &[
     ("clocked", Print::Names),
     ("components", Print::Signatures),

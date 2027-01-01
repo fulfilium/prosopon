@@ -13,9 +13,9 @@ mod walks;
 use proptest::prelude::*;
 use serde_json::json;
 use tiles::{
-    Act, Asked, Desktop, Home, Measures, Page, Pull, Px, Size, act, named, parse, picture, print,
+    Act, Address, Asked, Desktop, Home, Measures, Page, Pull, Px, Size, act, parse, picture, print,
 };
-use tileshost::{Dressed, Press, Rules, Stage};
+use tileshost::{Dressed, Press, Rules, Stage, Step};
 use ts_rs::TS;
 
 use case::{act_of, desktop_of, seen};
@@ -48,51 +48,40 @@ fn law_13<A: Side>(page: A) -> Result<(), TestCaseError> {
     Ok(())
 }
 
-/// A link that the page in focus writes as its application does leads to that application's page, and an address of the
-/// desktop to the page of whichever application it names.
-fn a_link_is_read_by_its_own_side<A: Side>(
-    (d, size, measures): &Seat<A>,
-    to: A,
-    other: Screen,
+fn pressed(stage: &Stage<Screen>, press: &Press) -> (Option<Step>, Stage<Screen>) {
+    let mut stage = stage.clone();
+    (stage.pressed(press), stage)
+}
+
+fn went(stage: &Stage<Screen>, from: Screen, to: Screen) -> (Option<Step>, Stage<Screen>) {
+    let mut stage = stage.clone();
+    let spot = stage.spot(&from);
+    (stage.does(&Act::Go { from, to, spot }), stage)
+}
+
+/// `link`, pressed in `page`, leads where the application of `page` says, whatever else the desktop has.
+fn a_link_is_its_own_sides<A: Side>(
+    stage: &Stage<Screen>,
+    page: A,
+    link: String,
 ) -> Result<(), TestCaseError> {
-    let rules = Rules {
-        measures: *measures,
-        tap: Px(44),
-        keep: 8,
+    let leads = match page.follow(&link) {
+        Some(to) => went(stage, page.case(), to.case()),
+        None => (None, stage.clone()),
     };
-    let stage = Stage::new(desktop_of(d), *size, rules);
-    let from = d.focused().case();
-    let goes = |to: Screen| {
-        let mut stage = stage.clone();
-        let step = stage.does(&Act::Go {
-            from,
-            to,
-            spot: stage.spot(&from),
-        });
-        (step, stage)
-    };
-    let does = |press: &Press| {
-        let mut stage = stage.clone();
-        (stage.pressed(press), stage)
-    };
-    let (address, link) = (tiles::Address::print(&from), to.print());
-    prop_assert_eq!(
-        does(&Press::Link {
-            from: address.clone(),
-            link
-        }),
-        goes(to.case())
-    );
-    prop_assert_eq!(
-        does(&Press::Go {
-            from: address.clone(),
-            to: named(&to)
-        }),
-        goes(to.case())
-    );
-    let to = tiles::Address::print(&other);
-    prop_assert_eq!(does(&Press::Go { from: address, to }), goes(other));
+    let from = page.case().print();
+    prop_assert_eq!(pressed(stage, &Press::Link { from, link }), leads);
     Ok(())
+}
+
+/// What the applications of `Screen` write in a link.
+fn links() -> impl Strategy<Value = String> {
+    prop_oneof![
+        Pg::pages().prop_map(|page| page.print()),
+        Shelf::pages().prop_map(|page| page.print()),
+        Just(Clock.print()),
+        Just("up".to_owned()),
+    ]
 }
 
 proptest! {
@@ -118,21 +107,29 @@ proptest! {
     /// Also on a desktop with windows of every application.
     #[test]
     fn a_printed_page_of_any_side_reads_back(page in Screen::pages(), (d, _, _) in desks_of::<Screen>()) {
-        let address = tiles::Address::print(&page);
-        prop_assert_eq!(<Screen as tiles::Address>::parse(&address), Some(page), "{}", address);
+        let address = page.print();
+        prop_assert_eq!(Screen::parse(&address), Some(page), "{}", address);
         prop_assert_eq!(parse(&print(&d), &d), Some(Asked::Desktop(d)));
     }
 
+    /// An address of the desktop leads to the page of whichever application it names.
     #[test]
     fn a_link_is_read_by_the_application_of_its_page(
-        notes in (desks_of::<Pg>(), Pg::pages()),
-        shelf in (desks_of::<Shelf>(), Shelf::pages()),
-        clock in desks_of::<Clock>(),
-        other in Screen::pages(),
+        (d, size, measures) in desks_of::<Screen>(),
+        k in 0usize..40,
+        link in links(),
+        to in Screen::pages(),
     ) {
-        a_link_is_read_by_its_own_side(&notes.0, notes.1, other)?;
-        a_link_is_read_by_its_own_side(&shelf.0, shelf.1, other)?;
-        a_link_is_read_by_its_own_side(&clock, Clock, other)?;
+        let open: Vec<Screen> = d.windows().flat_map(|at| d.around(at)).collect();
+        let from = open[k % open.len()];
+        let stage = Stage::new(d, size, Rules { measures, tap: Px(44), keep: 8 });
+        match from {
+            Screen::Notes(page) => a_link_is_its_own_sides(&stage, page, link)?,
+            Screen::Shelf(page) => a_link_is_its_own_sides(&stage, page, link)?,
+            Screen::Clock(page) => a_link_is_its_own_sides(&stage, page, link)?,
+        }
+        let press = Press::Go { from: from.print(), to: to.print() };
+        prop_assert_eq!(pressed(&stage, &press), went(&stage, from, to));
     }
 }
 

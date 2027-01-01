@@ -47,3 +47,4 @@ application!(Mail, "mail");
 application!(Post, "mail");
 application!(Mailbox, "mailbox");
 application!(Slash, "a/b");
+application!(Empty, "");

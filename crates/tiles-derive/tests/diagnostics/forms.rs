@@ -1,4 +1,5 @@
-//! A case with no page, with two, and with a named one; no case; a struct; and a parameter.
+//! A case with no page, with two, and with a named one; no case; a struct; a parameter; and an attribute that is not
+//! `derive(..)`.
 
 #[path = "app/mod.rs"]
 #[allow(dead_code)]
@@ -23,6 +24,12 @@ struct Struct(app::Todos);
 #[derive(Clone, PartialEq, Eq, Applications)]
 enum Any<P> {
     Any(P),
+}
+
+#[derive(Clone, PartialEq, Eq, Applications)]
+#[applications(kind(Debug))]
+enum Attribute {
+    Todos(app::Todos),
 }
 
 fn main() {}

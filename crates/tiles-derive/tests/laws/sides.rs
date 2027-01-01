@@ -160,6 +160,14 @@ impl Address for Shelf {
         }
         .filter(|page| page.print() == s)
     }
+
+    /// `up` leads to the list of the page it stands in.
+    fn follow(&self, link: &str) -> Option<Shelf> {
+        match link {
+            "up" => Some(self.home()),
+            _ => Shelf::parse(link),
+        }
+    }
 }
 
 impl Application for Shelf {

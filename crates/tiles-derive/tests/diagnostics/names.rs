@@ -1,4 +1,4 @@
-//! Two applications with one name, one whose name begins the other's, and a name with a `/`.
+//! Two applications with one name, one whose name begins the other's, a name with a `/`, and an empty one.
 
 #[path = "app/mod.rs"]
 #[allow(dead_code)]
@@ -23,6 +23,11 @@ enum Begins {
 enum Slash {
     Todos(app::Todos),
     Slash(app::Slash),
+}
+
+#[derive(Clone, PartialEq, Eq, Applications)]
+enum Empty {
+    Empty(app::Empty),
 }
 
 fn main() {}
