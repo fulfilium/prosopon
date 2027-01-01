@@ -240,6 +240,7 @@ impl<P: Dressed> Stage<P> {
 
     /// Home comes over the windows, as an entry of its own.
     fn raise(&mut self) -> Step {
+        self.hand = Hand::Idle;
         self.front = Front::Home;
         self.before = Some(self.desktop.clone());
         self.step(Entry::Push, None)

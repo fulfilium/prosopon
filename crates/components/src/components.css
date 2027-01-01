@@ -1873,7 +1873,7 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
 
 /* Home (`home`): the applications and a few of their things, with a dot on what is open. One element in two places: where
    the screen is wider than high it is a column at the side, and elsewhere a bar of names in one row, whose first button
-   shows that column over the screen. Nothing says which one the person is in, and a name does not move. */
+   shows that column over the screen. Nothing says which one the person is in. */
 :where(:root) {
   --home-width: 13rem;
 }
@@ -1884,13 +1884,14 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
   height: var(--tap);
 }
 
-/* As many names as stand in one row: a name that does not fit goes to a second one, which is not seen. */
+/* As many names as stand in one row: a name that does not fit goes to a second one, which is not seen. It is clipped and
+   not hidden, so that a focus on such a name does not scroll the row to it. */
 .home-names {
   flex: 1;
   display: flex;
   flex-wrap: wrap;
   height: var(--tap);
-  overflow: hidden;
+  overflow: clip;
 }
 
 .home-button,

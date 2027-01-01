@@ -9,9 +9,9 @@
 <style>
   body { margin: 0; }
   #bar { background: var(--sheet); border-top: 1px solid var(--rule); padding: var(--s-with); }
-  /* Under Home the windows are neither seen nor reached, and keep their room. */
+  /* Under Home the windows and the page's buttons are neither seen nor reached, and keep their room. */
   @media (orientation: portrait) {
-    body:has(#bar [data-over]) > :is(#view, #layers) { visibility: hidden; }
+    body:has(#bar [data-over]) > :is(#view, #layers), body:has(#bar [data-over]) #bar .prosopon-row { visibility: hidden; }
   }
   .unloaded { padding: var(--s-apart); }
   .unloaded a { display: inline-flex; align-items: center; min-height: var(--tap); color: var(--act); }

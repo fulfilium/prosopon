@@ -38,6 +38,12 @@ const desk = new Desk(localStorage.getItem(KEPT) ?? undefined)
 
 // The press on Home's button, and Escape while Home is over the windows.
 const home = (): Promise<void> => host.step(() => JSON.parse(desk.pressed(JSON.stringify({ type: "Home" }))))
+const over = (): boolean => (JSON.parse(desk.beside()) as { front: string }).front === "Home"
+// On a screen wider than high Home is the column, and nothing stands over the windows: Home's entry goes.
+const wide = matchMedia("(orientation: landscape)")
+const shutWhereBeside = (): void => {
+  if (wide.matches && over()) void home()
+}
 
 // A press on a button of a page or of the bar, which the desk performs.
 const post = async (path: string, body: unknown): Promise<ReturnType<typeof effects.done>> => {
@@ -99,7 +105,9 @@ links(bar, (page, e) => {
 })
 
 window.addEventListener("keydown", k => {
-  if (k.key === "Escape" && !k.defaultPrevented && (JSON.parse(desk.beside()) as { front: string }).front === "Home") void home()
+  if (k.key === "Escape" && !k.defaultPrevented && over()) void home()
 })
+wide.addEventListener("change", shutWhereBeside)
 
 await arrive()
+shutWhereBeside()

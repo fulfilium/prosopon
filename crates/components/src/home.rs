@@ -47,7 +47,8 @@ const OPEN: &str = ", open";
 /// The applications, with dots on what is open.
 ///
 /// One element in two places: a column at the side of a screen wider than high, else a bar of one row whose first button
-/// shows the same column over the screen, which `over` says. Nothing says which one the person is in, and a name does not move.
+/// shows the same column over the screen, which `over` says. The bar names the applications that have things. Nothing says
+/// which one the person is in: the order of `opened` changes nothing.
 /// ```
 /// use components::{Fold, home};
 /// home::<()>("Applications", &[], &[], Fold::Shut, ());
@@ -64,6 +65,7 @@ pub fn home<A: Clone + 'static>(
     let open = |a: &Application| opened.iter().any(|o| o.under == a.href);
     let names: Vec<Node<A>> = applications
         .iter()
+        .filter(|a| matches!(a.panel, Panel::Things { .. }))
         .map(|a| link("home-name", &a.href, open(a), [words(&a.name)]))
         .collect();
     let sections: Vec<Node<A>> = applications
@@ -113,7 +115,10 @@ fn link<A>(
         .node()
 }
 
-/// An application's name and count, its few things, and whatever else of it is open.
+/// An application's name and count, and as many of its things as it gives few of, the open ones before the others.
+///
+/// So a name below moves only where more of one application's pages are open than it gives things. An open page that is
+/// not among the few takes the place of the last of them that is shut.
 fn section<A>(a: &Application, opened: &[Opened], pages: &BTreeSet<&str>, open: bool) -> Node<A> {
     let (count, few): (Option<&Count>, &[Listed]) = match &a.panel {
         Panel::None => (None, &[]),
@@ -123,10 +128,26 @@ fn section<A>(a: &Application, opened: &[Opened], pages: &BTreeSet<&str>, open: 
     head.extend(
         count.map(|c| view! { Span "count" {AriaLabel => c.said.as_str()} [c.shown.as_str()] }),
     );
-    let more = opened.iter().filter(|o| o.under == a.href).map(|o| &o.page);
-    let more = more.filter(|p| p.href != a.href && !few.iter().any(|t| t.href == p.href));
-    let things: Vec<Node<A>> = few
+    let mut more: Vec<&Listed> = opened
         .iter()
+        .filter(|o| o.under == a.href)
+        .map(|o| &o.page)
+        .filter(|p| p.href != a.href && !few.iter().any(|t| t.href == p.href))
+        .collect();
+    more.sort_by(|x, y| x.href.cmp(&y.href));
+    let open_few = few
+        .iter()
+        .filter(|t| pages.contains(t.href.as_str()))
+        .count();
+    let mut shut = few.len().saturating_sub(open_few + more.len());
+    let kept = few.iter().filter(|t| {
+        let stays = pages.contains(t.href.as_str()) || shut > 0;
+        if !pages.contains(t.href.as_str()) {
+            shut = shut.saturating_sub(1);
+        }
+        stays
+    });
+    let things: Vec<Node<A>> = kept
         .chain(more)
         .map(|t| {
             let here = pages.contains(t.href.as_str());
@@ -179,9 +200,6 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
     let drawn = |over| home("Applications", &applications, &opened, over, ());
     crate::catalogue::states(
         "home",
-        [
-            ("shut", drawn(Fold::Shut)),
-            ("open", drawn(Fold::Open)),
-        ],
+        [("shut", drawn(Fold::Shut)), ("open", drawn(Fold::Open))],
     )
 }
