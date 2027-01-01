@@ -1,9 +1,12 @@
 //! A desktop of [`tiles`] on a screen. A [`Stage`] holds the desktop and what the person sees it at; it answers each press,
 //! touch and address with what the history does, and says what to draw ([`Drawing`]). The host places what it is given
 //! (`web/src/prosopon/tiles.ts` does so in a browser) and decides nothing. The application says, once, what it adds to
-//! each page ([`Dressed`]).
+//! each page ([`Dressed`]) and to the desktop ([`Desk`]); [`door!`] exports that to a browser, where
+//! `web/src/prosopon/desktop.ts` makes the page.
 #![forbid(unsafe_code)]
 
+mod bar;
+mod desk;
 mod drawing;
 mod hand;
 mod read;
@@ -11,6 +14,8 @@ mod stage;
 mod standing;
 mod told;
 
+pub use bar::{Bar, Beside, Does, Homes};
+pub use desk::{Desk, Door, Offered, Question};
 pub use drawing::{
     Along, Area, At, Drawing, Drawn, Held, Line, Name, Out, Rules, Scroller, Stands, Window,
 };
@@ -44,8 +49,8 @@ pub mod contract {
     use viewtree::contract::module;
 
     use crate::{
-        Along, Answer, Area, At, Drawing, Drawn, Entry, Followed, Front, Held, HomeStands, Line,
-        Name, Out, Point, Press, Scroller, Stands, Step, Touch, Window,
+        Along, Answer, Area, At, Does, Drawing, Drawn, Entry, Followed, Front, Held, HomeStands,
+        Line, Name, Out, Point, Press, Question, Scroller, Stands, Step, Touch, Window,
     };
 
     /// The module's text: each declaration names only those before it.
@@ -75,6 +80,8 @@ pub mod contract {
                 HomeStands::decl(),
                 Step::decl(),
                 Answer::decl(),
+                Question::<(), ()>::decl(),
+                Does::<()>::decl(),
             ],
         )
     }

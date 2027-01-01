@@ -3120,6 +3120,7 @@ dependencies = [
  "components",
  "prodrome-json",
  "proptest",
+ "prosopon",
  "serde",
  "serde_json",
  "tiles",

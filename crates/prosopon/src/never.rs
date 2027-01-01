@@ -1,11 +1,13 @@
 use prodrome_json::{FromJson, FromMembers, Obj, Refused, View};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use viewtree::asks::{Answerable, Answerer, Kinded};
 
 /// The `A` of a page that asks nothing once, and the `C` of an [`Input`](crate::Input) to a program with no
 /// surroundings: there is no context to read, so one that arrives is refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, FromJson, TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, FromJson, TS,
+)]
 pub enum Never {}
 
 impl FromMembers for Never {

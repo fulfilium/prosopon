@@ -58,8 +58,10 @@ export namespace tiles {
   export type Mount<L> = { readonly box: () => Element; readonly place: Place<L>; readonly layer: HTMLElement }
 
   export type Spec<L, M extends Circuit<L>> = {
-    // The circuit, made once, for the room there is.
-    readonly start: (room: Room) => Promise<M>
+    // The circuit, made once. The host tells it the room before anything else.
+    readonly start: () => Promise<M>
+    // Resolves when what the pages at the address need is there: the first drawing waits for it, whatever asks to draw.
+    readonly ready?: () => Promise<unknown>
     // The windows moved or were drawn again.
     readonly moved: () => void
     // `tiles::running_kept`, in and out as JSON.
@@ -96,6 +98,8 @@ export namespace tiles {
     readonly goes: () => number
     // Every page that is open, as the drawing on the screen has it; none before the first.
     readonly pages: () => readonly Name<L>[]
+    // Writes each window's names again where what a page is called has changed.
+    readonly named: () => void
     // Lets go the hidden pages of the leaves `of` names: a page drawn again would show what it was made from.
     readonly forget: (of: (leaf: L) => boolean) => void
     readonly destroy: () => void
@@ -187,7 +191,11 @@ export namespace tiles {
     let live: Tile<L>[] = []
     let drawing: Drawing<L> | null = null
     let room: Room = { w: 0, h: 0, home: "Over" }
-    const opened: Promise<M> = Promise.resolve().then(() => spec.start(roomOf()))
+    const opened: Promise<M> = Promise.resolve().then(async () => {
+      const m = await spec.start()
+      m.room(roomOf())
+      return m
+    })
     let state: State<M> = { type: "Waiting" }
     let latest = 0
     let drawings = 0
@@ -317,6 +325,10 @@ export namespace tiles {
           if (show(t, "Hidden")) heard(t)
         }
       const back = live.filter(t => t.shown === "Hidden" && drawn(t) !== undefined)
+      // What is not drawn next leaves the document before anything is styled: a tile without a place, for even a moment,
+      // flows, and the browser measures all it holds.
+      const stays = new Set<Element>(live.filter(t => drawn(t) !== undefined).map(t => t.root))
+      for (const n of [...view.children]) if (n !== lines && !stays.has(n)) n.remove()
       view.classList.toggle(names.of("tiled"), !lone())
       for (const t of live) {
         const d = drawn(t)
@@ -330,20 +342,16 @@ export namespace tiles {
       }
       // The keys are the page's in focus (`press.ts`).
       for (const t of live) t.root.toggleAttribute("data-focus", t.page === inFocus())
-      mark([...next.windows.map(names_), ...next.lines.map(line)])
+      mark(marked(next))
       // The lines' layer stands after the tiles, above them, so a divider's handle is taken where it reaches over a tile's edge;
       // one tile alone flows, and its names stand above it. A hidden tile's element is out of the document, so nothing
       // that reads the document meets it.
       const roots = new Map(live.map(t => [t.page, t.root]))
-      const mine = new Set<Element>(roots.values())
-      for (const n of [...view.children]) if (n !== lines && !mine.has(n)) n.remove()
-      const attached = [...view.children].filter((n): n is HTMLElement => n instanceof HTMLElement && mine.has(n))
-      const { edits } = placing.place(drawnIn(next).map(tileOf), roots, attached, lone() ? null : lines)
-      // The removes come first, so the lines' layer is placed among the tiles that stay and is never moved by a hidden one.
-      for (const e of edits) if (e.type === "Remove") e.e.remove()
+      const attached = [...view.children].filter((n): n is HTMLElement => n instanceof HTMLElement && n !== lines)
+      const inserts = placing.place(drawnIn(next).map(tileOf), roots, attached, lone() ? null : lines)
       if (lone() && view.firstElementChild !== lines) view.prepend(lines)
       if (!lone() && view.lastElementChild !== lines) view.appendChild(lines)
-      for (const e of edits) if (e.type === "Insert") view.insertBefore(e.e, e.before)
+      for (const { e, before } of inserts) view.insertBefore(e, before)
       for (const [t, was] of stood) restore(t, was)
       for (const t of back)
         if (t.left.type === "Held" && t.root.contains(t.left.stood.at)) restore(t, t.left.stood)
@@ -359,15 +367,27 @@ export namespace tiles {
       counted()
     }
 
-    // The names over a window: each leads to its page, and × closes the window. A row written again gives the keyboard back
-    // to the name that had it.
+    // The names over a window: each leads to its page, and × closes the window. Where only the words have changed they are
+    // written into the row that stands, which keeps the keyboard, its scroll and a press under way; a row made again gives
+    // the keyboard back to the name that had it.
     function names_(w: Shows<L>): Want {
       return {
         key: `names ${w.key}`,
         rect: w.over,
-        drew: JSON.stringify([w.names, w.close]),
+        drew: JSON.stringify([w.names, w.names.map(n => spec.name(n.leaf, n.page)), w.close]),
         make: () => element("nav", { class: names.of("names"), "aria-label": words.names }),
         fill: e => {
+          const closes = w.names.find(n => n.page === w.close)
+          const shape = JSON.stringify([w.names.map(n => [n.page, n.at]), w.close])
+          if (e.dataset["shape"] === shape) {
+            e.querySelectorAll("a").forEach((a, i) => {
+              const n = w.names[i]
+              if (n !== undefined) a.textContent = spec.name(n.leaf, n.page)
+            })
+            if (closes !== undefined) e.querySelector("button")?.setAttribute("aria-label", words.close(spec.name(closes.leaf, closes.page)))
+            return
+          }
+          e.dataset["shape"] = shape
           const way = element("div", { class: names.of("names-way") })
           const had = document.activeElement !== null && e.contains(document.activeElement) ? document.activeElement.getAttribute("href") : null
           for (const n of w.names) {
@@ -381,7 +401,6 @@ export namespace tiles {
             way.append(a)
           }
           e.replaceChildren(way)
-          const closes = w.names.find(n => n.page === w.close)
           if (closes !== undefined) {
             const x = element("button", { type: "button", "aria-label": words.close(spec.name(closes.leaf, closes.page)) })
             x.addEventListener("click", () => press({ type: "Close", page: closes.page }))
@@ -393,6 +412,8 @@ export namespace tiles {
         },
       }
     }
+
+    const marked = (x: Drawing<L>): readonly Want[] => [...x.windows.map(names_), ...x.lines.map(line)]
 
     // A line, or the grey bar of one at its end. What is done with it, `touch` hears.
     function line(l: Line): Want {
@@ -458,7 +479,9 @@ export namespace tiles {
         const said = circuit()?.followed(t.page, written)
         return said?.type === "Leads" ? said.press : null
       }
-      return t.mounted.type === "Failed" ? { type: "Go", from: t.page, to: spec.fragment(a.hash) } : null
+      if (t.mounted.type !== "Failed") return null
+      // The link to the page itself is not read back: a URL's fragment need not be written as a page writes a link.
+      return { type: "Go", from: t.page, to: a.getAttribute("href") === spec.url(t.page) ? t.page : spec.fragment(a.hash) }
     }
     const pressedLink = (t: Tile<L>, e: Event): void => {
       const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a[href]") : null
@@ -757,7 +780,10 @@ export namespace tiles {
       const address = m.arrives(spec.address(), before, front)
       retry(() => true)
       state = { type: "Tiles", address, circuit: m }
-      enter("replaceState", before, front, address)
+      // The entry is written once the first drawing can be made, unless a press or a move of the history wrote another.
+      const asked = location.href
+      if (drawing === null) await spec.ready?.()
+      if (location.href === asked) enter("replaceState", before, front, address)
       const made = go(fresh, again)
       putRight()
       return made
@@ -809,6 +835,8 @@ export namespace tiles {
     }
 
     const went = async (fresh: boolean, again: boolean): Promise<readonly HTMLElement[]> => {
+      // Here, where a press, a move of the history and a room that moved draw too: none of them draws before the first.
+      if (drawing === null) await spec.ready?.()
       const turn = ++latest
       if (state.type !== "Tiles") return []
       const m = state.circuit
@@ -869,6 +897,7 @@ export namespace tiles {
       idle,
       goes: () => goes,
       pages: () => (state.type === "Tiles" ? (drawing?.open ?? []) : []),
+      named: () => void (drawing !== null && mark(marked(drawing))),
       forget: of => {
         drop(live.filter(t => t.shown === "Hidden" && of(t.leaf)))
         counted()

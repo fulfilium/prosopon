@@ -1,8 +1,9 @@
 //! The todos alone on a desktop, and what any desktop that holds them asks: what a page of theirs is called and told.
 
+use prosopon::Never;
 use serde::{Deserialize, Serialize};
 use tiles::{Address, Px, Saved, Size};
-use tileshost::{Rules, Stage, Standing};
+use tileshost::{Rules, Stage, Step};
 
 use crate::{Around, Mention, Page, Todo, seed};
 
@@ -58,11 +59,15 @@ struct Kept {
     todos: Vec<Todo>,
 }
 
-impl Desk {
-    /// The desktop and the todos that a device kept, or the list alone and the todos as they begin where it kept none
-    /// that can be read.
-    #[must_use]
-    pub fn restored(kept: Option<&str>) -> Desk {
+impl tileshost::Desk for Desk {
+    type Page = Page;
+    type Told = Around;
+    /// Alone, the line offers only what the desktop does.
+    type Act = Never;
+    type Posted = Never;
+
+    /// The list alone and the todos as they begin where the device kept none that can be read.
+    fn open(kept: Option<&str>, _: &str) -> Desk {
         let kept = kept.and_then(|kept| serde_json::from_str::<Kept>(kept).ok());
         let (desktop, todos) = match kept {
             Some(Kept { desktop, todos }) => (Some(desktop), todos),
@@ -74,41 +79,48 @@ impl Desk {
         }
     }
 
-    /// What the device keeps, as [`Desk::restored`] takes it.
-    ///
-    /// # Errors
-    /// Never: both are plain data.
-    pub fn kept(&self) -> Result<String, serde_json::Error> {
-        serde_json::to_string(&Kept {
-            desktop: self.stage.saved(),
-            todos: self.todos.clone(),
-        })
+    fn stage(&self) -> &Stage<Page> {
+        &self.stage
     }
 
-    /// Where the page in focus stands.
-    #[must_use]
-    pub fn standing(&self) -> Standing {
-        let all = |list: &Page| match list {
-            Page::List => (0..).take(self.todos.len()).map(Page::Todo).collect(),
-            Page::Todo(_) => Vec::new(),
-        };
-        self.stage.standing(all, |page| name(&self.todos, *page))
+    fn stage_mut(&mut self) -> &mut Stage<Page> {
+        &mut self.stage
     }
 
-    /// What the page at `address` is called over its window.
-    #[must_use]
-    pub fn name(&self, address: &str) -> String {
-        Page::parse(address).map_or_else(|| "Not there".into(), |page| name(&self.todos, page))
+    fn name(&self, page: &Page) -> String {
+        name(&self.todos, *page)
     }
 
-    /// What the page at `address` is told. Alone, a todo mentions nothing.
-    #[must_use]
-    pub fn around_todo(&self, _address: &str) -> Around {
+    /// Alone, a todo mentions nothing.
+    fn told(&self, _: &Page) -> Around {
         let open = self.stage.drawing().open;
         Around {
             todos: self.todos.clone(),
             mentions: Vec::<Mention>::new(),
             open: open.iter().filter_map(|n| todo(&n.page)).collect(),
+        }
+    }
+
+    fn does(&mut self, act: Never) -> Option<Step> {
+        match act {}
+    }
+
+    fn posted(&mut self, posted: Never) {
+        match posted {}
+    }
+
+    fn kept(&self) -> Option<String> {
+        serde_json::to_string(&Kept {
+            desktop: self.stage.saved(),
+            todos: self.todos.clone(),
+        })
+        .ok()
+    }
+
+    fn things(&self, list: &Page) -> Vec<Page> {
+        match list {
+            Page::List => (0..).take(self.todos.len()).map(Page::Todo).collect(),
+            Page::Todo(_) => Vec::new(),
         }
     }
 }

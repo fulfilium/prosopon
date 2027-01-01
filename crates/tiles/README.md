@@ -153,6 +153,66 @@ A desktop that is kept needs its kinds as data: write `#[applications(derive(Ser
 on the enum. A page needs no serde, since a kept desktop holds it as its address prints it. A program
 whose flags are a page's address says `tileshost::Written<P>`.
 
+## A desktop in a browser
+
+A program says what its pages are and which program draws each, and the library does the rest. In Rust, its desk
+is a desktop with the application's data and implements `tileshost::Desk`: `open`, the stage, what a page is called
+(`name`) and what its program is told (`told`), what the line at the bottom offers of its own (`acts`, `does`),
+what a page posts (`posted`), and, where there are any, what the device keeps (`kept`) and the applications of
+Home (`applications`). `prosopon_todos::Desk` is one. An application with nothing of its own to offer, and whose
+pages post nothing, takes `prosopon::Never` for both. The module then exports:
+
+```rust,ignore
+viewtree::export_element!(NotesPage = crate::Notes);
+viewtree::export_element!(BarPage = tileshost::Bar<prosopon::Never>);
+tileshost::door!(Door = crate::Desk);
+```
+
+with `running_kept` of this crate, and its page mounts the desktop:
+
+```ts
+await desktop.mount<null>({ Door, Bar: BarPage, running_kept, key: "notes", page: () => ({ Page: NotesPage }) })
+```
+
+`key` is the name under which the device keeps the desktop; without it the address holds all of it. `fragments`
+says how an address is written in the URL, `wants` what is fetched before the first drawing and after a change, and
+`page` may answer a promise, for code that is fetched.
+
+The HTML page is the whole of this, with the program's own title and words, and needs no style rule:
+
+```html
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<title>Notes</title>
+</head>
+<body>
+<div id="view"></div>
+<div id="layers"></div>
+<nav id="bar" aria-label="What you can do here"></nav>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
+```
+
+`#view`, `#layers` and `#bar` are children of `body`. The label is what a screen reader calls the line: the example with
+Home says "Applications".
+
+Two applications beside each other ([above](#applications-of-different-crates)) change only what the enum of their
+pages is: the desk's `Page` is that enum, `name` and `told` match on its case (`Told` is an untagged enum of what
+each is told), `applications` names both where Home is wanted, and `page` picks the program by the leaf:
+
+```ts
+await desktop.mount<Leaf>({ Door, Bar: BarPage, running_kept, page: leaf => ({ Page: leaf.type === "Notes" ? NotesPage : ClaimsPage }) })
+```
+
+`web/src/tiles` has two such pages, one of six applications and one of the
+todos alone.
+
 ## A history of desktops
 
 `entry(&act, before, &from, &to, size, &measures)` says how a host's history takes a move:

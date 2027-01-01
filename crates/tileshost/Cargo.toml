@@ -14,7 +14,9 @@ path = "src/lib.rs"
 [dependencies]
 components = { path = "../components" }
 prodrome_json.workspace = true
+prosopon = { path = "../prosopon" }
 serde.workspace = true
+serde_json.workspace = true
 tiles = { path = "../tiles" }
 tiles-derive = { path = "../tiles-derive" }
 ts-rs.workspace = true
@@ -22,7 +24,6 @@ viewtree = { path = "../viewtree", features = ["host"] }
 
 [dev-dependencies]
 proptest.workspace = true
-serde_json.workspace = true
 
 [[test]]
 name = "contract"
