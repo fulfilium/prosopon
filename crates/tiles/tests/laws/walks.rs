@@ -3,23 +3,21 @@
 
 use proptest::prelude::*;
 use serde_json::{Value, json};
-use tiles::{
-    Act, Desktop, Home, Measures, Picture, Pull, Px, Side, Size, act, picture, save, spot,
-};
+use tiles::{Act, Desktop, Measures, Picture, Pull, Px, Side, Size, act, picture, save, spot};
 
-use super::page::{M, PHONE, Pg, WIDE, pages, size};
+use super::page::{M, PHONE, Pg, WIDE, World, pages, size};
 
 pub type Desk = Desktop<Pg>;
 
 /// What a person means; numbers count round what is there.
 #[derive(Debug, Clone)]
-pub enum Press {
-    Go(usize, Pg),
+pub enum Press<P> {
+    Go(usize, P),
     /// A name over the window of a page.
     Name(usize, usize),
-    Open(Pg),
+    Open(P),
     TakeOut(usize),
-    Turn(usize, Pg),
+    Turn(usize, P),
     Close(usize),
     Gone(usize),
     Line(usize, Pull),
@@ -67,14 +65,14 @@ pub fn measures() -> impl Strategy<Value = Measures> {
     ]
 }
 
-pub fn presses() -> impl Strategy<Value = Press> {
+pub fn presses<P: World>() -> impl Strategy<Value = Press<P>> {
     let n = || 0usize..40;
     prop_oneof![
-        8 => (n(), pages()).prop_map(|(from, to)| Press::Go(from, to)),
+        8 => (n(), P::pages()).prop_map(|(from, to)| Press::Go(from, to)),
         2 => (n(), n()).prop_map(|(from, name)| Press::Name(from, name)),
-        3 => pages().prop_map(Press::Open),
+        3 => P::pages().prop_map(Press::Open),
         4 => n().prop_map(Press::TakeOut),
-        3 => (n(), pages()).prop_map(|(from, to)| Press::Turn(from, to)),
+        3 => (n(), P::pages()).prop_map(|(from, to)| Press::Turn(from, to)),
         2 => n().prop_map(Press::Close),
         1 => n().prop_map(Press::Gone),
         5 => (n(), pull()).prop_map(|(line, pull)| Press::Line(line, pull)),
@@ -84,11 +82,16 @@ pub fn presses() -> impl Strategy<Value = Press> {
 }
 
 /// The act of `press` on what stands in `d` and is seen at `size`; `None` where a line is there now.
-pub fn meant(d: &Desk, press: &Press, size: Size, m: &Measures) -> Option<Act<Pg>> {
+pub fn meant<P: World>(
+    d: &Desktop<P>,
+    press: &Press<P>,
+    size: Size,
+    m: &Measures,
+) -> Option<Act<P>> {
     let seen = picture(d, size, m);
-    let open: Vec<Pg> = seen.open().copied().collect();
+    let open: Vec<P> = seen.open().copied().collect();
     let page = |k: &usize| open[k % open.len()];
-    let near = |from: &Pg| spot(d, from, size, m);
+    let near = |from: &P| spot(d, from, size, m);
     Some(match press {
         Press::Go(from, to) => Act::Go {
             from: page(from),
@@ -97,7 +100,7 @@ pub fn meant(d: &Desk, press: &Press, size: Size, m: &Measures) -> Option<Act<Pg
         },
         Press::Name(from, name) => {
             let from = page(from);
-            let names = super::page::way(*d.around(&from).last().expect("it is open"));
+            let names = d.around(&from).last().expect("it is open").way();
             Act::Go {
                 from,
                 to: names[name % names.len()],
@@ -117,7 +120,7 @@ pub fn meant(d: &Desk, press: &Press, size: Size, m: &Measures) -> Option<Act<Pg
             let of = open
                 .iter()
                 .filter(|p| **p == to.home() || p.home() == to.home());
-            let of: Vec<&Pg> = of.collect();
+            let of: Vec<&P> = of.collect();
             Act::Turn {
                 from: **of.get(from % of.len().max(1))?,
                 to: *to,
@@ -139,21 +142,18 @@ pub fn meant(d: &Desk, press: &Press, size: Size, m: &Measures) -> Option<Act<Pg
 }
 
 /// `d` after `press`.
-pub fn pressed(d: Desk, press: &Press, size: Size, m: &Measures) -> Desk {
+pub fn pressed<P: World>(d: Desktop<P>, press: &Press<P>, size: Size, m: &Measures) -> Desktop<P> {
     match meant(&d, press, size, m) {
         Some(did) => act(d, did),
         None => d,
     }
 }
 
-prop_compose! {
-    /// A desktop, a size and measures.
-    pub fn desks()(
-        start in pages(),
-        size in sizes(),
-        m in measures(),
-        walk in prop::collection::vec((presses(), prop::option::weighted(0.1, sizes())), 0..24),
-    ) -> (Desk, Size, Measures) {
+/// A desktop of `P`, a size and measures.
+pub fn desks_of<P: World>() -> impl Strategy<Value = (Desktop<P>, Size, Measures)> {
+    let turned = || prop::option::weighted(0.1, sizes());
+    let walk = prop::collection::vec((presses(), turned()), 0..24);
+    (P::pages(), sizes(), measures(), walk).prop_map(|(start, size, m, walk)| {
         let mut at = size;
         let mut d = Desktop::new(&start);
         for (press, turned) in walk {
@@ -161,11 +161,16 @@ prop_compose! {
             d = pressed(d, &press, at, &m);
         }
         (d, size, m)
-    }
+    })
+}
+
+/// A desktop of the note's world, a size and measures.
+pub fn desks() -> impl Strategy<Value = (Desk, Size, Measures)> {
+    desks_of()
 }
 
 /// A press that opens a window, where what it leads to does not stand.
-pub fn opens() -> impl Strategy<Value = Press> {
+pub fn opens() -> impl Strategy<Value = Press<Pg>> {
     let n = || 0usize..40;
     prop_oneof![
         6 => (n(), pages()).prop_map(|(from, to)| Press::Go(from, to)),

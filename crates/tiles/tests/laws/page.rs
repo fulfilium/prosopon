@@ -2,6 +2,7 @@
 //! a part a step, so a chain is up to four pages long. The prints hold what a query needs and every
 //! mark of the address after the head.
 
+use std::fmt::Debug;
 use std::num::NonZeroU32;
 
 use proptest::prelude::*;
@@ -46,6 +47,23 @@ pub const PHONE: Size = size(412, 700);
 
 pub const fn size(w: u32, h: u32) -> Size {
     Size { w: Px(w), h: Px(h) }
+}
+
+/// Pages that the walks go to.
+pub trait World: Home + Copy + Debug + 'static {
+    fn pages() -> BoxedStrategy<Self>;
+    /// The way from the application to the page, found apart from the library.
+    fn way(self) -> Vec<Self>;
+}
+
+impl World for Pg {
+    fn pages() -> BoxedStrategy<Pg> {
+        pages().boxed()
+    }
+
+    fn way(self) -> Vec<Pg> {
+        way(self)
+    }
 }
 
 /// The way from the application to `page`, found apart from the library.
