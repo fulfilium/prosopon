@@ -197,7 +197,7 @@ type Down = readonly [number, number, number];
 const touch = (step: Step, ...fingers: Down[]): Promise<void> => page.touch(step, fingers);
 // A finger, by its number, on the middle of `#id`.
 const on = async (number: number, id: string): Promise<Down> => [number, ...(await centre(id))];
-const marked = (): Promise<string[]> => page.evaluate(`[...document.querySelectorAll("[data-held]")].map(e => e.id)`);
+const marked = (): Promise<string[]> => page.evaluate(`[...document.querySelectorAll("[data-pressed]")].map(e => e.id)`);
 // The click of a finger that shared the screen comes a task after it lifts.
 const settled = (): Promise<unknown> => page.evaluate(`new Promise((done) => setTimeout(done, 100))`);
 

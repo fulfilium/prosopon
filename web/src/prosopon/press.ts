@@ -125,7 +125,7 @@ function presses(): void {
   type Press = { readonly at: Element; shared: boolean }
   const down = new Set<Press>()
   // A control looks pressed while any finger is on it; `:active` is one finger's.
-  const look = (at: Element): void => void at.toggleAttribute("data-held", !at.matches(":disabled") && [...down].some(p => p.shared && p.at === at))
+  const look = (at: Element): void => void at.toggleAttribute("data-pressed", !at.matches(":disabled") && [...down].some(p => p.shared && p.at === at))
   contacts(control.takes, finger => {
     const { region: at, event } = finger
     const press: Press = { at, shared: !event.isPrimary || down.size > 0 }
