@@ -199,6 +199,7 @@ Tests over random desktops and random presses, as in `crates/tiles/tests/laws/`.
 | A name in Home over the screen | It takes Home's entry | What was in sight before Home |
 | The first entry | | Leaves the page, as everywhere |
 
+- An entry's address does not say where lines stand. Going back keeps each where it stands now, so a line a person has since moved or put can show more or less of a window than was in sight before.
 - The second row keeps the history from growing when somebody opens letters and closes them, or goes through a list on a phone. Two desktops show the same here if their windows begin and have the focus at the same pages. What a list points at does not count, and the entry takes the new one.
 - `visit` in `sources.ts` looks for the nearest visit in the whole history, for a page's way back. This rule reads only the entry before, so it is a second function on the same entries.
 - That Home is open is kept in the browser's entry and not in the desktop. So a reload shows Home again, and Back closes it.
