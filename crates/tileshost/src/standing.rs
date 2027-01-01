@@ -2,7 +2,7 @@
 
 use components::{Above, Can, Here, Keys, Offers, Verb, bottom_line, offers};
 use serde::{Deserialize, Serialize};
-use tiles::{Act, Between, Drawn, Pull, Side, Up, picture, up};
+use tiles::{Act, Between, Desktop, Drawn, Pull, Side, Up, picture, up};
 use viewtree::{Node, Stroke};
 
 use crate::{Dressed, Front, HomeStands, Press, Stage};
@@ -95,7 +95,7 @@ impl<P: Dressed> Stage<P> {
         let press = Press::Fill {
             page: focus.print(),
         };
-        let fill = match self.beside(focus) {
+        let fill = match self.beside(desktop, focus).first() {
             Some((Beside::Shown, _)) => Filling::Fill { press },
             Some((Beside::PushedOut, _)) => Filling::Show { press },
             None => Filling::Nothing,
@@ -149,12 +149,11 @@ impl<P: Dressed> Stage<P> {
         }
     }
 
-    /// What stands beside `page` in its window, with the pull that gives `page` the window, or brings the other back. A
-    /// page that only waits for lack of room is neither.
-    pub(crate) fn beside(&self, page: &P) -> Option<(Beside, Option<Act<P>>)> {
-        let desktop = self.desktop();
+    /// What stands beside `page` in its window on `desktop`, each with the pull that gives `page` that page's room, or
+    /// brings it back, the pages in sight first. One that only waits for lack of room is neither.
+    pub(crate) fn beside(&self, desktop: &Desktop<P>, page: &P) -> Vec<(Beside, Option<Act<P>>)> {
         let lines = picture(desktop, self.size, &self.rules.measures).lines;
-        lines.into_iter().find_map(|line| {
+        let beside = lines.into_iter().filter_map(|line| {
             let other = match &line.line {
                 Between::Pages { second, .. } if second == page => Side::First,
                 Between::Pages { first, .. } if first == page => Side::Second,
@@ -166,11 +165,15 @@ impl<P: Dressed> Stage<P> {
                 Drawn::Waits(_) => return None,
             };
             Some((beside, line.pulled(pull)))
-        })
+        });
+        let mut beside: Vec<_> = beside.collect();
+        beside.sort_by_key(|(beside, _)| *beside);
+        beside
     }
 }
 
 /// The other page of a window.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Beside {
     Shown,
     PushedOut,

@@ -260,7 +260,7 @@ impl<P: Dressed> Stage<P> {
                 from: P::parse(from)?,
                 to: P::parse(to)?,
             },
-            Press::Fill { page } => self.beside(&P::parse(page)?)?.1?,
+            Press::Fill { page } => return self.fills(&P::parse(page)?),
             Press::Close { page } => Act::Close(P::parse(page)?),
             Press::TakeOut { page } => {
                 let page = P::parse(page)?;
@@ -269,6 +269,19 @@ impl<P: Dressed> Stage<P> {
             }
         };
         self.does(&act)
+    }
+
+    /// `page` gets its window, or the pages that were pushed out of it come back: both lines beside it in one step.
+    fn fills(&mut self, page: &P) -> Option<Step> {
+        let (beside, first) = self.beside(&self.desktop, page).into_iter().next()?;
+        let first = first?;
+        let mut to = act(self.desktop.clone(), first.clone());
+        // A window is one row or column of pages, so a page has no third line.
+        let mut still = self.beside(&to, page).into_iter();
+        if let Some((_, Some(second))) = still.find(|(next, _)| *next == beside) {
+            to = act(to, second);
+        }
+        self.comes_to(to, &first)
     }
 
     /// Home comes over the windows, where that is where it stands.
@@ -311,7 +324,11 @@ impl<P: Dressed> Stage<P> {
 
     /// `None` where the act leaves the desktop as it is.
     pub fn does(&mut self, did: &Act<P>) -> Option<Step> {
-        let to = act(self.desktop.clone(), did.clone());
+        self.comes_to(act(self.desktop.clone(), did.clone()), did)
+    }
+
+    /// The desktop becomes `to`, which `did` made of it, or `did` and what goes with it.
+    fn comes_to(&mut self, to: Desktop<P>, did: &Act<P>) -> Option<Step> {
         if to == self.desktop {
             return None;
         }
