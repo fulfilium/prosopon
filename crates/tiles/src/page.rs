@@ -39,6 +39,12 @@ pub trait Address: Home {
     fn print(&self) -> String;
     /// `None` for a string that names no page.
     fn parse(s: &str) -> Option<Self>;
+    /// The page that `link` leads to, where `link` is written in this page. An application reads its
+    /// own links, so in a sum of applications (`Application`) this page's own one does.
+    #[must_use]
+    fn follow(&self, link: &str) -> Option<Self> {
+        Self::parse(link)
+    }
 }
 
 /// How a page fills a rectangle: a flowing page takes all of it and reads well from `least` wide;
