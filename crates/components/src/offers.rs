@@ -2,8 +2,8 @@
 //! sheet for `?` are read from it. See "What can be done here" in the README.
 
 use partnames::Attr::{self, AriaDisabled, Class};
-use partnames::node::{El, Handler, Listener, el, slot};
 use partnames::node::Never;
+use partnames::node::{El, Handler, Listener, el, slot};
 use partnames::{Beat, Moment, Node, Stroke, Struck, Tag, When, view};
 
 use crate::button::Tone;

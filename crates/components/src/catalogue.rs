@@ -4,9 +4,9 @@
 use partnames::Node;
 
 use crate::{
-    action_sheet, bottom, button, checkbox, choice, code, disclosure, field, film, home, instant, item,
-    label, layout, lists, mention, offers, scale, senses, sentence, sheet, shell, talk, toggle,
-    topline, unfolds,
+    action_sheet, bottom, button, checkbox, choice, code, disclosure, field, film, home, instant,
+    item, label, layout, lists, mention, offers, scale, senses, sentence, sheet, shell, talk,
+    toggle, topline, unfolds,
 };
 
 /// One piece in one state. The nodes answer nothing: the gallery draws states and takes no part in them.

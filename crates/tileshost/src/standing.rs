@@ -51,19 +51,19 @@ pub enum Turns {
 pub enum Filling {
     Nothing,
     /// The other page leaves the window to this one.
-    Fill { press: Press },
+    Fill {
+        press: Press,
+    },
     /// The page that was pushed out comes back.
-    Show { press: Press },
+    Show {
+        press: Press,
+    },
 }
 
 impl<P: Dressed> Stage<P> {
     /// `among` is the things of a list, in the order it shows them; `name` is what a page is called.
     #[must_use]
-    pub fn standing(
-        &self,
-        among: impl Fn(&P) -> Vec<P>,
-        name: impl Fn(&P) -> String,
-    ) -> Standing {
+    pub fn standing(&self, among: impl Fn(&P) -> Vec<P>, name: impl Fn(&P) -> String) -> Standing {
         let desktop = self.desktop();
         let focus = desktop.focused();
         let up = match up(desktop) {
@@ -204,4 +204,3 @@ impl Standing {
         )
     }
 }
-

@@ -137,7 +137,11 @@ fn section<A>(a: &Application, opened: &[Opened], pages: &BTreeSet<&str>, open: 
     more.sort_by(|x, y| x.href.cmp(&y.href));
     // The places the others take: the last shut ones, one each.
     let shut = few.iter().filter(|t| !pages.contains(t.href.as_str()));
-    let mut places: Vec<&str> = shut.rev().take(more.len()).map(|t| t.href.as_str()).collect();
+    let mut places: Vec<&str> = shut
+        .rev()
+        .take(more.len())
+        .map(|t| t.href.as_str())
+        .collect();
     places.reverse();
     let takes: BTreeMap<&str, &Listed> = places.into_iter().zip(more.iter().copied()).collect();
     let things: Vec<Node<A>> = few

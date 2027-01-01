@@ -48,14 +48,19 @@ const PLACED: [Verb; 7] = [
 pub fn bottom_line<M: Clone + 'static>(keys: &Keys<M>, here: Here<'_>) -> Node<M> {
     let up = match here.above {
         Above::Nothing => None,
-        Above::Home => keys.faced(Verb::UP, "Home".into(), face("bottom-home", "\u{2039} Home")),
+        Above::Home => keys.faced(
+            Verb::UP,
+            "Home".into(),
+            face("bottom-home", "\u{2039} Home"),
+        ),
         Above::Page(name) => keys.faced(
             Verb::UP,
             format!("Up to {name}"),
             face("bottom-back", &format!("\u{2039} {name}")),
         ),
     };
-    let arrow = |verb, name: &str, glyph| keys.faced(verb, name.into(), face("bottom-arrow", glyph));
+    let arrow =
+        |verb, name: &str, glyph| keys.faced(verb, name.into(), face("bottom-arrow", glyph));
     let of = here
         .of
         .map(|(nth, of)| view! { Span "bottom-of" [format!("{nth} of {of}")] });
