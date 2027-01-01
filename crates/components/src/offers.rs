@@ -2,6 +2,7 @@
 //! sheet for `?` are read from it. See "What can be done here" in the README.
 
 use partnames::Attr::{self, AriaDisabled, Class};
+use partnames::node::Never;
 use partnames::node::{El, Handler, Listener, el, slot};
 use partnames::{Beat, Moment, Node, Stroke, Struck, Tag, When, view};
 
@@ -36,6 +37,10 @@ impl Verb {
     pub const PREVIOUS: Verb = Verb::new("Previous", &[Stroke::Char('k'), Stroke::Up]).repeating();
     pub const OPEN: Verb = Verb::new("Open", &[Stroke::Enter, Stroke::Char('l')]);
     pub const BACK: Verb = Verb::new("Back", &[Stroke::Char('h')]);
+    pub const UP: Verb = Verb::new("Up", &[Stroke::Left]);
+    pub const TAKE_OUT: Verb = Verb::new("Take out", &[Stroke::Char('o')]);
+    pub const FILL: Verb = Verb::new("Fill", &[Stroke::Char('z')]);
+    pub const SHOW_BESIDE: Verb = Verb::new("Show more", &[Stroke::Char('z')]);
     pub const CLOSE: Verb = Verb::new("Close", &[Stroke::Escape]);
     pub const NEW: Verb = Verb::new("New", &[Stroke::Char('n')]);
     pub const SEARCH: Verb = Verb::new("Search", &[Stroke::Char('/')]);
@@ -44,6 +49,10 @@ impl Verb {
     pub const COMMANDS: Verb = Verb::new("All commands", &[Stroke::Ctrl('k')]);
     // F1 is no letter, so it opens the sheet of keys also while single letters are off.
     pub const HELP: Verb = Verb::new("Keys", &[Stroke::Char('?'), Stroke::F1]);
+
+    pub(crate) const fn says(self) -> &'static str {
+        self.says
+    }
 
     #[must_use]
     pub const fn new(says: &'static str, keys: &'static [Stroke]) -> Self {
@@ -168,6 +177,15 @@ impl<M> Offers<M> {
 
     fn on(&self, key: Stroke) -> Option<&Offer<M>> {
         self.0.iter().find(|offer| offer.keys.contains(&key))
+    }
+
+    /// The same actions without these keys, which the page leaves to the browser: the arrows of a page that they scroll.
+    #[must_use]
+    pub fn without(mut self, keys: &[Stroke]) -> Self {
+        for offer in &mut self.0 {
+            offer.keys.retain(|key| !keys.contains(key));
+        }
+        self
     }
 
     /// Without the keys that are one letter, digit or sign, when `letters` is off. A key that follows another stays.
@@ -511,6 +529,31 @@ struct Here<'a, M> {
 }
 
 impl<M: Clone + 'static> Keys<M> {
+    /// The actions of the page itself, the nearest first: a list that a second key chooses from counts once.
+    pub(crate) fn verbs(&self) -> impl Iterator<Item = Verb> {
+        self.offers.0.iter().map(|offer| offer.verb)
+    }
+
+    /// The action as a button that a screen reader calls `name`, showing `face` and then its first key. `None` where the
+    /// page does not have the action.
+    pub(crate) fn faced(
+        &self,
+        verb: Verb,
+        name: String,
+        mut face: Vec<Node<Never>>,
+    ) -> Option<Node<M>> {
+        let offer = self.offers.at(verb)?;
+        let key = offer.keys.first();
+        face.extend(key.map(|key| view! { Span "key" [key.keycap()] }));
+        Some(self.drawn(&[], offer, Shows::drawn(name, face), When::Release))
+    }
+
+    /// [`Keys::faced`] with the action's own words.
+    pub(crate) fn keyed(&self, verb: Verb) -> Option<Node<M>> {
+        let words = view! { Span [verb.says] };
+        self.faced(verb, verb.says.into(), vec![words])
+    }
+
     /// Every action, the nearest first. Each has the keys that are heard for it now, as a palette or a menu shows it.
     #[must_use]
     pub fn rows(&self) -> Vec<Row<'_, M>> {

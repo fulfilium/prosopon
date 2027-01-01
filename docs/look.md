@@ -281,7 +281,7 @@ Prosopon Sans.
 | `entry` | one of several fields that can go | `field` beside a button, in the form | its one button is named by what it removes | it has both | the form's row with "Remove" in words |
 | `wide_tiles` | a run of things that are read, side by side | `tiles` with another cell | one part alone is one cell; two or more share the line | two widths, not a number | a page's own grid |
 | `Rows::first` | a list cut to a prefix, and a line for the rest | `rows` and `Disclosure`, which make two groups | the rows shown shut are a prefix of those shown open | the list is one value, cut once | a second list |
-| `destinations` | the places a person can go: the one they are in, those also on the screen, the rest | `choice` lights one; `chips` lights any number alike | each place has its own link, and one is marked as the current page | a place is one of three | a bar drawn by hand |
+| `home` | the applications, a few of their things, and which of them are open | `choice` and `chips` light an option; `item` is one thing | each name is its own link, and one dot says "open" | the dot comes from the set of open pages alone | a bar drawn by hand |
 | `halves` | a run of two parts, read by and led to | `column` is the run | those of a layout | – | – |
 | `Body::Writing` | a page whose main act sends its field | `Body` holds the act | one main act in a layer | `Body` has room for one | the CSS rule that knew a search by its input: a search and this field are one case, a label inside |
 

@@ -6,7 +6,7 @@ mod desk;
 
 pub use desk::{Desk, RULES, name, todo};
 
-use components::{Back, Go, Telling, button, column, item, page, rows, sentence};
+use components::{Back, Go, Leads, Telling, column, item, mention, page, rows, sentence};
 use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 use tiles::{Address, Application, Home, Page as Tile, Px, Shape, Share};
@@ -184,16 +184,10 @@ pub struct Mention {
 }
 
 impl Mention {
-    /// A button that leads there, over the line that says what is behind it.
+    /// The link to it, with what is behind it.
     #[must_use]
-    pub fn drawn<M: Clone + 'static>(&self) -> Node<M> {
-        column([
-            (
-                "to",
-                button(format!("{} ↗", self.words), Go::Link(self.href.clone())),
-            ),
-            ("behind", sentence(Telling::Read, self.behind.clone())),
-        ])
+    pub fn drawn<M: 'static>(&self) -> Node<M> {
+        mention(&*self.words, Leads::To(self.href.clone()), &*self.behind)
     }
 }
 

@@ -5,6 +5,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use super::act::Between;
 use super::home::{chain, list};
 use super::once::{About, Once};
 use super::page::{Address, Home, Page};
@@ -219,6 +220,35 @@ impl<P: Home> Desktop<P> {
     pub fn around(&self, page: &P) -> Vec<P> {
         self.stands(page)
             .map_or(Vec::new(), |at| self.pages(at.rank))
+    }
+
+    /// Whether a person put this line between two pages of one window at its end, where it stays until it is pulled
+    /// back. A side also waits where there is no room for both, and then no line is at its end.
+    #[must_use]
+    pub fn ended(&self, line: &Between<P>) -> bool {
+        let Between::Pages {
+            axis,
+            first,
+            second,
+        } = line
+        else {
+            return false;
+        };
+        self.habit(*axis, first, second) == Line::End
+    }
+
+    /// The line a person has between two pages of these kinds along `axis`; `Free` where they put none.
+    pub(crate) fn habit(&self, axis: Axis, first: &P, second: &P) -> Line {
+        let habit = Habit {
+            axis,
+            first: first.kind(),
+            second: second.kind(),
+            line: Line::Free,
+        };
+        let mut habits = self.habits.iter();
+        habits
+            .find(|h| h.same(&habit))
+            .map_or(Line::Free, |h| h.line)
     }
 
     /// Whether what the types leave open holds. `new`, `act`, `parse` and `load` answer no other

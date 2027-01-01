@@ -1,6 +1,7 @@
 //! The laws every part obeys, as checks a part's standing test runs over its own views.
 
 use std::cell::Cell;
+use std::collections::BTreeSet;
 use std::fmt::Debug;
 use std::hash::Hash;
 
@@ -10,10 +11,11 @@ use partnames::optic::{Draw, Optic, Prism, Put, Then, over};
 use partnames::part::LIBRARY;
 use partnames::{Attr, Moment, Node, Painter, Patch, view};
 
-use crate::destinations::Here;
 use crate::disclosure::Fold;
 use crate::field::{AnyKind, Case, Keyed, Said};
+use crate::home::{Application, Opened};
 use crate::layout::{Layout, numbered, rows, section};
+use crate::mention::Leads;
 
 fn elements<M>(node: &Node<M>, into: &mut Vec<ElementInfo>) {
     node.elements(&mut |_, e| into.push(ElementInfo::of(e)));
@@ -99,27 +101,81 @@ pub fn draw_is_idempotent<M: Clone + 'static>(view: impl Fn() -> Node<M>) {
     assert!(again.is_empty(), "a second view painted {again:?}");
 }
 
-/// Each place is a link, and a screen reader says which are filled or outlined.
-#[doc(alias = "destinations")]
-pub fn destinations_say_where_they_stand<M>(node: &Node<M>, stand: &[Here]) {
+/// A mention is one link; with nowhere to lead it takes no press.
+#[doc(alias = "mention")]
+pub fn mention_is_one_link<M>(node: &Node<M>, words: &str, behind: &str, leads: &Leads) {
     let mut all = Vec::new();
     elements(node, &mut all);
-    let links = all.iter().filter(|e| e.touch == Some(Touch::Link));
-    let seen: Vec<Here> = links
+    let [link] = all
+        .iter()
+        .filter(|e| e.tag == partnames::Tag::A)
+        .collect::<Vec<_>>()[..]
+    else {
+        panic!("a mention is one element that links");
+    };
+    assert!(
+        link.text.contains(words) && link.text.contains(behind),
+        "{}",
+        link.text
+    );
+    let href = link.attrs.iter().find(|(a, _)| *a == Attr::Href);
+    match leads {
+        Leads::To(to) => assert_eq!(href.map(|(_, h)| h), Some(to)),
+        Leads::Nowhere => assert_eq!((href, &link.touch), (None, &None)),
+    }
+}
+
+/// What is open is marked, and heard so.
+///
+/// No other link is, and each open page of an application has a link.
+#[doc(alias = "home")]
+pub fn home_marks_what_is_open<M>(node: &Node<M>, applications: &[Application], opened: &[Opened]) {
+    let mut all = Vec::new();
+    elements(node, &mut all);
+    let listed = |o: &&Opened| applications.iter().any(|a| a.href == o.under);
+    let open: BTreeSet<&str> = opened
+        .iter()
+        .filter(listed)
+        .flat_map(|o| [o.under.as_str(), o.page.href.as_str()])
+        .collect();
+    let mut seen = BTreeSet::new();
+    for link in all.iter().filter(|e| e.touch == Some(Touch::Link)) {
+        let href = link.attrs.iter().find(|(a, _)| *a == Attr::Href);
+        let href = href.map_or("", |(_, v)| v.as_str());
+        let marked = link.attrs.iter().any(|(a, _)| *a == Attr::Data("open"));
+        assert_eq!(marked, open.contains(href), "{href}");
+        assert_eq!(link.text.ends_with(", open"), marked, "{}", link.text);
+        seen.insert(href.to_owned());
+    }
+    for page in open {
+        assert!(seen.contains(page), "{page} is open and has no link");
+    }
+}
+
+/// The line at the bottom has one button for each action it was given, and no other, so none is lost where the row is
+/// short of room. One that cannot be done is said to be so, with why. `offered` is each action by the name a screen
+/// reader says, with why not.
+pub fn the_line_offers_what_the_page_does<M>(node: &Node<M>, offered: &[(String, Option<String>)]) {
+    let mut all = Vec::new();
+    elements(node, &mut all);
+    let mut drawn: Vec<(String, bool)> = all
+        .iter()
+        .filter(|e| e.tag == partnames::Tag::Button)
         .map(|e| {
-            let has = |a| e.attrs.iter().any(|(b, _)| *b == a);
-            match (has(Attr::AriaCurrent), has(Attr::Data("shown"))) {
-                (true, false) => Here::Focused,
-                (false, true) => {
-                    assert!(e.text.contains("on the screen"), "{}", e.text);
-                    Here::Shown
-                }
-                (false, false) => Here::Away,
-                (true, true) => panic!("{} is filled and outlined", e.text),
-            }
+            let refused = e.attrs.iter().any(|(a, _)| *a == Attr::AriaDisabled);
+            (e.label.clone().unwrap_or_default(), refused)
         })
         .collect();
-    assert_eq!(seen, stand);
+    let mut wanted: Vec<(String, bool)> = offered
+        .iter()
+        .map(|(name, why)| match why {
+            Some(why) => (format!("{name} {why}"), true),
+            None => (name.clone(), false),
+        })
+        .collect();
+    drawn.sort_unstable();
+    wanted.sort_unstable();
+    assert_eq!(drawn, wanted);
 }
 
 /// Law 3: every node that takes a tap, a handler or a link carries the `tap` class, which sets `min-height: var(--tap)`.
@@ -814,9 +870,9 @@ pub fn layout_associates<M: Clone + Debug>(a: &Layout<M>, b: &Layout<M>, c: &Lay
     assert_eq!(drawn(left), drawn(right));
 }
 
-/// An absent view is the unit too: a run missing a part is the run without it.
+/// An absent view is the unit too.
 ///
-/// So a part that comes or goes renames no other.
+/// A run missing a part is the run without it, so a part that comes or goes renames no other.
 #[doc(alias = "column")]
 #[doc(alias = "halves")]
 #[doc(alias = "row")]

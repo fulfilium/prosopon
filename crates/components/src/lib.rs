@@ -2,18 +2,19 @@
 #![forbid(unsafe_code)]
 
 pub mod action_sheet;
+pub mod bottom;
 pub mod button;
 pub mod catalogue;
 pub mod checkbox;
 pub mod choice;
 pub mod code;
 pub mod contract;
-pub mod destinations;
 pub mod disclosure;
 pub mod field;
 pub mod film;
 pub mod folds;
 pub mod go;
+pub mod home;
 pub mod inset;
 pub mod instant;
 pub mod item;
@@ -23,6 +24,7 @@ pub mod layers;
 pub mod layout;
 pub mod lists;
 pub mod look;
+pub mod mention;
 pub mod motion;
 pub mod offers;
 pub mod scale;
@@ -41,12 +43,12 @@ mod typst_design;
 pub mod unfolds;
 
 pub use action_sheet::{Action, Actions, action_sheet};
+pub use bottom::{Above, Here, bottom_line};
 pub use button::{Tone, button, button_unavailable, button_waiting};
 pub use catalogue::Catalogued;
 pub use checkbox::{Tick, checkbox};
 pub use choice::{Chosen, chips, choice, choice_of_lines};
 pub use code::{Code, TooLong, code};
-pub use destinations::{Here, destinations};
 pub use disclosure::{Disclosure, Fold, Press};
 #[doc(hidden)]
 pub use field::AnyKind;
@@ -54,6 +56,7 @@ pub use field::{Case, Date, Days, Field, Heard, Keyed, Kind, Said, Typed, Unkeye
 pub use film::{Shape, film};
 pub use folds::Folds;
 pub use go::Go;
+pub use home::{Application, Listed, Opened, Panel, home};
 pub use inset::Inset;
 pub use instant::instant;
 pub use item::{Item, item};
@@ -63,6 +66,7 @@ pub use layout::{
     Layout, Rows, column, halves, numbered, row, rows, section, stack, tiles, wide_tiles,
 };
 pub use lists::{Answered, Empty, Pile, grouped, list, waiting};
+pub use mention::{Leads, mention};
 pub use offers::{Can, Keyboard, Keys, Offers, Pressed, Row, Verb};
 pub use partnames::gap::{line, pinned};
 pub use scale::{Places, Sign, Steps, steps};

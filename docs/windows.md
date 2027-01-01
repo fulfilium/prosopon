@@ -1,6 +1,6 @@
 # Windows, applications and Home
 
-A design note for `crates/tiles`, `crates/tileshost`, `web/src/prosopon/tiles.ts` and `crates/prosopon-tiles`. `crates/tiles` is built, and so are `crates/tiles-derive` ([below](#applications-from-different-crates)), `crates/tileshost`, its host and what the page draws at a line and over a window. The note's own example is built, with its page of one application alone and its journey as a test. Home, the mention and the line at the bottom are not built. When they are, this takes the place of part 2 of [`lines-and-desks.md`](lines-and-desks.md) and of the rows of part 1 named [below](#what-changes-in-part-1), and that text is deleted in the same pull request. The behaviour comes from a trial that people used and approved (`origin/trial/windows`, `docs/windows/trial.html`).
+A design note for `crates/tiles`, `crates/tileshost`, `web/src/prosopon/tiles.ts` and `crates/prosopon-tiles`. `crates/tiles` is built, and so are `crates/tiles-derive` ([below](#applications-from-different-crates)), `crates/tileshost`, its host and what the page draws at a line and over a window. The note's own example is built, with its page of one application alone and its journey as a test. Step 3 is built too: Home, the mention and the line at the bottom (`components::home`, `components::mention` and `components::bottom_line`). This note took the place of part 2 of [`lines-and-desks.md`](lines-and-desks.md), which is deleted, and of the rows of part 1 named [below](#what-changes-in-part-1). The behaviour comes from a trial that people used and approved (`origin/trial/windows`, `docs/windows/trial.html`).
 
 ## What a person has to know
 
@@ -119,7 +119,7 @@ The price is in the new window: in a window that a person made wide with a drag,
 
 **Why `Free` is a state.** Two windows opened on a phone must stand side by side when the rectangle grows, so opening may not write an end. A line pulled down on a phone must hold where a line nobody touched would not. Two states cannot say both.
 
-**A line between two pages** belongs to their two kinds and an axis (`Habit`), with the same `Line`. Its place is a part of the room of these two pages, so it means the same when a third page is drawn beside them. A `Free` one divides that room by the pages' shares (`Page::share`, as today) and not in the middle. "Fill" puts it at its end, and "Show list" takes that back. This is the row `panelzoom`, for one window. Making a window bigger than the *other windows* does not fall out: it would write an end on every line around it and forget where they stood. That row stays open, and what it lacks is a way of looking that is not in the desktop.
+**A line between two pages** belongs to their two kinds and an axis (`Habit`), with the same `Line`. Its place is a part of the room of these two pages, so it means the same when a third page is drawn beside them. A `Free` one divides that room by the pages' shares (`Page::share`, as today) and not in the middle. "Fill" puts it at its end, and "Show more" takes that back. This is the row `panelzoom`, for one window. Making a window bigger than the *other windows* does not fall out: it would write an end on every line around it and forget where they stood. That row stays open, and what it lacks is a way of looking that is not in the desktop.
 
 ## The acts
 
@@ -196,7 +196,8 @@ Tests over random desktops and random presses, as in `crates/tiles/tests/laws/`.
 | `‹` or a name, to anything else | Yes where something else comes in sight, as on a phone | The thing you were in |
 | ↑, ↓, reading on, a line, the focus between windows that are both in sight | No. The entry takes the new address | |
 | Home over the screen | Yes | Home closes |
-| A name in Home over the screen | It takes Home's entry | What was in sight before Home |
+| A name in Home over the screen, that brings something else into sight | It takes Home's entry | What was in sight before Home |
+| A name in Home over the screen, that brings nothing else into sight | No: it goes back out of Home's entry, and the entry before takes the new address | What was in sight before the entry before |
 | The first entry | | Leaves the page, as everywhere |
 
 - An entry's address does not say where a line stands, but for one at its end. Going back keeps each where it stands now, so a line a person has since moved or put can show more or less of a window than was in sight before.
@@ -290,18 +291,20 @@ impl<P: Dressed> Stage<P> {
 }
 ```
 
-A `Stage` is a desktop on a screen of some size, with the desktop of the history entry before and the hand at a line. `on` is the key of a line: the pages where the windows on its two sides begin, so it stays the same when the focus moves. Escape is a key, and is heard wherever the keyboard is. The hand is the press that is going on. It is not in the desktop and is not kept, and a change of the desktop or the size lets it go. A press that went further than 4 px stays a drag when it comes back, so a drag can be undone by dragging back. `Point` is a place on the screen here. No host without a browser is part of this work.
+A `Stage` is a desktop on a screen of some size, which is also told where Home stands there (`HomeStands`: nowhere, over the windows on a button, or beside them), with the desktop of the history entry before, whether Home is over it (`Front`) and the hand at a line. `on` is the key of a line: the pages where the windows on its two sides begin, so it stays the same when the focus moves. Escape is a key, and is heard wherever the keyboard is. The hand is the press that is going on. It is not in the desktop and is not kept, and a change of the desktop or the size lets it go. A press that went further than 4 px stays a drag when it comes back, so a drag can be undone by dragging back. `Point` is a place on the screen here. No host without a browser is part of this work.
 
 ## The parts
 
 | Part | What the application gives | What is there already |
 |---|---|---|
-| **Home**, where there are two or more | The applications: page, name, count, a few things. The set of open pages comes from the picture | Takes the place of `components::destinations`, whose filled button says which application you are in |
+| **Home**, where there are two or more | The applications: page, name, count, a few things. The set of open pages comes from the picture | `components::home`. A name does not say which application you are in |
 | **Names over a window** | Each page's name | `Drawing::windows`, and `.names` in the look |
-| **Mention** | The words, the page, and what is behind it | New. A link says where it leads and not what is there |
-| **The line at the bottom** | An `Offers` for the page in focus | `components::Offers` gives the button, the key and the help. The desktop adds `‹`, ↑, ↓, Take out and Fill with `Offers::then` |
+| **Mention** | The words, the page, and what is behind it | `components::mention` |
+| **The line at the bottom** | An `Offers` for the page in focus | `components::bottom_line` draws it. `tileshost`'s `Standing` says what of `‹`, ↑, ↓, Take out and Fill there is, and adds that to the application's own with `Offers::then` |
 
-Home is a column where the desktop is wider than high, else a bar whose first button shows the same column over the screen. In the line at the bottom, the name goes first when room is short, then "1 of 7", then the line scrolls.
+Home is a column where the screen is wider than high, else a bar whose first button shows the same column over the screen. An application shows as many things as it gives, in the order it gives them. An open page that is not among them takes the place of the last one that is shut, so the others stay where they are, and a name below moves only where more of its pages are open than that. In the line at the bottom, the name goes first when room is short, then "1 of 7", then the line scrolls.
+
+The line has a button for each action and no other. So `‹` is a button where it goes somewhere: to a level above, or to Home where Home comes over the windows. While Home is over them, nothing of the page is offered, and no key of it does anything; the line keeps its height. ↑ and ↓ are the keys of a list that has the focus. On a thing they scroll the page, as everywhere, and J and K turn it; the buttons say ↑ and ↓ in both.
 
 ## What becomes of what is there
 
@@ -330,7 +333,7 @@ Home is a column where the desktop is wider than high, else a bar whose first bu
 
 ### What changes in part 1
 
-"The fraction is of the desk" becomes "of the split"; "A row in a row cannot be written" goes, since a line that runs inside another is carried by `Slide`; (b) becomes the picture's rule 1; "the opening rule" in (d) goes. Lines, settling, the press area for a finger, and "a drag is drawn from the desktop at the press and kept when it is let go" stay.
+Part 1 of [`lines-and-desks.md`](lines-and-desks.md) is what is left of that note. "The fraction is of the desk" became "of the split"; "A row in a row cannot be written" went, since a line that runs inside another is carried by `Slide`; its rule for panes that do not fit became the picture's rule 1; "the opening rule" went. Lines, settling, the press area for a finger, and "a drag is drawn from the desktop at the press and kept when it is let go" stay.
 
 ### What another program changes
 
@@ -383,4 +386,4 @@ Conal Elliott would start from the picture as a function and find that Home is o
 
 1. This note.
 2. `tiles` with its laws, the derive, `tileshost` and `tiles.ts` (built), and the example, in one pull request. The example is the trial with its content, one application of it in a crate of its own, and a second page with that application alone. The journey of the brief is a test in the browser at 412 and 1440 px, and the measurement of the row `dragsmooth` is taken before and after.
-3. Home, the mention and the line at the bottom in `components`, with gallery cases. The catalogue is near its limit of 120,000 bytes, so step 2, which deletes public items, comes first.
+3. Home, the mention and the line at the bottom in `components`, with gallery cases. All three are built. The catalogue is near its limit of 120,000 bytes, so step 2, which deletes public items, comes first.

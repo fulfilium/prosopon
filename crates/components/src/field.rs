@@ -114,7 +114,9 @@ pub enum Case {
     Capitals,
 }
 
-/// What a field takes, when it is one line: its keyboard can end it, so it hears `Enter` and `Escape`.
+/// What a field takes when it is one line.
+///
+/// Its keyboard can end it, so it hears `Enter` and `Escape`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Keyed {
     /// One line of words, of at most `most` characters.
@@ -132,7 +134,9 @@ pub enum Keyed {
     Digits { most: Option<NonZeroU16> },
 }
 
-/// What a field takes when the page does not hear its `Enter` and `Escape`: only what is typed.
+/// What a field takes with no `Enter`.
+///
+/// The page hears only what is typed, and no `Enter` or `Escape`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unkeyed {
     /// Words over lines: one line high when empty, growing with its content to `most` lines and then scrolling. `Enter`
@@ -288,7 +292,9 @@ impl<K: Kind> Field<K> {
         self
     }
 
-    /// Words drawn inside the box while it is empty, for a compact box with no room for a visible label or hint. The
+    /// Words in the box while it is empty.
+    ///
+    /// For a compact box with no room for a visible label or hint. The
     /// label stays the field's name; the prompt never replaces it. A `Search` without one says its label there, since its
     /// label is only for a screen reader. A `Day` field draws none: the browser's date input ignores `placeholder`.
     #[must_use]
@@ -319,7 +325,7 @@ enum Named {
     Within,
 }
 
-/// A field, with the act the page makes of each thing heard in it.
+/// A field, and what is heard in it.
 ///
 /// ```
 /// use components::{Field, Heard, Keyed, field};

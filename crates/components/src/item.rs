@@ -12,7 +12,9 @@ use crate::scale::{Places, Sign};
 use crate::sentence::{Sentence, link};
 use crate::title::Title;
 
-/// One item of a list: a title over its facts, and what can be done with it. [`Item::draw`] draws it.
+/// One item of a list.
+///
+/// A title over its facts, and what can be done with it. [`Item::draw`] draws it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Item<A> {
     title: Title,
@@ -55,7 +57,9 @@ pub fn item<A>(title: impl Into<Title>) -> Item<A> {
 }
 
 impl<A: Clone + 'static> Item<A> {
-    /// The item's number: its value in words, and a picture of it on a scale from none to all. A [`Share`] is a bar, and
+    /// The item's number, and its picture.
+    ///
+    /// Its value in words, and a picture of it on a scale from none to all. A [`Share`] is a bar, and
     /// [`Places`] says what a share that is not there leaves. The scales of a list's rows are equally long, so their bars
     /// can be compared.
     ///
@@ -76,7 +80,9 @@ impl<A: Clone + 'static> Item<A> {
         self
     }
 
-    /// A tap anywhere on the item does `go`; a reader hears one button or link named by the title.
+    /// A tap anywhere does `go`.
+    ///
+    /// A reader hears one button or link named by the title.
     #[must_use]
     pub fn opens(mut self, go: Go<A>) -> Self {
         self.opens = Opens::Another(go);
@@ -100,8 +106,10 @@ impl<A: Clone + 'static> Item<A> {
         self
     }
 
-    /// A second button, saying `label`, that sends `act`; a tap on it does not open the item. A screen reader says the
-    /// label and then the title, as "Cancel, Pear porridge", so that the buttons of a list's rows are told apart.
+    /// A second button, which sends `act`.
+    ///
+    /// It says `label`, and a tap on it does not open the item. A screen reader says the label and then the title, as
+    /// "Cancel, Pear porridge", so that the buttons of a list's rows are told apart.
     #[must_use]
     pub fn press(mut self, label: impl Into<String>, act: A) -> Self {
         self.press = Some((label.into(), Press::Sends(act)));

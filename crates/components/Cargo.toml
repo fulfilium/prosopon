@@ -14,6 +14,7 @@ path = "src/lib.rs"
 [dependencies]
 clocked = { path = "../clocked" }
 partnames = { path = "../partnames" }
+prodrome_json.workspace = true
 qrcodegen.workspace = true
 scene = { path = "../scene" }
 serde.workspace = true
@@ -21,7 +22,6 @@ ts-rs.workspace = true
 
 [dev-dependencies]
 prodrome = { workspace = true }
-prodrome_json.workspace = true
 prodrome_wasm_exports = { workspace = true }
 prosopon = { path = "../prosopon" }
 prosopon-store = { path = "../prosopon-store" }

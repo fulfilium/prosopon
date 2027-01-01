@@ -1,59 +1,47 @@
 //! The desktop with the story on it, and what the bar and each page are told.
 
-use components::Here;
+use components::{Application, Count, Listed, Opened, Panel};
 use prosopon_todos::{Page as TodoPage, RULES};
 use serde::{Deserialize, Serialize};
 use tiles::{Address, Saved, application, named};
-use tileshost::{At, Press, Stage, Step};
+use tileshost::{Front, Press, Stage, Standing, Step};
 
 use crate::apps::{
     calendar::Calendar, inbox::Inbox, mail::Mail, secretary::Secretary, settings::Settings,
 };
 use crate::screen::Screen;
-use crate::story::{About, BRIEF, DAYS, LETTERS, SETTINGS, Story, event_of};
+use crate::story::{About, BRIEF, CARDS, DAYS, LETTERS, SETTINGS, Story, event_of};
 use crate::views::{Around, Asked};
 
-/// What the bar is told: where each application is, and what can be done with the page in focus.
+/// What the bar is told: where the page in focus stands, what the application can do with it, and Home.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, prodrome_json::FromJson)]
 pub struct Beside {
-    /// The applications, in the order of the bar: name, address, and whether the person is in it, sees it, or not.
-    pub places: Vec<Place>,
+    pub line: Standing,
     pub acts: Vec<Act>,
+    pub homes: Homes,
 }
 
+/// Home, which a desktop of one application has none of.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, prodrome_json::FromJson)]
-pub struct Place {
-    pub name: String,
-    pub address: String,
-    pub at: Stands,
+#[serde(tag = "type")]
+pub enum Homes {
+    Alone,
+    Among {
+        /// The applications, in the order of the bar.
+        applications: Vec<Application>,
+        /// Every page that stands on the desktop, in sight or not.
+        open: Vec<Opened>,
+        front: Front,
+    },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, prodrome_json::FromJson)]
-pub enum Stands {
-    Focused,
-    Shown,
-    Away,
-}
-
-impl From<Stands> for Here {
-    fn from(stands: Stands) -> Here {
-        match stands {
-            Stands::Focused => Here::Focused,
-            Stands::Shown => Here::Shown,
-            Stands::Away => Here::Away,
-        }
-    }
-}
-
-/// One thing the person can do with the page in focus.
+/// One thing the application can do with the page in focus.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, prodrome_json::FromJson)]
 pub enum Act {
     /// Done, or not done where it is already.
     Done { todo: u8, done: bool },
     /// The talk about it, which is a mention: a window that begins at the talk.
     Ask,
-    /// Its window is taken apart at it.
-    TakeOut,
 }
 
 /// The applications, in the order of the bar.
@@ -191,31 +179,107 @@ impl Desk {
     /// What the bar is told.
     #[must_use]
     pub fn beside(&self) -> Beside {
-        let drawing = self.stage.drawing();
-        let places = applications().map(|(name, root)| {
-            let its = |page: &str| Screen::parse(page).is_some_and(|p| application(&p) == root);
-            let stands: Vec<At> = drawing
-                .open
-                .iter()
-                .filter(|n| its(&n.page))
-                .map(|n| n.at)
-                .collect();
-            let at = if stands.contains(&At::Focus) {
-                Stands::Focused
-            } else if stands.contains(&At::Drawn) {
-                Stands::Shown
-            } else {
-                Stands::Away
-            };
-            Place {
-                name: name.into(),
-                address: root.print(),
-                at,
-            }
+        let open = self.open().into_iter().filter_map(|address| {
+            let under = href(&application(&Screen::parse(&address)?).print());
+            let page = self.listed(&address);
+            Some(Opened { under, page })
+        });
+        let applications = applications().into_iter().map(|(name, root)| Application {
+            name: name.into(),
+            href: href(&root.print()),
+            panel: self.panel(&root),
         });
         Beside {
-            places: places.into(),
+            line: self
+                .stage
+                .standing(|list| self.things(list), |page| self.name(&page.print())),
             acts: self.acts(),
+            homes: Homes::Among {
+                applications: applications.collect(),
+                open: open.collect(),
+                front: self.stage.front(),
+            },
+        }
+    }
+
+    /// The things of a list, in the order it shows them; none of a page that is no list.
+    fn things(&self, list: &Screen) -> Vec<Screen> {
+        let story = &self.story;
+        match list {
+            Screen::Todos(TodoPage::List) => (0..)
+                .take(story.todos.len())
+                .map(|n| TodoPage::Todo(n).into())
+                .collect(),
+            Screen::Inbox(Inbox::List) => (0..)
+                .take(CARDS.len())
+                .map(|n| Inbox::Card(n).into())
+                .collect(),
+            Screen::Mail(Mail::List) => (0..)
+                .take(LETTERS.len())
+                .map(|n| Mail::Letter(n).into())
+                .collect(),
+            Screen::Calendar(Calendar::Days) => (0..)
+                .take(DAYS.len())
+                .map(|d| Calendar::Day(d).into())
+                .collect(),
+            Screen::Secretary(Secretary::List) => std::iter::once(Secretary::Brief.into())
+                .chain(story.talks.iter().map(|t| Secretary::Talk(t.about).into()))
+                .collect(),
+            Screen::Secretary(Secretary::Brief) => (0..)
+                .take(BRIEF.len())
+                .map(|n| Secretary::Part(n).into())
+                .collect(),
+            Screen::Settings(Settings::List) => (0..)
+                .take(SETTINGS.len())
+                .map(|n| Settings::One(n).into())
+                .collect(),
+            Screen::Todos(TodoPage::Todo(_))
+            | Screen::Inbox(Inbox::Card(_))
+            | Screen::Mail(Mail::Letter(_))
+            | Screen::Calendar(Calendar::Day(_) | Calendar::Event(..))
+            | Screen::Secretary(Secretary::Part(_) | Secretary::Talk(_))
+            | Screen::Settings(Settings::One(_)) => Vec::new(),
+        }
+    }
+
+    fn listed(&self, address: &str) -> Listed {
+        Listed {
+            name: self.name(address),
+            href: href(address),
+        }
+    }
+
+    /// The few things of the application whose page is `root`, and how many there are.
+    fn panel(&self, root: &Screen) -> Panel {
+        if let Screen::Settings(_) = root {
+            return Panel::None;
+        }
+        let things = self.things(root);
+        let count = things.len();
+        // Of the todos, the few are those still to do.
+        let undone = |page: &Screen| match page {
+            Screen::Todos(TodoPage::Todo(n)) => {
+                let todo = self.story.todos.get(usize::from(*n));
+                todo.is_some_and(|todo| !todo.done)
+            }
+            Screen::Todos(TodoPage::List)
+            | Screen::Inbox(_)
+            | Screen::Mail(_)
+            | Screen::Calendar(_)
+            | Screen::Secretary(_)
+            | Screen::Settings(_) => true,
+        };
+        Panel::Things {
+            count: Count {
+                shown: count.to_string(),
+                said: format!("{count} in all"),
+            },
+            things: things
+                .into_iter()
+                .filter(undone)
+                .take(2)
+                .map(|page| self.listed(&page.print()))
+                .collect(),
         }
     }
 
@@ -236,7 +300,6 @@ impl Desk {
     }
 
     fn acts(&self) -> Vec<Act> {
-        let focus = self.stage.desktop().focused();
         let about = self.about();
         let done = match about {
             Some(About::Todo(n)) => self.story.todos.get(usize::from(n)).map(|todo| Act::Done {
@@ -245,14 +308,7 @@ impl Desk {
             }),
             Some(About::Letter(_) | About::Event(..) | About::Card(_)) | None => None,
         };
-        let ask = about.map(|_| Act::Ask);
-        // Taking apart moves the desktop only where the page is below the one its window begins at.
-        let out = self
-            .stage
-            .clone()
-            .pressed(&take_out(focus))
-            .map(|_| Act::TakeOut);
-        done.into_iter().chain(ask).chain(out).collect()
+        done.into_iter().chain(about.map(|_| Act::Ask)).collect()
     }
 
     /// The press on "Ask": from the page in focus to its talk, as a mention leads.
@@ -260,12 +316,6 @@ impl Desk {
         let from = self.stage.desktop().focused().print();
         let to = named(&Secretary::Talk(self.about()?));
         self.stage.pressed(&Press::Go { from, to })
-    }
-
-    /// The press on "Take out": the page in focus takes a window of its own.
-    pub fn take_out(&mut self) -> Option<Step> {
-        let focus = self.stage.desktop().focused().clone();
-        self.stage.pressed(&take_out(&focus))
     }
 
     /// What the page of a talk asks.
@@ -284,6 +334,76 @@ impl Desk {
     }
 }
 
-fn take_out(page: &Screen) -> Press {
-    Press::TakeOut { page: page.print() }
+fn href(address: &str) -> String {
+    format!("#{address}")
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use proptest::prelude::*;
+    use viewtree::{Attr, Program};
+
+    use super::*;
+    use crate::bar::Bar;
+
+    const PAGES: [&str; 8] = [
+        "/todos/",
+        "/todos/0",
+        "/todos/5",
+        "/mail/0",
+        "/mail/6",
+        "/calendar/d/1",
+        "/secretary/b",
+        "/settings/",
+    ];
+
+    /// The links of the bar and Home that have a dot, and all their links.
+    fn links(desk: &Desk) -> (BTreeSet<String>, BTreeSet<String>) {
+        let (mut marked, mut all) = (BTreeSet::new(), BTreeSet::new());
+        Bar::view(&Bar::init(desk.beside()).0).elements(&mut |_, e| {
+            if let Some((_, href)) = e.attrs.iter().find(|(a, _)| *a == Attr::Href) {
+                all.insert(href.clone());
+                if e.attrs.iter().any(|(a, _)| *a == Attr::Data("open")) {
+                    marked.insert(href.clone());
+                }
+            }
+        });
+        (marked, all)
+    }
+
+    proptest! {
+        #[test]
+        fn home_marks_the_pages_on_the_desktop_and_their_applications(
+            presses in proptest::collection::vec((0..4u8, 0..PAGES.len()), 0..12),
+            wide in proptest::bool::ANY,
+        ) {
+            let mut desk = desk(None);
+            let (w, h) = if wide { (1200, 800) } else { (400, 800) };
+            let stands = if wide { tileshost::HomeStands::Beside } else { tileshost::HomeStands::Over };
+            desk.stage.room(tiles::Size { w: tiles::Px(w), h: tiles::Px(h) }, stands);
+            for (press, page) in presses {
+                let page = PAGES[page].to_owned();
+                desk.stage.pressed(&match press {
+                    0 | 1 => Press::Open { page },
+                    2 => Press::Close { page },
+                    _ => Press::TakeOut { page },
+                });
+            }
+            let open: BTreeSet<String> = desk
+                .stage
+                .drawing()
+                .open
+                .iter()
+                .flat_map(|name| {
+                    let page = Screen::parse(&name.page).expect("the drawing prints its pages");
+                    [format!("#{}", name.page), format!("#{}", application(&page).print())]
+                })
+                .collect();
+            let (marked, all) = links(&desk);
+            prop_assert!(open.is_subset(&all), "{open:?} {all:?}");
+            prop_assert_eq!(marked, open);
+        }
+    }
 }

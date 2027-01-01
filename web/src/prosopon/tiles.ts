@@ -9,12 +9,13 @@
 // (`tiles::kept`); opened again, it is mounted again.
 //
 // Each entry of the browser's history has the desktop's address in its URL, and in its state the address of the entry
-// before, which says where a window that is closed goes back to.
+// before, which says where a window that is closed goes back to, and what is in front: Home over the windows is an entry of
+// its own.
 //
 // What the application supplies is `Spec`: how to start its circuit, how to load a page, how a page and a desktop are
 // written in a URL, and how a link in a page is followed. The host names no page, route or store.
 
-import type { Answer, Area, Drawing, Drawn, Followed, Line, Name, Point, Press, Step, Touch, Window as Shows } from "../wire/generated/tileshost"
+import type { Answer, Area, Drawing, Drawn, Followed, Front, HomeStands, Line, Name, Point, Press, Step, Touch, Window as Shows } from "../wire/generated/tileshost"
 import names from "./names"
 import placing from "./placing"
 import scroll from "./scroll"
@@ -22,13 +23,14 @@ import soon from "./soon"
 
 export namespace tiles {
   export type Shown = "Drawn" | "Hidden"
-  // The room the tiles stand in, in pixels at the 16px root.
-  export type Room = { readonly w: number; readonly h: number }
+  // The room the tiles stand in, in pixels at the 16px root, and where Home is for the person (`--home-stands`).
+  export type Room = { readonly w: number; readonly h: number; readonly home: HomeStands }
 
   // The application's desktop on the screen (`tileshost::Stage`), as the host steps it.
   export type Circuit<L> = {
-    // The history is at `address`, and `before` is that of the entry before. Answers the address the entry takes.
-    readonly arrives: (address: string, before: string | null) => string
+    // The history is at `address` with `front` in front, and `before` is that of the entry before. Answers the address
+    // the entry takes.
+    readonly arrives: (address: string, before: string | null, front: Front) => string
     readonly room: (room: Room) => void
     readonly pressed: (press: Press) => Step | null
     // `written` is the fragment of a link in the page `from`.
@@ -84,6 +86,8 @@ export namespace tiles {
     // Steps the circuit, enters in the history what it answers, and draws. A page in focus after it that had failed to
     // load is loaded again.
     readonly step: (did: () => Step | null) => Promise<void>
+    // A press outside the windows, such as one on Home's button.
+    readonly press: (p: Press) => void
     // A press outside the windows on what opens `page`.
     readonly open: (page: string) => void
     // Resolves once no drawing waits for its pages to load.
@@ -151,12 +155,18 @@ export namespace tiles {
 
   const drawnIn = <L>(x: Drawing<L>): readonly Drawn<L>[] => x.windows.flatMap(w => w.pages)
 
-  // The address of the entry before, as this host wrote it in an entry's state; null where another wrote the entry.
+  // What this host wrote in an entry's state: the address of the entry before, null where another wrote the entry, and
+  // what is in front.
   const BEFORE = "before"
+  const FRONT = "front"
+  const HOME: Front = "Home"
+  // How far an arrow scrolls a tile, which is what a browser scrolls a document.
+  const ARROW = 40
   const beforeOf = (state: unknown): string | null => {
     const before: unknown = typeof state === "object" && state !== null && BEFORE in state ? state[BEFORE] : null
     return typeof before === "string" ? before : null
   }
+  const frontOf = (state: unknown): Front => (typeof state === "object" && state !== null && FRONT in state && state[FRONT] === HOME ? HOME : "Windows")
 
   const restyle = (e: HTMLElement, was: placing.Style, style: placing.Style): placing.Style => {
     // An element that stops being placed, hidden or alone, keeps nothing that was written on it for that place.
@@ -176,7 +186,7 @@ export namespace tiles {
     const { moved, words } = spec
     let live: Tile<L>[] = []
     let drawing: Drawing<L> | null = null
-    let room: Room = { w: 0, h: 0 }
+    let room: Room = { w: 0, h: 0, home: "Over" }
     const opened: Promise<M> = Promise.resolve().then(() => spec.start(roomOf()))
     let state: State<M> = { type: "Waiting" }
     let latest = 0
@@ -184,6 +194,10 @@ export namespace tiles {
     const lines = element("div", { class: names.of("tilelines") })
     const marks = new Map<string, Mark>()
     const keys = new WeakMap<Element, string>()
+
+    // Home is a column where the screen has room for it beside the windows, which the sheet decides (`--home-stands`),
+    // and then nothing stands over them.
+    const beside = (): boolean => getComputedStyle(document.body).getPropertyValue(`--${names.of("home-stands")}`).trim() === "beside"
 
     // The room in pixels at the 16px root, floored as a media query compares: a person's larger text moves the
     // arrangement the way `rem` moves CSS.
@@ -193,8 +207,8 @@ export namespace tiles {
     // window draws never hangs on whether its document scrolls.
     function roomOf(): Room {
       const bar = window.innerWidth - document.documentElement.clientWidth
-      const beside = around.reduce((sum, e) => sum + (stands(e) ? e.offsetHeight : 0), 0)
-      return { w: Math.floor(((view.getBoundingClientRect().width + bar) * 16) / rem()), h: Math.floor(((window.innerHeight - beside) * 16) / rem()) }
+      const taken = around.reduce((sum, e) => sum + (stands(e) ? e.offsetHeight : 0), 0)
+      return { w: Math.floor(((view.getBoundingClientRect().width + bar) * 16) / rem()), h: Math.floor(((window.innerHeight - taken) * 16) / rem()), home: beside() ? "Beside" : "Over" }
     }
     // What of the elements beside `view` takes room from the windows: what flows, and the window's own bar.
     const around = [...(view.parentElement?.children ?? [])].filter((e): e is HTMLElement => e instanceof HTMLElement && e !== view)
@@ -694,13 +708,14 @@ export namespace tiles {
     // The step back that the browser was asked for and has not made: `popstate` says that it has.
     let coming: { readonly popped: Promise<void>; readonly pop: () => void } | null = null
 
-    const enter = (how: "pushState" | "replaceState", before: string | null, address: string): void => history[how]({ [BEFORE]: before }, "", spec.url(address))
+    const enter = (how: "pushState" | "replaceState", before: string | null, front: Front, address: string): void =>
+      history[how]({ [BEFORE]: before, [FRONT]: front }, "", spec.url(address))
 
     // Enters a step in the history.
-    const entered = (m: M, was: string, { entry, address }: Step): void => {
+    const entered = (m: M, was: string, { entry, address, front }: Step): void => {
       state = { type: "Tiles", address, circuit: m }
-      if (entry === "Push") return enter("pushState", was, address)
-      if (entry === "Replace") return enter("replaceState", beforeOf(history.state), address)
+      if (entry === "Push") return enter("pushState", was, front, address)
+      if (entry === "Replace") return enter("replaceState", beforeOf(history.state), front, address)
       let pop = (): void => {}
       const popped = new Promise<void>(done => (pop = done))
       coming = { popped, pop }
@@ -713,6 +728,8 @@ export namespace tiles {
       if (state.type === "Waiting") return
       const stepped = did(m)
       if (stepped !== null) entered(m, spec.address(), stepped)
+      // After the entry is made, so that the step out of it follows it.
+      if (stepped?.front === HOME) putRight()
       // Where a press leads is the page in focus after it, also where the desktop stays as it was.
       const focus = leads ? m.drawing().open.find(n => n.at === "Focus")?.page : undefined
       const again = retry(t => t.page === focus)
@@ -736,19 +753,42 @@ export namespace tiles {
       const m = await opened
       const here = history.state
       const before = here === null && state.type === "Tiles" ? state.address : beforeOf(here)
-      const address = m.arrives(spec.address(), before)
+      const front = frontOf(here)
+      const address = m.arrives(spec.address(), before, front)
       retry(() => true)
       state = { type: "Tiles", address, circuit: m }
-      enter("replaceState", before, address)
-      return go(fresh, again)
+      enter("replaceState", before, front, address)
+      const made = go(fresh, again)
+      putRight()
+      return made
     }
+
+    // Home over the windows is taken away by Escape, and where Home comes to stand beside them nothing stays over them.
+    const shut = (): Promise<void> => step(m => (frontOf(history.state) === HOME ? m.pressed({ type: "Home" }) : null))
+    const putRight = (): void => void (beside() && shut())
+    window.addEventListener("keydown", k => {
+      if (k.key === "Escape" && !k.defaultPrevented) void shut()
+    })
+    // ↑ and ↓ that no action took scroll the page in focus also while the keyboard is outside its tile, on nothing or on the
+    // line, where a browser would scroll nothing. One page alone is the document's scroll, which is the browser's.
+    window.addEventListener("keydown", k => {
+      const down = k.key === "ArrowDown"
+      if ((!down && k.key !== "ArrowUp") || k.defaultPrevented || k.ctrlKey || k.metaKey || k.altKey || k.shiftKey) return
+      const at = document.activeElement
+      if (at !== document.body && at?.closest(`.${names.of("bottom")}`) == null) return
+      const t = live.find(t => t.page === inFocus())
+      if (t === undefined || lone() || frontOf(history.state) === HOME) return
+      k.preventDefault()
+      t.root.scrollBy({ top: down ? ARROW : -ARROW })
+    })
     window.addEventListener("popstate", () => {
       if (coming === null) return void arrive(false, true)
       const { pop } = coming
       coming = null
       if (state.type === "Tiles") {
         const before = beforeOf(history.state)
-        enter("replaceState", before, state.circuit.arrives(state.address, before))
+        const front = frontOf(history.state)
+        enter("replaceState", before, front, state.circuit.arrives(state.address, before, front))
       }
       pop()
     })
@@ -805,7 +845,7 @@ export namespace tiles {
     const resized = async (): Promise<void> => {
       if (state.type !== "Tiles") return
       const now = roomOf()
-      if (now.w !== room.w || now.h !== room.h) await go(false, true)
+      if (now.w !== room.w || now.h !== room.h || now.home !== room.home) await go(false, true)
     }
 
     let sizing = 0
@@ -819,10 +859,12 @@ export namespace tiles {
     const sizes = new ResizeObserver(resize)
     for (const e of [view, ...around]) sizes.observe(e)
     window.addEventListener("resize", resize)
+    window.addEventListener("resize", putRight)
 
     return {
       arrive: fresh => arrive(fresh, fresh),
       step: did => step(did, true),
+      press: lead,
       open: page => lead({ type: "Open", page }),
       idle,
       goes: () => goes,

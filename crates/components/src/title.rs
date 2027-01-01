@@ -5,7 +5,9 @@ use partnames::{Moment, Node, view};
 use crate::instant::instant;
 use crate::sentence::Sentence;
 
-/// The time that a thing has: an instant, or words for what is no instant ("since May"). A length of time is a fact.
+/// A thing's time.
+///
+/// An instant, or words for what is no instant ("since May"). A length of time is a fact.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Time {
     At(Moment),

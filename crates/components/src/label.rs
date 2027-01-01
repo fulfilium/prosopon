@@ -3,6 +3,8 @@ use partnames::Attr::{AriaLabel, Class};
 use partnames::node::el;
 use partnames::node::{El, Never};
 use partnames::{Node, Tag, view};
+use prodrome_json::FromJson;
+use serde::{Deserialize, Serialize};
 
 /// What an option says: words, and perhaps a count that a screen reader names in words.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -11,10 +13,16 @@ pub struct Label {
     count: Option<Count>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson)]
 pub struct Count {
     pub shown: String,
     pub said: String,
+}
+
+impl Count {
+    pub(crate) fn node<M>(&self) -> Node<M> {
+        view! { Span "count" {AriaLabel => self.said.as_str()} [self.shown.as_str()] }
+    }
 }
 
 impl Label {
@@ -32,9 +40,7 @@ impl Label {
 
     pub(crate) fn nodes<M>(&self) -> Vec<Node<M>> {
         let mut nodes = vec![partnames::node::text(self.words.as_str())];
-        if let Some(c) = &self.count {
-            nodes.push(view! { Span "count" {AriaLabel => c.said.as_str()} [c.shown.as_str()] });
-        }
+        nodes.extend(self.count.as_ref().map(Count::node));
         nodes
     }
 }

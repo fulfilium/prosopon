@@ -2,23 +2,25 @@
 
 use components::laws::{
     a_list_keeps_the_run, a_wait_is_told_once, chips_press_what_is_lit, code_is_a_named_picture,
-    destinations_say_where_they_stand, draw_is_idempotent, entry_names_what_it_removes,
-    every_form_has_the_mark, expanded_is_the_fold, field_is_named_and_said, film_has_its_shape,
-    first_shows_a_prefix, instant_is_its_moment, item_keeps_its_title_and_taps,
-    layout_absent_is_nothing, layout_associates, layout_unit, pile_says_why, places,
+    draw_is_idempotent, entry_names_what_it_removes, every_form_has_the_mark, expanded_is_the_fold,
+    field_is_named_and_said, film_has_its_shape, first_shows_a_prefix, home_marks_what_is_open,
+    instant_is_its_moment, item_keeps_its_title_and_taps, layout_absent_is_nothing,
+    layout_associates, layout_unit, mention_is_one_link, pile_says_why, places,
     required_is_lit_once, section_names_its_body, seen_once_and_heard_once,
-    sentence_reads_in_order, steps_cut_in_two_is_one_line, talk_is_its_messages, thumb_size,
-    waiting_is_the_button,
+    sentence_reads_in_order, steps_cut_in_two_is_one_line, talk_is_its_messages,
+    the_line_offers_what_the_page_does, thumb_size, waiting_is_the_button,
 };
+use components::{Above, Can, Here, Keyboard, Offers, Verb, bottom_line};
 use components::{Answered, Empty, column, grouped, list, row, rows, waiting};
 use components::{
     AnyKind, Case, Date, Days, Field, Heard, Keyed, Kind, Layout, Said, Typed, Unkeyed,
 };
+use components::{Application, Count, Listed, Opened, Panel};
 use components::{Back, Matter, News, Topline, layers::LayerId};
 use components::{Bubble, By, Content, Filling, Message, Reached, Tap, talk};
 use components::{
-    Chosen, Disclosure, Fold, Folds, Go, Here, Press, Role, Shows, Switch, Tick, button,
-    button_unavailable, button_waiting, checkbox, chips, choice, destinations, entry, label,
+    Chosen, Disclosure, Fold, Folds, Go, Leads, Press, Role, Shows, Switch, Tick, button,
+    button_unavailable, button_waiting, checkbox, chips, choice, entry, home, label, mention,
     toggle, unfolds,
 };
 use components::{Places, Share, Sign, Steps, item, steps};
@@ -261,12 +263,36 @@ proptest! {
     }
 
     #[test]
-    fn destinations_say_filled_and_outlined(
-        stand in proptest::collection::vec(prop_oneof![Just(Here::Focused), Just(Here::Shown), Just(Here::Away)], 0..6),
+    fn a_mention_is_one_link(words in "[a-z]{1,12}", behind in "[a-z]{1,12}", leads in proptest::bool::ANY) {
+        let leads = if leads { Leads::To("#/x".into()) } else { Leads::Nowhere };
+        let view = mention::<()>(words.as_str(), leads.clone(), behind.as_str());
+        mention_is_one_link(&view, &words, &behind, &leads);
+        thumb_size(&view);
+    }
+
+    #[test]
+    fn home_marks_what_is_open_and_no_more(
+        // For each application how many things it lists, and the open pages as (application, page), page 0 its own.
+        listed in proptest::collection::vec(0..3usize, 0..4),
+        pages in proptest::collection::vec((0..4usize, 0..5usize), 0..6),
+        over in proptest::bool::ANY,
     ) {
-        let places = stand.iter().enumerate().map(|(i, here)| (*here, format!("place {i}").as_str().into(), format!("#/{i}")));
-        let view = destinations::<()>("Applications", places);
-        destinations_say_where_they_stand(&view, &stand);
+        let href = |a: usize, p: usize| if p == 0 { format!("#/{a}") } else { format!("#/{a}/{p}") };
+        let applications: Vec<Application> = listed.iter().enumerate().map(|(a, n)| Application {
+            name: format!("app {a}"),
+            href: href(a, 0),
+            panel: Panel::Things {
+                count: Count { shown: n.to_string(), said: format!("{n} of them") },
+                things: (1..=*n).map(|p| Listed { name: format!("thing {p}"), href: href(a, p) }).collect(),
+            },
+        }).collect();
+        let opened: Vec<Opened> = pages.iter().map(|&(a, p)| Opened {
+            under: href(a, 0),
+            page: Listed { name: format!("page {p}"), href: href(a, p) },
+        }).collect();
+        let over = if over { Fold::Open } else { Fold::Shut };
+        let view = home("Applications", &applications, &opened, over, ());
+        home_marks_what_is_open(&view, &applications, &opened);
         thumb_size(&view);
     }
 
@@ -1139,5 +1165,43 @@ proptest! {
     fn a_sentence_of_one_part_draws_as_that_part(words in "[a-z ,.]{0,20}") {
         let (mut painter, _) = Painter::start(sentence::<()>(Telling::Read, [Sentence::from(words.as_str())]));
         prop_assert!(painter.paint(sentence::<()>(Telling::Read, words.as_str())).is_empty());
+    }
+}
+
+/// An action of a line, and whether it is offered now, refused with why, or not offered.
+fn offered() -> impl Strategy<Value = Option<Option<String>>> {
+    prop_oneof![
+        Just(None),
+        Just(Some(None)),
+        "[a-z]{1,8}".prop_map(|why| Some(Some(why)))
+    ]
+}
+
+proptest! {
+    #[test]
+    fn the_line_has_a_button_for_each_action(
+        actions in [offered(), offered(), offered(), offered(), offered(), offered()],
+        above in 0..3_u8,
+    ) {
+        const DONE: Verb = Verb::new("Done", &[viewtree::Stroke::Char('d')]);
+        let verbs = [Verb::UP, Verb::PREVIOUS, Verb::NEXT, Verb::TAKE_OUT, Verb::FILL, DONE];
+        let names = ["Up", "Previous", "Next", "Take out", "Fill", "Done"];
+        let (above, up) = match above {
+            0 => (Above::Nothing, "Up"),
+            1 => (Above::Home, "Home"),
+            _ => (Above::Page("Errands"), "Up to Errands"),
+        };
+        let mut all = Offers::default();
+        let mut wanted = Vec::new();
+        for ((verb, name), action) in verbs.into_iter().zip(names).zip(actions) {
+            let Some(why) = action else { continue };
+            let can = why.clone().map_or_else(|| Can::now(()), Can::not);
+            all = all.then(Offers::checked(vec![(verb, can)]));
+            let name = if verb == Verb::UP { up } else { name };
+            wanted.push((name.to_owned(), why));
+        }
+        let keys = Keyboard::default().over(all, |_| ());
+        let here = Here { above, of: Some((1, 7)), name: "Book the ferry" };
+        the_line_offers_what_the_page_does(&bottom_line(&keys, here), &wanted);
     }
 }

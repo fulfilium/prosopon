@@ -59,7 +59,9 @@ impl<A: Clone + 'static> Bar<A> {
     }
 }
 
-/// What a page or a sheet holds, with its main act when it has one. Nothing else draws a main act.
+/// A page's or a sheet's content.
+///
+/// With its main act when it has one. Nothing else draws a main act.
 #[derive(Debug, Clone)]
 pub enum Body<A> {
     Plain(Node<A>),

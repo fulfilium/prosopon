@@ -2,6 +2,7 @@
 // resolves `import("./tiles.js")` while esbuild keeps it external.
 
 import type { Program } from "../prosopon/program"
+import type { Press } from "../wire/generated/tileshost"
 
 export default function init(input: { readonly module_or_path: URL | string }): Promise<unknown>
 
@@ -9,7 +10,7 @@ export default function init(input: { readonly module_or_path: URL | string }): 
 export type Leaf = { readonly type: "Todos" | "Inbox" | "Mail" | "Calendar" | "Secretary" | "Settings"; readonly leaf: null }
 
 /** `bar::Does`: what a press on the bar asks. */
-export type Does = { readonly type: "Done"; readonly todo: number } | { readonly type: "Ask" } | { readonly type: "TakeOut" }
+export type Does = { readonly type: "Done"; readonly todo: number } | { readonly type: "Ask" } | { readonly type: "Press"; readonly press: Press }
 
 /** `tiles::running_kept`, in and out as JSON. */
 export function running_kept(asked: string): string
@@ -22,8 +23,9 @@ export class TodosDesk {
   /** `kept` is what `kept()` answered on this device before, if it did. */
   constructor(kept: string | undefined)
   kept(): string
-  arrives(address: string, before: string | undefined): string
-  room(w: number, h: number): void
+  /** `front` is a `Front`. */
+  arrives(address: string, before: string | undefined, front: string): string
+  room(w: number, h: number, stands: string): void
   /** A `Press` in, a `Step | null` out. */
   pressed(press: string): string
   /** A `Followed` out. */
@@ -32,6 +34,8 @@ export class TodosDesk {
   touched(touch: string): string
   /** What the page at `address` is called over its window. */
   name(address: string): string
+  /** `desk::Beside`, what the bar and Home are told. */
+  beside(): string
   /** `prosopon_todos::Around`, what the todos' page at `address` is told. */
   around_todo(address: string): string
   /** The `Drawing<Leaf>`. */
@@ -43,15 +47,11 @@ export class TodosDesk {
 export class Desk extends TodosDesk {
   /** `views::Around`, what the pages of five applications are told. */
   around(): string
-  /** `desk::Beside`, what the bar is told. */
-  beside(): string
   /** A talk page's `views::Asked` in. */
   asked(body: string): void
   done(todo: number): void
   /** A `Step | null` out. */
   ask(): string
-  /** A `Step | null` out. */
-  take_out(): string
 }
 
 /** The pages of the applications. The flags of `TodosPage` are JSON of the page's own address, of the others `[address, Device]`. */
