@@ -591,3 +591,75 @@ Each of steps 2 to 4 is a pull request of its own. Each step moves every use and
 [recipes-390-light]: https://raw.githubusercontent.com/fulfilium/prosopon/a92e4df184595d526566cbddf9a6b99d3afcf17b/docs/look-from-page/recipes-390-light.png
 [recipes-list-1280]: https://raw.githubusercontent.com/fulfilium/prosopon/a92e4df184595d526566cbddf9a6b99d3afcf17b/docs/look-from-page/recipes-list-1280.png
 [talk-390]: https://raw.githubusercontent.com/fulfilium/prosopon/a92e4df184595d526566cbddf9a6b99d3afcf17b/docs/look-from-page/talk-390.png
+
+## 12. Colours that tell things apart
+
+A look had one colour for what can be pressed and none to tell things apart: the lines of a chart, the parts of a drawing,
+a thing that held against one that failed. Each program wrote its own, once for day and once for night.
+
+### What it means
+
+```
+kind : Look → Theme → Kind → Colour      Kind = 0 … 5
+```
+
+The colour of kind `n` is a tone of one hue, the hue of kind `n`, that stands off every ground on which it may lie, and as
+much further as kind `n` asks:
+
+```
+kind(n) = tone(hue n, chroma n, l₀ + depth n · (far − l₀))
+l₀      = the nearest lightness to the grounds of this look and theme that stands 3:1 off all of them
+```
+
+`far` is near black by day and near white by night. Hue, chroma and depth are fixed, the same in both themes, so the blue
+line is blue at night. The papers, and the tones that stand on them, give `l₀`: that is what a look already chooses.
+
+**The hue cannot follow the ramp.** A first design turned the six hues with the hue of the look. For some looks two kinds
+then fell to a distance of 0.01 for an eye that sees red and green alike, whatever the six numbers were. So a look chooses
+nothing new, and it does not choose the kinds' hues, as it does not choose the hue of `danger`.
+
+**There are six.** `Palette::kinds` is an array of six, so the seventh is `None` and a program must say what it does with it:
+join the rest into one, draw them in small charts beside one another, or write each name on its line. A page has `--kind-1`
+to `--kind-6` and no `--kind-7`, so none comes round again in silence.
+
+**Held and failed.** Failed is `--danger`, because a refusal and a failed test both say that something is wrong and want
+the same notice, and two names for one meaning drift apart. `--held` is a teal of its own, a tone for words as `danger`
+is. Colour never carries either alone: a held thing stands with a check (✓) and a failed one with the sign of a refusal, and
+both with their words.
+
+### The laws, over random looks, by day and by night
+
+- Each kind stands 3:1 off the ground, a sheet, a raised thing, `fill` and `chosen` (WCAG 2, 1.4.11).
+- Any two kinds are 0.10 or more apart in OKLab (ΔE, the length of the difference), as a screen shows them, and as an eye
+  with protanopia, deuteranopia or tritanopia sees them. The three simulations are the matrices of severity 1.0 of
+  Machado, Oliveira and Fernandes, "A Physiologically-based Model for Simulation of Color Vision Deficiency", IEEE TVCG
+  15(6), 2009, applied to linear sRGB.
+- `held` reads as `danger` does, and the two are 0.10 or more apart in the same sense.
+
+### One reading, several writers
+
+`look::palette(look, theme)` is the one answer: a `Palette` of `Colour`s, `0xrrggbbaa`. `Palette::named` gives each with the
+name of its role. `tokens_css` writes those as custom properties, `tokens_typ` as two Typst dictionaries (`light` and
+`dark`) in `look.typ`, and a program with a window reads the fields. A scene in a page reads a name with `ink("--kind-1")`.
+
+### Each question
+
+| Question | Answer |
+|---|---|
+| Meaning | a function from the look, the theme and a number below six to a colour, and two more roles |
+| Already there | the grounds, and the walk that stands a tone off them (`readable`, `stands`) |
+| Law | the three above |
+| By construction | a seventh kind is not a value; the colours of a look and of its sheet cannot differ, because the sheet is written from them |
+| What goes | the hand-written colours of the example pages, and in an application its copy of the look's values |
+| Language | none: six numbers and one walk |
+| Rule now said once | what a kind's colour is, which each program decided for itself |
+| What an author writes | `var(--kind-2)`, `ink("--kind-2")`, `light.kind-2` or `palette(&PLAIN, Theme::Light).kinds.get(1)` |
+
+### What the person sees
+
+No new state and no new words. A drawing has the colours of its page's look, by day and by night. A person tells the lines
+apart by their lightness as well as their hue, and reads their names where a program writes them.
+
+### Order of the work
+
+The design, the roles with their laws, the reading in Rust and Typst, and then the pages that had colours of their own.
