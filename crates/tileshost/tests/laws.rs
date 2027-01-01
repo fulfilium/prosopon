@@ -282,8 +282,12 @@ proptest! {
         let mut moved = stage.clone();
         moved.does(&Act::Go { from, to, spot: stage.spot(&from) });
         let after = moved.drawing();
-        let rects = |d: &Drawing<String>| d.lines.iter().map(|l| l.rect).collect::<Vec<_>>();
-        if rects(&after) == rects(&drawing) {
+        // Only the focus moved: the same pages stand in the same rectangles, and so do the lines.
+        let stands = |d: &Drawing<String>| {
+            let pages = d.windows.iter().flat_map(|w| &w.pages).map(|p| (p.page.clone(), p.rect));
+            (pages.collect::<Vec<_>>(), d.lines.iter().map(|l| l.rect).collect::<Vec<_>>())
+        };
+        if stands(&after) == stands(&drawing) {
             prop_assert_eq!(keys(&after), keys(&drawing));
         }
     }
