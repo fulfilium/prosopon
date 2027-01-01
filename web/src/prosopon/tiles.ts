@@ -160,6 +160,8 @@ export namespace tiles {
   const BEFORE = "before"
   const FRONT = "front"
   const HOME: Front = "Home"
+  // How far an arrow scrolls a tile, which is what a browser scrolls a document.
+  const ARROW = 40
   const beforeOf = (state: unknown): string | null => {
     const before: unknown = typeof state === "object" && state !== null && BEFORE in state ? state[BEFORE] : null
     return typeof before === "string" ? before : null
@@ -766,6 +768,18 @@ export namespace tiles {
     const putRight = (): void => void (beside() && shut())
     window.addEventListener("keydown", k => {
       if (k.key === "Escape" && !k.defaultPrevented) void shut()
+    })
+    // ↑ and ↓ that no action took scroll the page in focus also while the keyboard is outside its tile, on nothing or on the
+    // line, where a browser would scroll nothing. One page alone is the document's scroll, which is the browser's.
+    window.addEventListener("keydown", k => {
+      const down = k.key === "ArrowDown"
+      if ((!down && k.key !== "ArrowUp") || k.defaultPrevented || k.ctrlKey || k.metaKey || k.altKey || k.shiftKey) return
+      const at = document.activeElement
+      if (at !== document.body && at?.closest(`.${names.of("bottom")}`) == null) return
+      const t = live.find(t => t.page === inFocus())
+      if (t === undefined || lone() || frontOf(history.state) === HOME) return
+      k.preventDefault()
+      t.root.scrollBy({ top: down ? ARROW : -ARROW })
     })
     window.addEventListener("popstate", () => {
       if (coming === null) return void arrive(false, true)
