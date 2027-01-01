@@ -1904,6 +1904,12 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
   white-space: nowrap;
 }
 
+/* "Show more" takes the place of "Fill", so the button is as wide as the longer of the two with its key, and what
+   stands beside it stays. */
+.bottom-row > .button:has(> .bottom-fill) {
+  min-width: 7rem;
+}
+
 /* An arrow is as wide when it cannot be used, with the reason under it, as when it can. */
 .bottom-row > .button:has(> .bottom-arrow) {
   width: calc(var(--tap) + var(--s-with));

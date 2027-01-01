@@ -77,9 +77,11 @@ pub fn bottom_line<M: Clone + 'static>(keys: &Keys<M>, here: Here<'_>) -> Node<M
         .filter(|verb| !PLACED.contains(verb))
         .filter_map(|verb| keys.keyed(verb))
         .collect();
-    let last = [Verb::TAKE_OUT, Verb::FILL, Verb::SHOW_BESIDE]
+    let fill = |verb: Verb| keys.faced(verb, verb.says().into(), face("bottom-fill", verb.says()));
+    let last = keys
+        .keyed(Verb::TAKE_OUT)
         .into_iter()
-        .filter_map(|verb| keys.keyed(verb));
+        .chain([Verb::FILL, Verb::SHOW_BESIDE].into_iter().filter_map(fill));
     el(Tag::Div)
         .set(Class, "bottom")
         .set(Role, "group")

@@ -50,6 +50,10 @@ impl Verb {
     // F1 is no letter, so it opens the sheet of keys also while single letters are off.
     pub const HELP: Verb = Verb::new("Keys", &[Stroke::Char('?'), Stroke::F1]);
 
+    pub(crate) const fn says(self) -> &'static str {
+        self.says
+    }
+
     #[must_use]
     pub const fn new(says: &'static str, keys: &'static [Stroke]) -> Self {
         Self {
