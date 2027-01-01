@@ -20,7 +20,7 @@ use viewtree::replica::Needs;
 
 use crate::objects::Objects;
 use crate::proof::{Proves, Session, Signed, Writer, signed_by, speaks_for};
-use crate::server::{Stored, first_of, named_words};
+use crate::server::{Stored, genesis_named, named_words};
 use crate::shelf::{Folded, Recorded};
 use crate::tells::{Readings, Sent, To, tell};
 
@@ -181,7 +181,7 @@ impl<R: Recorded, P: Proves> Office<R, P> {
         first: impl IntoIterator<Item = R::Event>,
     ) -> Result<Self, String> {
         let nothing: Asks<R> = |_| None;
-        let genesis = first_of(store)?;
+        let genesis = genesis_named(store)?;
         let office = Self::over(vocabulary, writer, &genesis, &Record::default())?;
         let mut office = office.judging(nothing);
         for event in first {

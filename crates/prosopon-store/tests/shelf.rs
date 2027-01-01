@@ -22,7 +22,7 @@ use prosopon_store::office::{Asks, Office, Record};
 use prosopon_store::proof::{Session, Writer};
 use prosopon_store::run::Run;
 use prosopon_store::server::{
-    self, Gives, Posted, SERVER, Says, Server, Stored, Value, opening_named,
+    self, Gives, Posted, SERVER, Says, Server, Stored, Value, genesis_named, opening_named,
 };
 use prosopon_store::shelf::{CameIn, Folded, Recorded, Shelf};
 use viewtree::replica::{
@@ -701,21 +701,22 @@ proptest! {
     }
 
     /// A page that opens with no server shows what the last page showed, and knows where each write stood, from what the
-    /// device kept. What the device has of a store that began in another way changes nothing.
+    /// device kept. Its first letter is the one that the last page would post: the writes that the server never
+    /// reported, and nothing that it did. What the device has of a store that began in another way changes nothing.
     #[test]
     fn a_page_with_no_server_shows_what_the_last_one_showed(
         sent in vec(prop_oneof!["bread", "eggs", "tea"], 0..4),
         unsent in vec(prop_oneof!["bread", "eggs", "tea"], 0..4),
         strange in any::<bool>(),
     ) {
-        let begins = opening_named::<Titles>("example.test").expect("begins");
+        let begins = genesis_named("example.test").expect("begins");
         let writes = |page: &mut Page, titles: &[String]| {
             for title in titles {
                 page.seal(title, 5, Over::Screen(&page.heads().expect("heads"))).expect("seals");
             }
         };
         let mut office = office();
-        let mut last: Page = Shelf::open(&vocabulary(), writer(1, "bea", 0), &begins, &Device::Barred).expect("opens");
+        let mut last: Page = Shelf::kept(&vocabulary(), writer(1, "bea", 0), &begins, &Device::Barred).expect("opens");
         writes(&mut last, &sent);
         let answer = heard(&office.send(&ada(), &sends(&last, &[])).expect("answers"));
         last.join(&server::server(), &Says::Server(answer)).expect("joins");
@@ -723,24 +724,23 @@ proptest! {
 
         let mut things = kept(&last);
         if strange {
-            let elsewhere = opening_named::<Titles>("other.example.test").expect("begins");
-            let mut other: Page = Shelf::open(&vocabulary(), writer(3, "bea", 0), &elsewhere, &Device::Barred).expect("opens");
+            let elsewhere = genesis_named("other.example.test").expect("begins");
+            let mut other: Page = Shelf::kept(&vocabulary(), writer(3, "bea", 0), &elsewhere, &Device::Barred).expect("opens");
             writes(&mut other, &["salt".to_owned()]);
             let has = holding(&keys(&other).iter().collect::<Vec<_>>());
             other.join(&server::server(), &Says::Server(has)).expect("joins");
             things.extend(kept(&other));
         }
-        let next: Page = Shelf::open(&vocabulary(), writer(2, "bea", 0), &begins, &Device::Lasting { things }).expect("opens");
+        let next: Page = Shelf::kept(&vocabulary(), writer(2, "bea", 0), &begins, &Device::Lasting { things }).expect("opens");
         prop_assert_eq!(next.heads().expect("heads"), last.heads().expect("heads"));
         prop_assert_eq!(reading(&next, &Computes::tab()).value, reading(&last, &Computes::tab()).value);
         let stood = |page: &Page| -> BTreeMap<ObjectKey, Said> {
             page.own().expect("reads").into_iter().map(|own| (own.key, said_of(&own.standing).clone())).collect()
         };
         prop_assert_eq!(stood(&next), stood(&last));
-        let ours: BTreeSet<Vec<u8>> = kept(&last).iter().map(|thing| thing.bytes().to_vec()).collect();
-        for text in letter(&next).0.prints {
-            prop_assert!(ours.contains(text.as_bytes()), "{} is of another store", text);
-        }
+        let posts = |page: &Page| -> BTreeSet<String> { letter(page).0.prints.into_iter().collect() };
+        prop_assert_eq!(posts(&next), posts(&last));
+        prop_assert_eq!(posts(&next).is_empty(), unsent.is_empty());
     }
 
     /// The same answers in any order, and any of them twice, give each write the same standing. A refusal wins over
@@ -782,7 +782,8 @@ proptest! {
     }
 }
 
-/// A store that comes back from an old copy lacks a write that it had. The page sends the write again.
+/// A store that comes back from an old copy lacks a write that it had. The page sends the write again, and so does a
+/// page that opens afterwards with no server, though its device noted that the store had the write.
 #[test]
 fn a_store_that_comes_back_from_an_old_copy_gets_the_write_again() {
     let first = office()
@@ -796,14 +797,24 @@ fn a_store_that_comes_back_from_an_old_copy_gets_the_write_again() {
         Over::Screen(&tab.heads().expect("heads")),
     )
     .expect("seals");
-    let mut asks = |store: &mut Office<Titles>| {
-        let answer = store.send(&ada(), &sends(&tab, &[])).expect("answers");
-        tab.join(&server::server(), &Says::Server(heard(&answer)))
+    let asks = |page: &mut Page, store: &mut Office<Titles>| {
+        let answer = store.send(&ada(), &sends(page, &[])).expect("answers");
+        page.join(&server::server(), &Says::Server(heard(&answer)))
             .expect("joins");
     };
-    let mut restored = started(11);
-    asks(&mut office());
-    asks(&mut restored);
-    asks(&mut restored);
-    assert!(restored.read::<Titles>().expect("reads").contains("tea"));
+    asks(&mut tab, &mut office());
+    let next: Page = Shelf::kept(
+        &vocabulary(),
+        writer(2, "bea", 0),
+        &genesis_named("example.test").expect("begins"),
+        &Device::Lasting { things: kept(&tab) },
+    )
+    .expect("opens");
+    assert_eq!(letter(&next).0.prints, Vec::<String>::new());
+    for mut page in [tab, next] {
+        let mut restored = started(11);
+        asks(&mut page, &mut restored);
+        asks(&mut page, &mut restored);
+        assert!(restored.read::<Titles>().expect("reads").contains("tea"));
+    }
 }

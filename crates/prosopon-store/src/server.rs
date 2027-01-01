@@ -115,8 +115,11 @@ impl FromJson for Value {
     }
 }
 
-/// The genesis of the store named `store`.
-pub(crate) fn first_of(store: &str) -> Result<Genesis, String> {
+/// The genesis of the store named `store`, as [`Office::open`](crate::office::Office::open) begins it.
+///
+/// # Errors
+/// The name has no honest genesis.
+pub fn genesis_named(store: &str) -> Result<Genesis, String> {
     mk_genesis(store, &"0".repeat(32)).map_err(|e| e.to_string())
 }
 
@@ -161,7 +164,7 @@ pub fn opening<R: Recorded>(genesis: &Genesis) -> Stored {
 /// # Errors
 /// The name has no honest genesis.
 pub fn opening_named<R: Recorded>(store: &str) -> Result<Stored, String> {
-    Ok(opening::<R>(&first_of(store)?))
+    Ok(opening::<R>(&genesis_named(store)?))
 }
 
 /// The server, as a page knows it.
@@ -373,9 +376,34 @@ impl<R: Recorded, P: Proves> Shelf<R, P, Server> {
         let end = Server::new(&objects)?;
         let mut shelf = Self::of(objects, end);
         shelf.hear(&server(), opening)?;
+        shelf.with(device)
+    }
+
+    /// The store that `genesis` begins, with what `device` kept of it. A device opens with it where the server has not
+    /// answered, so a host keeps the genesis that it heard. The writes are `writer`'s.
+    ///
+    /// The server has said nothing in this run, so the first letter sends only what the device has no note of the server
+    /// holding.
+    ///
+    /// # Errors
+    /// What the device kept has no honest reading.
+    pub fn kept(
+        vocabulary: &<R::Kind as Schema>::Vocabulary,
+        writer: Writer<P::Key>,
+        genesis: &Genesis,
+        device: &Device,
+    ) -> Result<Self, String> {
+        let genesis = Envelope::<R::Kind>::Genesis(genesis.clone());
+        let mut objects = Objects::new(vocabulary.clone(), writer, seal_hash(&genesis));
+        objects.hold(genesis);
+        let end = Server::new(&objects)?;
+        Self::of(objects, end).with(device)
+    }
+
+    fn with(mut self, device: &Device) -> Result<Self, String> {
         let things = device.things().to_vec();
-        shelf.join(&Holder::Device, &Says::Device(Line::Opened { things }))?;
-        Ok(shelf)
+        self.join(&Holder::Device, &Says::Device(Line::Opened { things }))?;
+        Ok(self)
     }
 }
 
