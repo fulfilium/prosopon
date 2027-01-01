@@ -70,8 +70,9 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   the screen (`over`), with a press that the caller decides. Each name and thing is a link.
 - `mention(words, leads, behind)` is one link that says what is behind it; with `Leads::Nowhere` it takes no press.
 - `bottom_line(&keys, here)` is one row at the foot for the page in focus: `‹`, ↑, ↓, the place in the list, the name, the
-  page's own actions, Take out and Fill, each there while `keys` offers it. It keeps one height. Where it is short of room
-  the name goes first, then the place, and then the row scrolls. `crates/tileshost` adds the desktop's verbs to the
+  page's own actions, Take out and Fill, each there while `keys` offers it. It is as high as its tallest action and cuts
+  nothing. Where it is short of room the name goes first, then the place, and then the actions that do not fit go to a
+  second line. `crates/tileshost` adds the desktop's verbs to the
   page's with `Offers::then`.
 - What is chosen, lit, ticked or on has one ground, `--chosen`, and its words are ink, or a note's tone in a
   list's finished row; the chosen option has the edge of a control as well. While a press on an option, a toggle or a

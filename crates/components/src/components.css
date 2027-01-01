@@ -1904,9 +1904,8 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
   display: none;
 }
 
-/* The line at the bottom (`bottom_line`): one row of one height, whatever the page in focus offers, so the foot never
-   moves what stands above it. Where it is short of room the name goes first, then the place in the list, and then the
-   row scrolls, with a shade at the edge behind which there is more. */
+/* The line at the bottom (`bottom_line`): as high as its tallest action, and nothing in it is cut. Where it is short of
+   room the name goes first, then the place in the list, and then the actions that do not fit go to a second line. */
 .bottom {
   position: relative;
   container-type: inline-size;
@@ -1921,33 +1920,19 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
 
 .bottom-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--s-near);
-  height: var(--tap);
-  overflow: auto hidden;
-  scrollbar-width: none;
-  background-image:
-    linear-gradient(to right, var(--sheet) 40%, transparent),
-    linear-gradient(to left, var(--sheet) 40%, transparent),
-    radial-gradient(farthest-side at 0 50%, var(--rule), transparent),
-    radial-gradient(farthest-side at 100% 50%, var(--rule), transparent);
-  background-position: left, right, left, right;
-  background-size: 2rem 100%, 2rem 100%, 0.75rem 100%, 0.75rem 100%;
-  background-repeat: no-repeat;
-  background-attachment: local, local, scroll, scroll;
+  min-height: var(--tap);
 }
 
 .bottom-row > .button {
-  height: var(--tap);
+  min-height: var(--tap);
   min-width: var(--tap);
   padding-block: 0;
   padding-inline: var(--s-near);
   white-space: nowrap;
-}
-
-/* The row scrolls and so clips: the ring of a button the keyboard is on is drawn inside it. */
-.bottom-row > .button:focus-visible {
-  outline-offset: -3px;
 }
 
 /* "Show more" takes the place of "Fill", so the button is as wide as the longer of the two with its key, and what
@@ -1956,15 +1941,21 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
   min-width: 7rem;
 }
 
-/* An arrow is as wide when it cannot be used, with the reason under it, as when it can. */
+/* An arrow is as wide when it cannot be used, with the reason under it, as when it can. Its key stands beside it, so
+   that with the reason it is two lines and no more. */
 .bottom-row > .button:has(> .bottom-arrow) {
   width: calc(var(--tap) + var(--s-with));
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0;
+  flex-flow: row wrap;
+  place-content: center;
+  align-items: baseline;
+  gap: 0 var(--s-near);
   padding-inline: 0;
   line-height: 1.1;
+}
+
+.bottom-row > .button:has(> .bottom-arrow) > .why {
+  width: 100%;
+  text-align: center;
 }
 
 /* A name on the button up is cut where the row is short of room, and has what a wide row can spare. */

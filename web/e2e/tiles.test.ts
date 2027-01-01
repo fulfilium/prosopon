@@ -615,6 +615,44 @@ app.scene("on a tiled page a notice stands in the tile it answers, and one that 
   await app.page.viewport(...WIDE);
 });
 
+// The arrow up: its name goes on with why it is pale.
+const ARROW_UP = `#bar button[aria-label^="Previous"]`;
+// What a button of the line, or a part of it, shows outside the button's row, which clips it, or outside the window.
+const CUT = `(() => {
+  const row = document.querySelector("#bar .prosopon-bottom-row");
+  const held = row.getBoundingClientRect();
+  return [...row.querySelectorAll(":scope > .prosopon-button")].flatMap((button) =>
+    [button, ...button.querySelectorAll("*")].filter((part) => {
+      const b = part.getBoundingClientRect();
+      return b.height > 0 && (b.top < held.top - 0.5 || b.bottom > held.bottom + 0.5 || held.bottom > innerHeight + 0.5 || b.left < held.left - 0.5 || b.right > held.right + 0.5);
+    }).map((part) => button.textContent + " cuts " + part.textContent));
+})()`;
+
+for (const [width, height] of [[360, 515], [412, 860], [1440, 900]] as const) {
+  app.scene(`at ${width} px nothing in the line at the bottom is cut, with a key named and on a touch screen, and it keeps one height`, async () => {
+    await app.page.viewport(width, height);
+    for (const touch of [false, true]) {
+      await app.page.touchscreen(touch);
+      try {
+        // The first of the todos, so the arrow up says why it is pale, under its key.
+        await open("/todos/0");
+        await app.page.waitFor(`document.querySelector('${ARROW_UP}')?.textContent.includes("First")`);
+        assert.deepEqual(await app.page.evaluate(CUT), [], touch ? "touch" : "mouse");
+        const tall = (): Promise<number> => app.page.evaluate<number>(`document.querySelector("#bar .prosopon-bottom-row").getBoundingClientRect().height`);
+        const before = await tall();
+        await app.page.screenshot(join(SHOTS, `tiles-line-${width}-${touch ? "touch" : "mouse"}.png`));
+        // The second has no reason under its arrows.
+        await act("Next");
+        await app.page.waitFor(`!document.querySelector('${ARROW_UP}')?.textContent.includes("First")`);
+        assert.deepEqual([await app.page.evaluate(CUT), await tall()], [[], before], touch ? "touch" : "mouse");
+      } finally {
+        await app.page.touchscreen(false);
+      }
+    }
+    await app.page.viewport(...WIDE);
+  });
+}
+
 // A button that a scene puts at the head of the page `from`, which leads to `to` at its click, by the same `lead` as a page's `Place.go`.
 const leadingButton = (from: string, title: string, to: string): Promise<unknown> =>
   app.page.evaluate(`(() => {
