@@ -615,7 +615,7 @@ app.scene("on a tiled page a notice stands in the tile it answers, and one that 
   await app.page.viewport(...WIDE);
 });
 
-// A button that a scene puts at the head of the page `from`, which leads to `to` at its click, as a page's `Place.go` does.
+// A button that a scene puts at the head of the page `from`, which leads to `to` at its click, by the same `lead` as a page's `Place.go`.
 const leadingButton = (from: string, title: string, to: string): Promise<unknown> =>
   app.page.evaluate(`(() => {
     const tile = [...document.querySelectorAll("#view > .prosopon-tile")].find((t) => t.querySelector("h1").textContent === ${JSON.stringify(title)});
