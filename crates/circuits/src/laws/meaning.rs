@@ -8,7 +8,7 @@ use std::iter;
 use std::rc::Rc;
 
 use super::grow::Grows;
-use crate::circuit::{Call, ClockName, Table};
+use crate::circuit::{Call, ClockName, Node, Table};
 use crate::layer::{All, At, Id, Layer, Shape};
 use crate::set::{Ask, Kind, Question, Set};
 
@@ -31,9 +31,9 @@ impl<S: Grows> There<'_, S> {
         self.meaning.at(&part, self.place, self.tick)
     }
 
-    /// The lengths say where a run begins: after all that are before it.
+    /// The lengths say where a run begins: after all that are before it. Each copy of a table has the same runs.
     pub fn all<K: Kind<S>>(&self, part: &All<K>) -> Vec<K> {
-        let mut lengths = part.runs().lengths();
+        let mut lengths = part.runs().lengths().cycle();
         let start: usize = lengths.by_ref().take(self.place).sum();
         let length = lengths.next().expect("each place has a run");
         (start..start + length)
@@ -86,6 +86,8 @@ enum Hears<'a, S: Grows> {
 /// its own.
 pub struct Meaning<'a, S: Grows> {
     table: &'a Table<S>,
+    /// Tables in which some layers have another equation, each from a tick of the order on.
+    later: &'a [(usize, &'a Table<S>)],
     /// The clock of each tick, in the order in which they come.
     order: &'a [ClockName],
     hears: Hears<'a, S>,
@@ -100,10 +102,27 @@ impl<'a, S: Grows> Meaning<'a, S> {
     ) -> Self {
         Meaning {
             table,
+            later: &[],
             order,
             hears: Hears::Outside(Box::new(inputs)),
             known: Rc::new(Known::new(table)),
         }
+    }
+
+    /// The meaning of a circuit that is changed: from each of these ticks on, a layer has the equation of that table.
+    pub fn changed(self, later: &'a [(usize, &'a Table<S>)]) -> Self {
+        Meaning { later, ..self }
+    }
+
+    /// The equation of a layer at a tick of its clock. Another first value of a delay is none, since its signal has begun.
+    fn equation(&self, id: Id, tick: usize) -> &'a Node<S> {
+        let node = self.table.node(id);
+        let mut ticks = self.order.iter().enumerate();
+        let mut ticks = ticks.by_ref().filter(|(_, clock)| **clock == node.clock);
+        let (at, _) = ticks.nth(tick).expect("a tick of the order");
+        let later = self.later.iter().rev().find(|(from, _)| *from <= at);
+        let now = later.map_or(node, |(_, table)| table.node(id));
+        if now.is_cut() { node } else { now }
     }
 
     fn copy(&self, call: usize, copy: usize) -> Meaning<'_, S> {
@@ -115,6 +134,7 @@ impl<'a, S: Grows> Meaning<'a, S> {
             .or_insert_with(|| Rc::new(Known::new(table)));
         Meaning {
             table,
+            later: &[],
             order: self.order,
             known: known.clone(),
             hears: Hears::Call {
@@ -165,7 +185,7 @@ impl<'a, S: Grows> Meaning<'a, S> {
     }
 
     fn worked_out(&self, id: Id, place: usize, tick: usize) -> S::Layers {
-        let node = self.table.node(id);
+        let node = self.equation(id, tick);
         match (node.shape(), &self.hears) {
             (Shape::Input, Hears::Outside(inputs)) => inputs(id, place, tick),
             (Shape::Input, Hears::Call { caller, call, copy }) => {
@@ -251,7 +271,7 @@ where
                 }
             }
             Layer::Each(one, runs) => {
-                let lengths = runs.lengths().enumerate();
+                let lengths = runs.lengths().cycle().enumerate();
                 let mut owners = lengths.flat_map(|(run, length)| iter::repeat_n(run, length));
                 let owner = owners.nth(there.place);
                 meaning.at(one, owner.expect("each place has a run"), tick)

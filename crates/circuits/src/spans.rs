@@ -93,7 +93,7 @@ impl Lengths {
     }
 
     /// The length of each run.
-    pub fn lengths(&self) -> impl Iterator<Item = usize> {
+    pub fn lengths(&self) -> impl Iterator<Item = usize> + Clone {
         let starts = [0].into_iter().chain(self.ends.iter().copied());
         self.ends.iter().zip(starts).map(|(end, start)| end - start)
     }
