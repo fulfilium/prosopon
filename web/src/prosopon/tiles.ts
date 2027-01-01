@@ -58,8 +58,10 @@ export namespace tiles {
   export type Mount<L> = { readonly box: () => Element; readonly place: Place<L>; readonly layer: HTMLElement }
 
   export type Spec<L, M extends Circuit<L>> = {
-    // The circuit, made once, for the room there is.
-    readonly start: (room: Room) => Promise<M>
+    // The circuit, made once. The host tells it the room before anything else.
+    readonly start: () => Promise<M>
+    // Resolves when what the pages at the address need is there: the drawing waits for it.
+    readonly ready?: () => Promise<unknown>
     // The windows moved or were drawn again.
     readonly moved: () => void
     // `tiles::running_kept`, in and out as JSON.
@@ -189,7 +191,11 @@ export namespace tiles {
     let live: Tile<L>[] = []
     let drawing: Drawing<L> | null = null
     let room: Room = { w: 0, h: 0, home: "Over" }
-    const opened: Promise<M> = Promise.resolve().then(() => spec.start(roomOf()))
+    const opened: Promise<M> = Promise.resolve().then(async () => {
+      const m = await spec.start()
+      m.room(roomOf())
+      return m
+    })
     let state: State<M> = { type: "Waiting" }
     let latest = 0
     let drawings = 0
@@ -762,6 +768,7 @@ export namespace tiles {
       retry(() => true)
       state = { type: "Tiles", address, circuit: m }
       enter("replaceState", before, front, address)
+      await spec.ready?.()
       const made = go(fresh, again)
       putRight()
       return made

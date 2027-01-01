@@ -1,10 +1,11 @@
 //! The desktop with the story on it, and what the bar and each page are told.
 
-use components::{Application, Count, Listed, Opened, Panel};
+use components::{Application, Can, Count, Listed, Offers, Panel, Verb, offers};
 use prosopon_todos::{Page as TodoPage, RULES};
 use serde::{Deserialize, Serialize};
-use tiles::{Address, Saved, application, named};
-use tileshost::{Front, Press, Stage, Standing, Step};
+use tiles::{Address, Saved, named};
+use tileshost::{Desk as _, Offered, Press, Stage, Step};
+use viewtree::Stroke;
 
 use crate::apps::{
     calendar::Calendar, inbox::Inbox, mail::Mail, secretary::Secretary, settings::Settings,
@@ -13,29 +14,11 @@ use crate::screen::Screen;
 use crate::story::{About, BRIEF, CARDS, DAYS, LETTERS, SETTINGS, Story, event_of};
 use crate::views::{Around, Asked};
 
-/// What the bar is told: where the page in focus stands, what the application can do with it, and Home.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, prodrome_json::FromJson)]
-pub struct Beside {
-    pub line: Standing,
-    pub acts: Vec<Act>,
-    pub homes: Homes,
-}
+const DONE: Verb = Verb::new("Done", &[Stroke::Char('d')]);
+const NOT_DONE: Verb = Verb::new("Not done", &[Stroke::Char('d')]);
+const ASK: Verb = Verb::new("Ask", &[Stroke::Char('a')]);
 
-/// Home, which a desktop of one application has none of.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, prodrome_json::FromJson)]
-#[serde(tag = "type")]
-pub enum Homes {
-    Alone,
-    Among {
-        /// The applications, in the order of the bar.
-        applications: Vec<Application>,
-        /// Every page that stands on the desktop, in sight or not.
-        open: Vec<Opened>,
-        front: Front,
-    },
-}
-
-/// One thing the application can do with the page in focus.
+/// What the application can do with the page in focus.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, prodrome_json::FromJson)]
 pub enum Act {
     /// Done, or not done where it is already.
@@ -44,8 +27,26 @@ pub enum Act {
     Ask,
 }
 
+impl Offered for Act {
+    fn offer<M: Clone + 'static>(&self, does: M) -> Offers<M> {
+        match self {
+            Act::Done { done: false, .. } => offers![DONE => Can::now(does)],
+            Act::Done { done: true, .. } => offers![NOT_DONE => Can::now(does)],
+            Act::Ask => offers![ASK => Can::now(does)],
+        }
+    }
+}
+
+/// What a page is told: the todos' pages what their application reads, the others the story.
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum Told {
+    Todos(prosopon_todos::Around),
+    Others(Around),
+}
+
 /// The applications, in the order of the bar.
-fn applications() -> [(&'static str, Screen); 6] {
+fn roots() -> [(&'static str, Screen); 6] {
     [
         ("Todos", TodoPage::List.into()),
         ("Inbox", Inbox::List.into()),
@@ -69,140 +70,108 @@ struct Kept {
     story: Story,
 }
 
-/// The desktop and the story that a device kept, or the todos' list alone and the story as it begins where it kept none
-/// that can be read.
-#[must_use]
-pub fn desk(kept: Option<&str>) -> Desk {
-    let kept = kept.and_then(|kept| serde_json::from_str::<Kept>(kept).ok());
-    let (desktop, story) = match kept {
-        Some(Kept { desktop, story }) => (Some(desktop), story),
-        None => (None, Story::default()),
-    };
-    Desk {
-        stage: Stage::restored(desktop, &Screen::from(TodoPage::List), RULES),
-        story,
-    }
-}
+impl tileshost::Desk for Desk {
+    type Page = Screen;
+    type Told = Told;
+    type Act = Act;
+    type Posted = Asked;
 
-impl Desk {
-    /// What the device keeps, as [`desk`] takes it.
-    ///
-    /// # Errors
-    /// Never: both are plain data.
-    pub fn kept(&self) -> Result<String, serde_json::Error> {
-        serde_json::to_string(&Kept {
-            desktop: self.stage.saved(),
-            story: self.story.clone(),
-        })
-    }
-
-    fn open(&self) -> Vec<String> {
-        let drawing = self.stage.drawing();
-        drawing.open.into_iter().map(|name| name.page).collect()
-    }
-
-    /// What the pages of the five applications are told.
-    #[must_use]
-    pub fn around(&self) -> Around {
-        Around {
-            story: self.story.clone(),
-            open: self.open(),
-        }
-    }
-
-    /// What the page of the todos at `address` is told.
-    #[must_use]
-    pub fn around_todo(&self, address: &str) -> prosopon_todos::Around {
-        let open = self.open();
-        let open = open.iter().filter_map(|a| match Screen::parse(a)? {
-            Screen::Todos(TodoPage::Todo(n)) => Some(n),
-            Screen::Todos(TodoPage::List)
-            | Screen::Inbox(_)
-            | Screen::Mail(_)
-            | Screen::Calendar(_)
-            | Screen::Secretary(_)
-            | Screen::Settings(_) => None,
-        });
-        let mentions = match Screen::parse(address) {
-            Some(Screen::Todos(TodoPage::Todo(n))) => {
-                let letter = (0..).zip(&LETTERS).find(|(_, l)| l.todo == Some(n));
-                let from = letter.and_then(|(k, _)| {
-                    self.story
-                        .mention(About::Letter(k), "The mail it came from")
-                });
-                let talk = self.story.talked(About::Todo(n));
-                from.into_iter().chain(talk).collect()
-            }
-            _ => Vec::new(),
+    /// The todos' list alone and the story as it begins where the device kept none that can be read.
+    fn open(kept: Option<&str>, _: &str) -> Desk {
+        let kept = kept.and_then(|kept| serde_json::from_str::<Kept>(kept).ok());
+        let (desktop, story) = match kept {
+            Some(Kept { desktop, story }) => (Some(desktop), story),
+            None => (None, Story::default()),
         };
-        prosopon_todos::Around {
-            todos: self.story.todos.clone(),
-            mentions,
-            open: open.collect(),
+        Desk {
+            stage: Stage::restored(desktop, &Screen::from(TodoPage::List), RULES),
+            story,
         }
     }
 
-    /// What the page at `address` is called over its window.
-    #[must_use]
-    pub fn name(&self, address: &str) -> String {
+    fn stage(&self) -> &Stage<Screen> {
+        &self.stage
+    }
+
+    fn stage_mut(&mut self) -> &mut Stage<Screen> {
+        &mut self.stage
+    }
+
+    fn name(&self, page: &Screen) -> String {
         let story = &self.story;
         let gone = || "Not there".to_owned();
-        match Screen::parse(address) {
-            None => gone(),
-            Some(Screen::Todos(page)) => prosopon_todos::name(&story.todos, page),
-            Some(Screen::Inbox(Inbox::List)) => "Inbox".into(),
-            Some(Screen::Inbox(Inbox::Card(n))) => story.named(About::Card(n)),
-            Some(Screen::Mail(Mail::List)) => "Mail".into(),
-            Some(Screen::Mail(Mail::Letter(n))) => story.named(About::Letter(n)),
-            Some(Screen::Calendar(Calendar::Days)) => "Calendar".into(),
-            Some(Screen::Calendar(Calendar::Day(d))) => DAYS
+        match *page {
+            Screen::Todos(page) => prosopon_todos::name(&story.todos, page),
+            Screen::Inbox(Inbox::List) => "Inbox".into(),
+            Screen::Inbox(Inbox::Card(n)) => story.named(About::Card(n)),
+            Screen::Mail(Mail::List) => "Mail".into(),
+            Screen::Mail(Mail::Letter(n)) => story.named(About::Letter(n)),
+            Screen::Calendar(Calendar::Days) => "Calendar".into(),
+            Screen::Calendar(Calendar::Day(d)) => DAYS
                 .get(usize::from(d))
                 .map_or_else(gone, |day| day.0.into()),
-            Some(Screen::Calendar(Calendar::Event(d, e))) => {
+            Screen::Calendar(Calendar::Event(d, e)) => {
                 event_of(d, e).map_or_else(gone, |(_, event)| event.what.into())
             }
-            Some(Screen::Secretary(Secretary::List)) => "Secretary".into(),
-            Some(Screen::Secretary(Secretary::Brief)) => "This morning".into(),
-            Some(Screen::Secretary(Secretary::Part(n))) => {
+            Screen::Secretary(Secretary::List) => "Secretary".into(),
+            Screen::Secretary(Secretary::Brief) => "This morning".into(),
+            Screen::Secretary(Secretary::Part(n)) => {
                 BRIEF.get(usize::from(n)).map_or_else(gone, |p| p.0.into())
             }
-            Some(Screen::Secretary(Secretary::Talk(about))) => {
+            Screen::Secretary(Secretary::Talk(about)) => {
                 format!("About: {}", story.named(about))
             }
-            Some(Screen::Settings(Settings::List)) => "Settings".into(),
-            Some(Screen::Settings(Settings::One(n))) => SETTINGS
+            Screen::Settings(Settings::List) => "Settings".into(),
+            Screen::Settings(Settings::One(n)) => SETTINGS
                 .get(usize::from(n))
                 .map_or_else(gone, |s| s.0.into()),
         }
     }
 
-    /// What the bar is told.
-    #[must_use]
-    pub fn beside(&self) -> Beside {
-        let open = self.open().into_iter().filter_map(|address| {
-            let under = href(&application(&Screen::parse(&address)?).print());
-            let page = self.listed(&address);
-            Some(Opened { under, page })
-        });
-        let applications = applications().into_iter().map(|(name, root)| Application {
-            name: name.into(),
-            href: href(&root.print()),
-            panel: self.panel(&root),
-        });
-        Beside {
-            line: self
-                .stage
-                .standing(|list| self.things(list), |page| self.name(&page.print())),
-            acts: self.acts(),
-            homes: Homes::Among {
-                applications: applications.collect(),
-                open: open.collect(),
-                front: self.stage.front(),
-            },
+    fn told(&self, page: &Screen) -> Told {
+        match *page {
+            Screen::Todos(page) => Told::Todos(self.around_todo(page)),
+            Screen::Inbox(_)
+            | Screen::Mail(_)
+            | Screen::Calendar(_)
+            | Screen::Secretary(_)
+            | Screen::Settings(_) => Told::Others(self.around()),
         }
     }
 
-    /// The things of a list, in the order it shows them; none of a page that is no list.
+    /// "Done" or "Not done", or the press on "Ask": from the page in focus to its talk, as a mention leads.
+    fn does(&mut self, act: Act) -> Option<Step> {
+        match act {
+            Act::Done { todo, .. } => {
+                if let Some(todo) = self.story.todos.get_mut(usize::from(todo)) {
+                    todo.done = !todo.done;
+                }
+                None
+            }
+            Act::Ask => {
+                let from = self.stage.desktop().focused().print();
+                let to = named(&Secretary::Talk(self.about()?));
+                self.stage.pressed(&Press::Go { from, to })
+            }
+        }
+    }
+
+    /// What the page of a talk asks.
+    fn posted(&mut self, asked: Asked) {
+        match asked {
+            Asked::Wish { about, wish } => self.story.wished(about, wish),
+            Asked::Say { about, words } => self.story.said(about, &words),
+        }
+    }
+
+    fn kept(&self) -> Option<String> {
+        serde_json::to_string(&Kept {
+            desktop: self.stage.saved(),
+            story: self.story.clone(),
+        })
+        .ok()
+    }
+
     fn things(&self, list: &Screen) -> Vec<Screen> {
         let story = &self.story;
         match list {
@@ -242,9 +211,76 @@ impl Desk {
         }
     }
 
+    fn acts(&self) -> Vec<Act> {
+        let about = self.about();
+        let done = match about {
+            Some(About::Todo(n)) => self.story.todos.get(usize::from(n)).map(|todo| Act::Done {
+                todo: n,
+                done: todo.done,
+            }),
+            Some(About::Letter(_) | About::Event(..) | About::Card(_)) | None => None,
+        };
+        done.into_iter().chain(about.map(|_| Act::Ask)).collect()
+    }
+
+    fn applications(&self) -> Vec<Application> {
+        let applications = roots().into_iter().map(|(name, root)| Application {
+            name: name.into(),
+            href: href(&root.print()),
+            panel: self.panel(&root),
+        });
+        applications.collect()
+    }
+}
+
+impl Desk {
+    fn open_pages(&self) -> Vec<String> {
+        let drawing = self.stage.drawing();
+        drawing.open.into_iter().map(|name| name.page).collect()
+    }
+
+    /// What the pages of the five applications are told.
+    fn around(&self) -> Around {
+        Around {
+            story: self.story.clone(),
+            open: self.open_pages(),
+        }
+    }
+
+    /// What the page of the todo or list `page` of the todos is told.
+    fn around_todo(&self, page: prosopon_todos::Page) -> prosopon_todos::Around {
+        let open = self.open_pages();
+        let open = open.iter().filter_map(|a| match Screen::parse(a)? {
+            Screen::Todos(TodoPage::Todo(n)) => Some(n),
+            Screen::Todos(TodoPage::List)
+            | Screen::Inbox(_)
+            | Screen::Mail(_)
+            | Screen::Calendar(_)
+            | Screen::Secretary(_)
+            | Screen::Settings(_) => None,
+        });
+        let mentions = match page {
+            TodoPage::Todo(n) => {
+                let letter = (0..).zip(&LETTERS).find(|(_, l)| l.todo == Some(n));
+                let from = letter.and_then(|(k, _)| {
+                    self.story
+                        .mention(About::Letter(k), "The mail it came from")
+                });
+                let talk = self.story.talked(About::Todo(n));
+                from.into_iter().chain(talk).collect()
+            }
+            TodoPage::List => Vec::new(),
+        };
+        prosopon_todos::Around {
+            todos: self.story.todos.clone(),
+            mentions,
+            open: open.collect(),
+        }
+    }
+
     fn listed(&self, address: &str) -> Listed {
         Listed {
-            name: self.name(address),
+            name: self.called(address),
             href: href(address),
         }
     }
@@ -298,40 +334,6 @@ impl Desk {
             | Screen::Settings(_) => None,
         }
     }
-
-    fn acts(&self) -> Vec<Act> {
-        let about = self.about();
-        let done = match about {
-            Some(About::Todo(n)) => self.story.todos.get(usize::from(n)).map(|todo| Act::Done {
-                todo: n,
-                done: todo.done,
-            }),
-            Some(About::Letter(_) | About::Event(..) | About::Card(_)) | None => None,
-        };
-        done.into_iter().chain(about.map(|_| Act::Ask)).collect()
-    }
-
-    /// The press on "Ask": from the page in focus to its talk, as a mention leads.
-    pub fn ask(&mut self) -> Option<Step> {
-        let from = self.stage.desktop().focused().print();
-        let to = named(&Secretary::Talk(self.about()?));
-        self.stage.pressed(&Press::Go { from, to })
-    }
-
-    /// What the page of a talk asks.
-    pub fn asked(&mut self, asked: &Asked) {
-        match asked {
-            &Asked::Wish { about, wish } => self.story.wished(about, wish),
-            Asked::Say { about, words } => self.story.said(*about, words),
-        }
-    }
-
-    /// "Done" or "Not done" on the bar.
-    pub fn done(&mut self, todo: u8) {
-        if let Some(todo) = self.story.todos.get_mut(usize::from(todo)) {
-            todo.done = !todo.done;
-        }
-    }
 }
 
 fn href(address: &str) -> String {
@@ -345,8 +347,10 @@ mod tests {
     use proptest::prelude::*;
     use viewtree::{Attr, Program};
 
+    use tiles::application;
+    use tileshost::{Bar, Beside};
+
     use super::*;
-    use crate::bar::Bar;
 
     const PAGES: [&str; 8] = [
         "/todos/",
@@ -362,7 +366,7 @@ mod tests {
     /// The links of the bar and Home that have a dot, and all their links.
     fn links(desk: &Desk) -> (BTreeSet<String>, BTreeSet<String>) {
         let (mut marked, mut all) = (BTreeSet::new(), BTreeSet::new());
-        Bar::view(&Bar::init(desk.beside()).0).elements(&mut |_, e| {
+        Bar::view(&Bar::init(Beside::of(desk)).0).elements(&mut |_, e| {
             if let Some((_, href)) = e.attrs.iter().find(|(a, _)| *a == Attr::Href) {
                 all.insert(href.clone());
                 if e.attrs.iter().any(|(a, _)| *a == Attr::Data("open")) {
@@ -379,7 +383,7 @@ mod tests {
             presses in proptest::collection::vec((0..4u8, 0..PAGES.len()), 0..12),
             wide in proptest::bool::ANY,
         ) {
-            let mut desk = desk(None);
+            let mut desk = Desk::open(None, "");
             let (w, h) = if wide { (1200, 800) } else { (400, 800) };
             let stands = if wide { tileshost::HomeStands::Beside } else { tileshost::HomeStands::Over };
             desk.stage.room(tiles::Size { w: tiles::Px(w), h: tiles::Px(h) }, stands);

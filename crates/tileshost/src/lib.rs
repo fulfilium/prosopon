@@ -4,6 +4,8 @@
 //! each page ([`Dressed`]).
 #![forbid(unsafe_code)]
 
+mod bar;
+mod desk;
 mod drawing;
 mod hand;
 mod read;
@@ -11,6 +13,8 @@ mod stage;
 mod standing;
 mod told;
 
+pub use bar::{Bar, Beside, Does, Homes};
+pub use desk::{Desk, Door, Offered, Question};
 pub use drawing::{
     Along, Area, At, Drawing, Drawn, Held, Line, Name, Out, Rules, Scroller, Stands, Window,
 };
@@ -44,8 +48,8 @@ pub mod contract {
     use viewtree::contract::module;
 
     use crate::{
-        Along, Answer, Area, At, Drawing, Drawn, Entry, Followed, Front, Held, HomeStands, Line,
-        Name, Out, Point, Press, Scroller, Stands, Step, Touch, Window,
+        Along, Answer, Area, At, Does, Drawing, Drawn, Entry, Followed, Front, Held, HomeStands,
+        Line, Name, Out, Point, Press, Question, Scroller, Stands, Step, Touch, Window,
     };
 
     /// The module's text: each declaration names only those before it.
@@ -75,6 +79,8 @@ pub mod contract {
                 HomeStands::decl(),
                 Step::decl(),
                 Answer::decl(),
+                Question::<(), ()>::decl(),
+                Does::<()>::decl(),
             ],
         )
     }
