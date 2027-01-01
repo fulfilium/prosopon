@@ -805,6 +805,9 @@ export namespace tiles {
       k.preventDefault()
       t.root.scrollBy({ top: down ? ARROW : -ARROW })
     })
+    // The host puts each page back where it stood. The browser's own restoration comes after it, and would undo the room
+    // that a page makes at its head for a sentence (`floor.ts`).
+    history.scrollRestoration = "manual"
     window.addEventListener("popstate", () => {
       if (coming === null) return void arrive(false, true)
       const { pop } = coming

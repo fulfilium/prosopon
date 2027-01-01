@@ -759,3 +759,62 @@ app.scene("at 390 px a sentence that comes and goes over two windows moves none 
   await app.page.screenshot(join(SHOTS, "tiles-sentence-after.png"));
   await app.page.viewport(...WIDE);
 });
+
+// Whether the document scrolls (one page, and none waiting) or each window does.
+const tiledIs = (tiled: boolean): Promise<void> => app.page.waitFor(`document.getElementById("view").classList.contains("prosopon-tiled") === ${tiled}`);
+
+app.scene("at 390 px a sentence that hangs while the document begins to scroll, or stops, moves no line and leaves no band", async () => {
+  await app.page.viewport(390, 844);
+  // Where the headings and names stand after each step, the same walk with the sentence and without.
+  const walk = async (words: string | null): Promise<number[][]> => {
+    await open("/todos/");
+    await shows("Todos");
+    await follow(TODO);
+    await shows(TODO);
+    await follow("The mail it came from");
+    await shows(LETTER);
+    await two();
+    await topped();
+    await say(words);
+    await close(LETTER);
+    await shows(TODO);
+    const closed = [await headingAt(TODO), ...(await heads())];
+    await go("back");
+    await shows("Todos");
+    await tiledIs(false);
+    const alone = [await headingAt("Todos")];
+    await go("forward");
+    await shows(TODO);
+    await tiledIs(true);
+    const opened = [await headingAt(TODO), ...(await heads())];
+    await say(null);
+    return [closed, alone, opened, [await headingAt(TODO), ...(await heads())]];
+  };
+  const walked = await walk(null);
+  assert.deepEqual(await walk(SENTENCE), walked);
+  await app.page.viewport(...WIDE);
+});
+
+app.scene("at 390 px a list read half way keeps its line when a sentence hangs as its window comes back", async () => {
+  await app.page.viewport(390, 600);
+  const walk = async (words: string | null): Promise<number[]> => {
+    await open("/todos/");
+    await shows("Todos");
+    await topped();
+    await app.page.evaluate(`scrollTo(0, 150); true`);
+    await follow(TODO);
+    await shows(TODO);
+    await tiledIs(true);
+    await say(words);
+    await go("back");
+    await shows("Todos");
+    await tiledIs(false);
+    const back = await headingAt("Todos");
+    await say(null);
+    return [back, await headingAt("Todos")];
+  };
+  const walked = await walk(null);
+  assert.ok(walked[0]! < 0, `the list is read half way, its heading at ${walked[0]}`);
+  assert.deepEqual(await walk(SENTENCE), walked);
+  await app.page.viewport(...WIDE);
+});
