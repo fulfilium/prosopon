@@ -615,6 +615,46 @@ app.scene("on a tiled page a notice stands in the tile it answers, and one that 
   await app.page.viewport(...WIDE);
 });
 
+// A button that a scene puts at the head of the page `from`, which leads to `to` at its click, as a page's `Place.go` does.
+const leadingButton = (from: string, title: string, to: string): Promise<unknown> =>
+  app.page.evaluate(`(() => {
+    const tile = [...document.querySelectorAll("#view > .prosopon-tile")].find((t) => t.querySelector("h1").textContent === ${JSON.stringify(title)});
+    const button = Object.assign(document.createElement("button"), { className: "leads", textContent: "Reply" });
+    button.addEventListener("click", () => desk.host.press({ type: "Go", from: ${JSON.stringify(from)}, to: ${JSON.stringify(to)} }));
+    tile.prepend(button);
+    return true;
+  })()`);
+const pressLeading = async (): Promise<void> => {
+  await app.page.click("button.leads");
+  await app.page.evaluate(`document.querySelector("button.leads")?.remove(); true`);
+};
+// The focus as it is a moment later, when all that the press set going has run.
+const focusedAfter = async (): Promise<string> => (await frame(), app.page.evaluate<string>(focused));
+
+for (const [width, height] of [[412, 860], [1440, 900]] as const) {
+  app.scene(`at ${width} px the window that a button leads to keeps the focus`, async () => {
+    await app.page.viewport(width, height);
+    await open("/todos/0");
+    const mail = await app.page.evaluate<string>(
+      `decodeURIComponent([...document.querySelectorAll(".prosopon-tile a")].find((a) => a.textContent.startsWith("The mail it came from")).hash.slice(1))`,
+    );
+    await leadingButton("/todos/0", TODO, ASKED);
+    await pressLeading();
+    await shows(...(width > 860 ? [TODO, TALK] : [TALK]));
+    assert.equal(await focusedAfter(), TALK);
+    await app.page.screenshot(join(SHOTS, `tiles-leads-${width}.png`));
+    // Beside the talk the todo is on the screen without the focus.
+    if (width > 860) {
+      await leadingButton("/todos/0", TODO, mail);
+      await pressLeading();
+      await shows(TODO, LETTER);
+      assert.equal(await focusedAfter(), LETTER);
+      await app.page.screenshot(join(SHOTS, "tiles-leads-unfocused-1440.png"));
+    }
+    await app.page.viewport(...WIDE);
+  });
+}
+
 // Last, since Chromium counts no more than 50 entries of history, which the journeys above count.
 // Whether the key `w` of a talk was heard: its field has the keyboard.
 const writing = (): Promise<boolean> => app.page.evaluate<boolean>(`document.activeElement instanceof HTMLTextAreaElement`);

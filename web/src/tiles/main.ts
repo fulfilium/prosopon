@@ -54,7 +54,7 @@ const APPLICATIONS = {
 } as const
 
 // The desktop is kept on this device with what its pages say, so a reload has both.
-await desktop.mount<Leaf>({
+const desk = await desktop.mount<Leaf>({
   Door: Renamable,
   Bar: BarPage,
   running_kept,
@@ -73,3 +73,6 @@ await desktop.mount<Leaf>({
     }
   },
 })
+
+// No page of the example has a button that leads elsewhere; a scene makes one, and it leads through this.
+Reflect.set(globalThis, "desk", desk)
