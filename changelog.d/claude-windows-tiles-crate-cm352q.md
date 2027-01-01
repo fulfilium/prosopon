@@ -9,3 +9,7 @@
 - `#[derive(Applications)]` declares each case's leaf where the case stands, so two applications with a leaf of one name no longer meet in the TypeScript declaration.
 - A head that stays at the top of a tile is not taken for what stood still, so a change of width keeps the line that was read under it.
 - The example of the desktop of windows is the six applications of its trial, with the todos in the crate `prosopon-todos`, and words typed and not sent are kept by page.
+- A kept desktop holds each page as its address prints it, so a page type of `tiles` needs no serde, and a program whose flags are a page's address says `tileshost::Written<P>`.
+- The link of a page that turned to another page of its text is read at the press, by the page as it is then.
+- In the example, "Ask" opens the talk about the page in focus as a mention does, in a window that begins at the talk, and a mention whose words are the thing's name says the rest of it under them.
+- `prosopon-todos` runs alone on a desktop (`prosopon_todos::Desk`, and the page `alone.html` of the example): it has no bar, and needs no other application.
