@@ -15,6 +15,7 @@ path = "src/lib.rs"
 prodrome_json.workspace = true
 serde.workspace = true
 tiles = { path = "../tiles" }
+tiles-derive = { path = "../tiles-derive" }
 ts-rs.workspace = true
 viewtree = { path = "../viewtree", features = ["host"] }
 
