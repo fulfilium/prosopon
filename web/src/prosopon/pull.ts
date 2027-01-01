@@ -3,6 +3,7 @@
 // height that it is down.
 
 import names from "./names"
+import { fingers } from "./press"
 
 export namespace pull {
   // How far the finger is down from where it began, and how fast it was going down when it let go, in points per ms.
@@ -25,17 +26,18 @@ export namespace pull {
     // Whether the press that ends was a pull, whose click is no tap.
     let was = false
 
-    document.addEventListener("pointerdown", down => {
-      const grabber = down.target instanceof Element ? down.target.closest<HTMLElement>(GRABBER) : null
-      const sheet = grabber?.parentElement
-      const layer = grabber?.closest<HTMLElement>(names.at(".sheet-layer"))
+    // Whether a pull is under way.
+    let pulling = false
+
+    fingers(target => target.closest(GRABBER), ({ region: grabber, event, clientY: from_, moment }) => {
+      const sheet = grabber.parentElement
+      const layer = grabber.closest<HTMLElement>(names.at(".sheet-layer"))
       // A second finger ends nothing that the first began.
-      if (!down.isPrimary) return
+      if (!event.isPrimary || pulling || !(sheet instanceof HTMLElement) || !layer) return null
+      pulling = true
       was = false
-      if (!grabber || !sheet || !layer || down.button !== 0) return
       const until = new AbortController()
-      const { signal } = until
-      let [y, ms, speed] = [down.clientY, down.timeStamp, 0]
+      let [y, ms, speed] = [from_, moment, 0]
       // A sheet that still enters is caught where it is.
       const from = new DOMMatrix(getComputedStyle(sheet).transform).f
       const stand = (by: number): void => {
@@ -43,40 +45,40 @@ export namespace pull {
         layer.style.setProperty("--pulled", String(pulled(from + by, sheet.offsetHeight)))
       }
       stand(0)
-      grabber.setPointerCapture(down.pointerId)
       // Else the browser takes a flick for a scroll that runs on, and the next tap only stops that.
-      grabber.addEventListener("touchmove", ev => ev.preventDefault(), { signal, passive: false })
+      grabber.addEventListener("touchmove", ev => ev.preventDefault(), { signal: until.signal, passive: false })
       const back = (): void => {
-        until.abort()
         layer.classList.remove(names.of("pulled"))
         layer.style.removeProperty("--pulled")
       }
-      const on = (name: "pointermove" | "pointerup" | "pointercancel", hear: (ev: PointerEvent) => void): void =>
-        document.addEventListener(name, ev => {
-          // The page may take the sheet away under the finger, and the pull goes with it.
-          if (layer.classList.contains(names.of("leaving"))) until.abort()
-          else if (ev.pointerId === down.pointerId) hear(ev)
-        }, { signal })
-      on("pointermove", ev => {
-        const by = ev.clientY - down.clientY
-        if (Math.abs(by) > SLOP) was = true
-        if (!was) return
-        if (ev.timeStamp > ms) speed = (ev.clientY - y) / (ev.timeStamp - ms)
-        ;[y, ms] = [ev.clientY, ev.timeStamp]
-        stand(by)
-      })
-      on("pointercancel", back)
-      on("pointerup", ev => {
-        // A finger that stopped before it let go flicked nothing.
-        const still = ev.timeStamp - ms > 80
-        until.abort()
-        if (shuts({ by: ev.clientY - down.clientY, speed: still ? 0 : speed }, sheet.offsetHeight)) shut()
-        // The page may keep the sheet; one that left goes on from where the finger left it.
-        if (!layer.classList.contains(names.of("leaving"))) back()
-      })
+      // The page may take the sheet away under the finger, and the pull goes with it.
+      const leaving = (): boolean => layer.classList.contains(names.of("leaving"))
+      return {
+        move: at => {
+          if (leaving()) return
+          const by = at.clientY - from_
+          if (Math.abs(by) > SLOP) was = true
+          if (!was) return
+          if (at.moment > ms) speed = (at.clientY - y) / (at.moment - ms)
+          ;[y, ms] = [at.clientY, at.moment]
+          stand(by)
+        },
+        end: (how, at) => {
+          pulling = false
+          until.abort()
+          if (leaving()) return
+          if (how === "Lost") return back()
+          // A finger that stopped before it let go flicked nothing.
+          const still = at.moment - ms > 80
+          if (shuts({ by: at.clientY - from_, speed: still ? 0 : speed }, sheet.offsetHeight)) shut()
+          // The page may keep the sheet; one that left goes on from where the finger left it.
+          if (!leaving()) back()
+        },
+      }
     })
     document.addEventListener("click", ev => {
-      if (!was && ev.target instanceof Element && ev.target.closest(GRABBER) !== null) shut()
+      // A key's click and a screen reader's have no `detail`, and end no pull.
+      if ((!was || ev.detail === 0) && ev.target instanceof Element && ev.target.closest(GRABBER) !== null) shut()
     })
   }
 }

@@ -24,6 +24,15 @@
   min-height: var(--tap);
 }
 
+/* A region that hears its fingers (`Listener::Fingers`): the browser takes none of them for a scroll, a selection or a
+   menu. */
+[data-fingers] {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
 /* Pick one of a few (`choice`): the options stand in one track, and the corner of the chosen one is concentric with the
    track's. Cells are equally wide while their words fit, and wrap where they do not. All have
    one weight, so choosing moves nothing.

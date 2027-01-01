@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 
+use crate::finger::Finger;
 use crate::part::{Names, PAGE};
 use crate::stroke::{Stroke, Struck};
 
@@ -326,11 +327,13 @@ pub enum On {
     /// A key pressed anywhere on the page, reported as `Struck::print`; the next element is asked when the handler answers
     /// none, and the browser has the key when none is left.
     Stroke,
+    /// A finger on the element, reported as `Finger::print`.
+    Fingers,
 }
 
 impl On {
     /// In the order of their codes.
-    pub const ALL: [On; 10] = [
+    pub const ALL: [On; 11] = [
         On::Click,
         On::Input,
         On::Submit,
@@ -341,6 +344,7 @@ impl On {
         On::Press,
         On::Down,
         On::Stroke,
+        On::Fingers,
     ];
 
     #[must_use]
@@ -356,6 +360,7 @@ impl On {
             On::Press => "press",
             On::Down => "down",
             On::Stroke => "stroke",
+            On::Fingers => "fingers",
         }
     }
 
@@ -372,6 +377,7 @@ impl On {
             On::Press => 7,
             On::Down => 8,
             On::Stroke => 9,
+            On::Fingers => 10,
         }
     }
 
@@ -388,6 +394,7 @@ impl On {
             7 => Some(On::Press),
             8 => Some(On::Down),
             9 => Some(On::Stroke),
+            10 => Some(On::Fingers),
             _ => None,
         }
     }
@@ -436,6 +443,8 @@ pub enum Listener<M> {
     Press(When, Handler<Moment, M>),
     /// `None` leaves the key to the next element that hears strokes, and then to the browser.
     Stroke(Handler<Struck, Option<M>>),
+    /// Each finger that lands on the element, from its landing to its end. A control inside it keeps its own fingers.
+    Fingers(Handler<Finger, M>),
 }
 
 /// What makes a message of an event: a value beside a function that holds nothing, so two can be compared. Every
@@ -546,6 +555,7 @@ impl<M: Clone> Listener<M> {
             Listener::Files(f) => Some(f.call(Picked::read(&words))),
             Listener::Press(_, f) => Moment::read(&words).map(|m| f.call(m)),
             Listener::Stroke(f) => Struck::read(&words).and_then(|s| f.call(s)),
+            Listener::Fingers(f) => Finger::read(&words).map(|finger| f.call(finger)),
         }
     }
 }
@@ -563,6 +573,7 @@ impl<M: 'static> Listener<M> {
             Listener::Files(h) => Listener::Files(h.then(g)),
             Listener::Intent(h) => Listener::Intent(h.then(g)),
             Listener::Press(when, h) => Listener::Press(when, h.then(g)),
+            Listener::Fingers(h) => Listener::Fingers(h.then(g)),
         }
     }
 }
@@ -775,6 +786,7 @@ impl<M> Listener<M> {
             Listener::Press(When::Release, _) => On::Press,
             Listener::Press(When::Down, _) => On::Down,
             Listener::Stroke(_) => On::Stroke,
+            Listener::Fingers(_) => On::Fingers,
         }
     }
 
@@ -1159,6 +1171,12 @@ impl<M: 'static> El<M> {
     #[must_use]
     pub fn strokes(self, f: impl Fn(Struck) -> Option<M> + 'static) -> Self {
         self.on(Listener::Stroke(Handler::new((), |(), s| s).map(f)))
+    }
+
+    /// Hears each finger that lands on the element, until it ends, also when the element has left the page by then.
+    #[must_use]
+    pub fn fingers<D: Clone + Eq + 'static>(self, data: D, f: fn(D, Finger) -> M) -> Self {
+        self.on(Listener::Fingers(Handler::new(data, f)))
     }
 
     /// A click on an intent inside it sends `f` of the intent's words.

@@ -5,7 +5,7 @@ import files from "./files"
 import { code } from "./code"
 import { instant } from "./instant"
 import leaving from "./leaving"
-import { listen, pressed, strokes } from "./press"
+import { listen, pressed, strokes, touched } from "./press"
 import stay from "./stay"
 
 export namespace painter {
@@ -313,6 +313,10 @@ export namespace painter {
             const e = element(id)
             if (name === "press" || name === "down") {
               heard.set(`${id}:${name}`, pressed(e, name, moment => void report(id, on, String(moment), null)))
+              break
+            }
+            if (name === "fingers") {
+              heard.set(`${id}:${name}`, touched(e, words => void report(id, on, words, null)))
               break
             }
             if (name === "stroke") {

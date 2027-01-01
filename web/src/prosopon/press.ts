@@ -107,6 +107,14 @@ function contacts(of: (target: Element) => Element | null, land: (finger: Landin
   }
 }
 
+/** Gives each finger that lands where `region` finds one to `land`, whose answer hears it until it ends, which it does
+ *  exactly once; with null the finger is left alone. The region keeps the pointer. Until the returned function is called,
+ *  which loses the fingers that are down. */
+export function fingers(region: (target: Element) => Element | null, land: (finger: Landing) => Drag | null): () => void {
+  listen()
+  return contacts(region, land, true)
+}
+
 // A press at the release of a finger that shared the screen with another: the browser makes no click for such a finger, so
 // one is made here when it lifts inside the control that it landed on. A finger that had the screen to itself has the
 // browser's own click.
@@ -276,6 +284,22 @@ export function strokes(e: Element, say: (words: string) => boolean): () => void
 export function strike(name: string, ctrl: boolean): boolean {
   const words = stroke(Date.now(), false, ctrl, name)
   return asked().some(e => hearers.get(e)?.(words) === true)
+}
+
+/** Says each finger that lands on `e` to `say` as `Finger::read` reads it, until the returned function is called. A
+ *  control inside `e` keeps its own fingers. */
+export function touched(e: Element, say: (words: string) => void): () => void {
+  e.setAttribute("data-fingers", "")
+  const takes = (target: Element): boolean => {
+    const taker = control.takes(target)
+    return e.contains(target) && (taker === e || taker === target || !e.contains(taker))
+  }
+  const stop = fingers(target => (takes(target) ? e : null), ({ id, wide, high, ...landed }) => {
+    const tell = (phase: string, at: Place): void => say([id, phase, at.x, at.y, wide, high, at.moment].join("\0"))
+    tell("Landed", landed)
+    return { move: at => tell("Moved", at), end: (how, at) => tell(how, at) }
+  })
+  return () => (e.removeAttribute("data-fingers"), stop())
 }
 
 /** Says each press of `e` to `say` with its moment, until the returned function is called. */
