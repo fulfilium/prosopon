@@ -95,6 +95,8 @@
   --knob-box: var(--tap);
   --knob-ink: var(--act);
   --line-ink: var(--edge);
+  --knob-drawn: radial-gradient(circle, var(--knob-ink) calc(var(--knob) / 2 - 0.5px), transparent calc(var(--knob) / 2));
+  --line-drawn: linear-gradient(var(--line-ink), var(--line-ink)) center / calc(100% - var(--knob-box)) 3px no-repeat;
   appearance: none;
   display: block;
   box-sizing: border-box;
@@ -103,7 +105,7 @@
   height: var(--knob-box);
   margin: 0;
   border-radius: var(--r-control);
-  background: linear-gradient(var(--line-ink), var(--line-ink)) center / calc(100% - var(--knob-box)) 3px no-repeat;
+  background: var(--line-drawn);
   touch-action: pan-y;
   cursor: pointer;
 }
@@ -118,14 +120,14 @@
   appearance: none;
   width: var(--knob-box);
   height: var(--knob-box);
-  background: radial-gradient(circle, var(--knob-ink) calc(var(--knob) / 2 - 0.5px), transparent calc(var(--knob) / 2));
+  background: var(--knob-drawn);
 }
 
 .slide::-moz-range-thumb {
   width: var(--knob-box);
   height: var(--knob-box);
   border: 0;
-  background: radial-gradient(circle, var(--knob-ink) calc(var(--knob) / 2 - 0.5px), transparent calc(var(--knob) / 2));
+  background: var(--knob-drawn);
 }
 
 /* Forced colours leave a gradient as it is. */
