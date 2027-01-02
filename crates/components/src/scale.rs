@@ -193,7 +193,7 @@ pub fn steps<A>(
         .map(|(now, before)| {
             el(Tag::Div)
                 .set(Class, "stretch")
-                .set(Data("prop-held"), now.held.as_millis().to_string())
+                .set(Data("prop-lasts"), now.held.as_millis().to_string())
                 .set(Data("prop-from"), before.share.get().to_string())
                 .set(PLACE, now.share.get().to_string())
                 .node()

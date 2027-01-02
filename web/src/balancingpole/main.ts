@@ -10,7 +10,7 @@ const says = document.getElementById("says")!
 
 const pole: canvas.Reading = {
   reading: ({ props, wide, high, now, ink }) => {
-    const words = play.draw(props, now, wide, high, ink("--edge"), ink("--sight"), ink("--thought"), ink("--ink"))
+    const words = play.draw(props, now, wide, high, ink("--edge"), ink("--sight"), ink("--kind-1"), ink("--ink"))
     const said = play.says()
     if (says.textContent !== said) says.textContent = said
     return words

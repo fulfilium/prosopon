@@ -3850,7 +3850,7 @@ body {
 /* Two events of one hour stand apart, also in a line of a year, while the line has room for that. */
 .steps .stretch {
   position: relative;
-  flex: max(var(--held), 1) 1 4px;
+  flex: max(var(--lasts), 1) 1 4px;
   transition: flex-grow var(--m-enter) var(--c-enter);
 }
 

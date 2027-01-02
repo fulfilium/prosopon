@@ -18,6 +18,8 @@ export namespace typeset {
     readonly source: URL
     readonly compiler: Module
     readonly fonts: readonly URL[]
+    // The files that the source imports, each by the path it has in the document: `{ "/look.typ": … }`.
+    readonly files: Readonly<Record<string, URL>>
   }
   // A wasm-bindgen module: its script and its wasm.
   export type Module = { readonly script: URL; readonly wasm: URL }
@@ -118,14 +120,16 @@ export namespace typeset {
   // The source's file name is its path for the compiler, so its words name the file the application serves.
   const prepare = async (assets: Assets): Promise<(data: unknown) => Document> => {
     const main = assets.source.pathname.slice(assets.source.pathname.lastIndexOf("/"))
-    const [compilers, source, fonts] = await Promise.all([
+    const [compilers, source, fonts, files] = await Promise.all([
       import(assets.compiler.script.href) as Promise<CompilerModule>,
       fetched(assets.source).then(r => r.text()),
       Promise.all(assets.fonts.map(url => fetched(url).then(r => r.arrayBuffer()))),
+      Promise.all(Object.entries(assets.files).map(([path, url]) => fetched(url).then(async r => [path, await r.text()] as const))),
     ])
     await compilers.default({ module_or_path: assets.compiler.wasm })
     const typesetter = new compilers.Typesetter()
     for (const font of fonts) typesetter.add_font(new Uint8Array(font))
+    for (const [path, text] of files) typesetter.set_file(path, text)
     typesetter.set_file(main, source)
     return data => {
       const start = performance.now()

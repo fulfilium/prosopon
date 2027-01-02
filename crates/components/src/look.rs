@@ -23,9 +23,30 @@ pub const fn oklch(l: f64, c: f64, h: f64) -> Oklch {
     Oklch { l, c, h }
 }
 
-/// A colour as a screen shows it.
+/// A colour as a screen shows it: red, green, blue, and how much of what is under it shows through.
+/// `Display` writes it as CSS and Typst read it, `#rrggbb`, with the fourth pair only where something shows through.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Srgb([u8; 3]);
+pub struct Colour([u8; 4]);
+
+impl Colour {
+    /// `0xrrggbbaa`, as a scene's fill has it.
+    #[must_use]
+    pub const fn rgba(self) -> u32 {
+        u32::from_be_bytes(self.0)
+    }
+}
+
+impl std::fmt::Display for Colour {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let [red, green, blue, alpha] = self.0;
+        write!(f, "#{red:02x}{green:02x}{blue:02x}")?;
+        if alpha == u8::MAX {
+            Ok(())
+        } else {
+            write!(f, "{alpha:02x}")
+        }
+    }
+}
 
 impl Oklch {
     fn linear(self) -> [f64; 3] {
@@ -42,8 +63,8 @@ impl Oklch {
     }
 
     /// A channel that a screen cannot show is cut off, as Typst does it.
-    fn shown(self) -> Srgb {
-        Srgb(self.linear().map(|x| {
+    fn shown(self) -> Colour {
+        let [r, g, b] = self.linear().map(|x| {
             let x = x.clamp(0.0, 1.0);
             let v = if x <= 0.003_130_8 {
                 12.92 * x
@@ -57,7 +78,8 @@ impl Oklch {
             )]
             let byte = (v * 255.0).round() as u8;
             byte
-        }))
+        });
+        Colour([r, g, b, u8::MAX])
     }
 
     /// The same colour with its chroma in proportion to `distance`, how far it stands from its ground.
@@ -76,26 +98,24 @@ impl Oklch {
     }
 }
 
-impl Srgb {
-    fn channels(self) -> [f64; 3] {
-        self.0.map(|x| f64::from(x) / 255.0)
-    }
-
-    fn hex(self) -> String {
-        let [r, g, b] = self.0;
-        format!("#{r:02x}{g:02x}{b:02x}")
+impl Colour {
+    /// The light of each channel. What shows through is not counted, so it is for colours that nothing shows through.
+    fn linear(self) -> [f64; 3] {
+        let [red, green, blue, _] = self.0;
+        [red, green, blue].map(|byte| {
+            let x = f64::from(byte) / 255.0;
+            if x <= 0.040_45 {
+                x / 12.92
+            } else {
+                ((x + 0.055) / 1.055).powf(2.4)
+            }
+        })
     }
 
     /// The contrast of WCAG 2, from 1 to 21.
-    fn wcag(self, on: Srgb) -> f64 {
-        let y = |colour: Srgb| {
-            let [r, g, b] = colour.channels().map(|x| {
-                if x <= 0.040_45 {
-                    x / 12.92
-                } else {
-                    ((x + 0.055) / 1.055).powf(2.4)
-                }
-            });
+    fn wcag(self, on: Colour) -> f64 {
+        let y = |colour: Colour| {
+            let [r, g, b] = colour.linear();
             0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05
         };
         let (a, b) = (y(self), y(on));
@@ -103,9 +123,10 @@ impl Srgb {
     }
 
     /// The contrast of APCA 0.0.98G, without its sign.
-    fn apca(self, on: Srgb) -> f64 {
-        let y = |colour: Srgb| {
-            let [r, g, b] = colour.channels().map(|x| x.powf(2.4));
+    fn apca(self, on: Colour) -> f64 {
+        let y = |colour: Colour| {
+            let [red, green, blue, _] = colour.0;
+            let [r, g, b] = [red, green, blue].map(|byte| (f64::from(byte) / 255.0).powf(2.4));
             let y = 0.212_672_9 * r + 0.715_152_2 * g + 0.072_175_0 * b;
             y + (0.022 - y).max(0.0).powf(1.414)
         };
@@ -224,7 +245,7 @@ pub(crate) struct Need {
 const STANDS: f64 = 3.0;
 
 impl Need {
-    fn met(self, words: Srgb, on: Srgb) -> bool {
+    fn met(self, words: Colour, on: Colour) -> bool {
         words.apca(on) >= self.lc && words.wcag(on) >= self.ratio
     }
 }
@@ -255,19 +276,20 @@ const EDGE: Reads = Reads {
 
 /// Every ground on which words of any role may stand.
 struct Grounds {
-    papers: [Srgb; 3],
-    tones: [Srgb; 2],
+    papers: [Colour; 3],
+    tones: [Colour; 2],
 }
 
 impl Reads {
-    fn met(self, words: Srgb, on: &Grounds) -> bool {
+    fn met(self, words: Colour, on: &Grounds) -> bool {
         on.papers.iter().all(|&g| self.paper.met(words, g))
             && on.tones.iter().all(|&g| self.tone.met(words, g))
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-enum Theme {
+/// Day or night.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Theme {
     Light,
     Dark,
 }
@@ -284,7 +306,7 @@ impl Theme {
 /// The first tone, from `start` away from the grounds, that reads on every one of them. The limits of [`Day`] and
 /// [`Night`] are where the walk still finds one. A tone that the walk makes for body text has less chroma; `start` keeps
 /// its own.
-fn readable(ramp: Ramp, start: f64, theme: Theme, reads: Reads, on: &Grounds) -> Srgb {
+fn readable(ramp: Ramp, start: f64, theme: Theme, reads: Reads, on: &Grounds) -> Colour {
     let chosen = ramp.tone(start).shown();
     if reads.met(chosen, on) {
         return chosen;
@@ -306,11 +328,11 @@ fn readable(ramp: Ramp, start: f64, theme: Theme, reads: Reads, on: &Grounds) ->
 }
 
 /// How much darker the main act gets under a finger.
-const HELD: f64 = 0.07;
+const PRESSED: f64 = 0.07;
 
 /// The lightness of the main act. From the strong tone it goes darker until `words` read on it, and then lighter until
 /// it stands off every paper.
-fn stands(ramp: Ramp, start: f64, words: Srgb, papers: [Srgb; 3]) -> f64 {
+fn stands(ramp: Ramp, start: f64, words: Colour, papers: [Colour; 3]) -> f64 {
     let mut l = start;
     while l > 0.0 && !SUBHEAD.met(words, ramp.tone(l).shown()) {
         l -= 0.01;
@@ -604,31 +626,143 @@ pub const WARM: Look = Look {
 
 const DANGER: Oklch = oklch(0.52, 0.21, 29.0);
 
-/// Every role that is a colour.
-struct Palette {
-    ground: Srgb,
-    raised: Srgb,
-    sheet: Srgb,
-    fill: Srgb,
-    chosen: Srgb,
-    ink: Srgb,
-    note: Srgb,
-    heading: Srgb,
-    act: Srgb,
-    main: Srgb,
-    /// The main act under a finger.
-    main_held: Srgb,
-    on_main: Srgb,
-    rule: Srgb,
-    /// The mark between two facts, and its edge.
-    mark: Srgb,
-    mark_edge: Srgb,
-    edge: Srgb,
-    danger: Srgb,
-    scrim: Srgb,
+/// A fixed hue and chroma, whose lightness is found against the grounds of a look. From the tone that only just stands
+/// off them it goes `depth`, from 0 to 1, of the way to the far end of its theme.
+struct Fixed {
+    hue: f64,
+    chroma: f64,
+    depth: f64,
 }
 
-fn palette(look: &Look, theme: Theme) -> Palette {
+/// The colour of a thing that held. It is a blue teal and not a green, so that an eye that sees red and green alike parts
+/// it from [`DANGER`].
+const HELD: Fixed = Fixed {
+    hue: 200.0,
+    chroma: 0.2,
+    depth: 0.24,
+};
+
+/// How many kinds of thing a look tells apart.
+pub const KINDS: usize = 6;
+
+/// Kinds differ in lightness too, which is what an eye that parts no hues has left. Their hues are not turned with a look's
+/// hue: turned, two of them come together for some looks and some eyes.
+const KIND: [Fixed; KINDS] = [
+    Fixed {
+        hue: 276.0,
+        chroma: 0.18,
+        depth: 0.0,
+    },
+    Fixed {
+        hue: 77.0,
+        chroma: 0.09,
+        depth: 1.0,
+    },
+    Fixed {
+        hue: 356.0,
+        chroma: 0.11,
+        depth: 0.05,
+    },
+    Fixed {
+        hue: 113.0,
+        chroma: 0.18,
+        depth: 0.0,
+    },
+    Fixed {
+        hue: 212.0,
+        chroma: 0.07,
+        depth: 1.0,
+    },
+    Fixed {
+        hue: 296.0,
+        chroma: 0.12,
+        depth: 0.52,
+    },
+];
+
+impl Fixed {
+    /// `stands` says whether a tone does on the grounds what its role asks.
+    fn on(&self, theme: Theme, stands: impl Fn(Colour) -> bool) -> Colour {
+        let tone = |l: f64| oklch(l, self.chroma, self.hue).shown();
+        // From white by day and black by night, until it stands off them.
+        let (mut l, step, far) = theme.pick((1.0, -0.005, 0.36), (0.0, 0.005, 0.93));
+        while !stands(tone(l)) && (0.0..=1.0).contains(&l) {
+            l += step;
+        }
+        tone(l + self.depth * (far - l))
+    }
+}
+
+/// Every role that is a colour, with its value for one look in one theme. It is the one answer: the style sheet
+/// ([`tokens_css`]), the Typst dictionaries ([`tokens_typ`]) and a program with a window all read it. `docs/look.md` says
+/// what each role means.
+#[derive(Clone, Copy, Debug)]
+pub struct Palette {
+    pub ground: Colour,
+    pub raised: Colour,
+    pub sheet: Colour,
+    pub fill: Colour,
+    pub chosen: Colour,
+    pub ink: Colour,
+    pub note: Colour,
+    pub heading: Colour,
+    pub act: Colour,
+    pub main: Colour,
+    /// The main act under a finger.
+    pub main_held: Colour,
+    pub on_main: Colour,
+    pub rule: Colour,
+    /// The mark between two facts, and its edge.
+    pub mark: Colour,
+    pub mark_edge: Colour,
+    pub edge: Colour,
+    /// A refusal, and a thing that failed.
+    pub danger: Colour,
+    /// A thing that held. A sign stands beside it, as one stands beside `danger`.
+    pub held: Colour,
+    /// What tells the lines of a chart and the parts of a drawing apart. A program with more kinds than these joins them,
+    /// draws them apart or writes their names.
+    pub kinds: [Colour; KINDS],
+    pub scrim: Colour,
+}
+
+impl Palette {
+    /// Each role by its name: the custom property without `--`, and the key in Typst.
+    pub fn named(&self) -> impl Iterator<Item = (String, Colour)> {
+        let roles = [
+            ("ground", self.ground),
+            ("raised", self.raised),
+            ("sheet", self.sheet),
+            ("fill", self.fill),
+            ("chosen", self.chosen),
+            ("ink", self.ink),
+            ("note", self.note),
+            ("heading", self.heading),
+            ("act", self.act),
+            ("main", self.main),
+            ("main-held", self.main_held),
+            ("on-main", self.on_main),
+            ("rule", self.rule),
+            ("mark", self.mark),
+            ("mark-edge", self.mark_edge),
+            ("edge", self.edge),
+            ("danger", self.danger),
+            ("held", self.held),
+            ("scrim", self.scrim),
+        ];
+        let kinds = (1..)
+            .zip(self.kinds)
+            .map(|(n, colour)| (format!("kind-{n}"), colour));
+        roles
+            .map(|(name, colour)| (name.to_owned(), colour))
+            .into_iter()
+            .chain(kinds)
+    }
+}
+
+/// The colours of `look` in `theme`.
+#[must_use]
+pub fn palette(look: &Look, theme: Theme) -> Palette {
     let ramp = look.ramp;
     let strong = ramp.strong().l;
     let paper = theme.pick(look.day.0, look.night.0);
@@ -695,7 +829,7 @@ fn palette(look: &Look, theme: Theme) -> Palette {
         heading,
         act,
         main: ramp.tone(main).shown(),
-        main_held: ramp.tone((main - HELD).max(0.0)).shown(),
+        main_held: ramp.tone((main - PRESSED).max(0.0)).shown(),
         on_main,
         rule,
         mark,
@@ -708,9 +842,19 @@ fn palette(look: &Look, theme: Theme) -> Palette {
             NOTE,
             &on,
         ),
-        scrim: theme
-            .pick(oklch(0.2, 0.01, paper.h), oklch(0.0, 0.0, 0.0))
-            .shown(),
+        held: HELD.on(theme, |held| NOTE.met(held, &on)),
+        kinds: std::array::from_fn(|n| {
+            KIND[n].on(theme, |kind| {
+                let mut grounds = on.papers.iter().chain(&on.tones);
+                grounds.all(|&g| kind.wcag(g) >= STANDS)
+            })
+        }),
+        scrim: {
+            let Colour([r, g, b, _]) = theme
+                .pick(oklch(0.2, 0.01, paper.h), oklch(0.0, 0.0, 0.0))
+                .shown();
+            Colour([r, g, b, theme.pick(0x99, 0x8c)])
+        },
     }
 }
 
@@ -762,31 +906,29 @@ type Token = (String, String);
 const NOTE_STEP: f64 = -1.0;
 
 fn colours(look: &Look, theme: Theme) -> Vec<Token> {
-    let p = palette(look, theme);
-    let mut out: Vec<Token> = [
-        ("ground", p.ground),
-        ("raised", p.raised),
-        ("sheet", p.sheet),
-        ("fill", p.fill),
-        ("chosen", p.chosen),
-        ("ink", p.ink),
-        ("note", p.note),
-        ("heading", p.heading),
-        ("act", p.act),
-        ("main", p.main),
-        ("main-held", p.main_held),
-        ("on-main", p.on_main),
-        ("rule", p.rule),
-        ("mark", p.mark),
-        ("mark-edge", p.mark_edge),
-        ("edge", p.edge),
-        ("danger", p.danger),
-    ]
-    .map(|(name, colour)| (name.to_owned(), colour.hex()))
-    .into();
-    let through = theme.pick("99", "8c");
-    out.push(("scrim".to_owned(), format!("{}{through}", p.scrim.hex())));
-    out
+    palette(look, theme)
+        .named()
+        .map(|(name, colour)| (name, colour.to_string()))
+        .collect()
+}
+
+/// The colours of `look` for a Typst document: `light` and `dark`, each a dictionary from a role's name to its colour, so
+/// a document writes `light.ink` or `dark.kind-2`.
+#[must_use]
+pub fn tokens_typ(look: &Look) -> String {
+    let theme = |name: &str, theme| {
+        let lines = palette(look, theme)
+            .named()
+            .map(|(role, colour)| format!("  {role}: rgb(\"{colour}\"),\n"))
+            .collect::<Vec<_>>()
+            .concat();
+        format!("#let {name} = (\n{lines})\n")
+    };
+    format!(
+        "// Written from `components::look`; do not edit.\n{}{}",
+        theme("light", Theme::Light),
+        theme("dark", Theme::Dark)
+    )
 }
 
 fn measures(look: &Look) -> Vec<Token> {
@@ -1039,6 +1181,7 @@ mod tests {
             ("ink", p.ink, INK),
             ("note", p.note, NOTE),
             ("danger", p.danger, NOTE),
+            ("held", p.held, NOTE),
             ("heading", p.heading, NOTE),
             ("act", p.act, ACT),
             ("edge", p.edge, EDGE),
@@ -1052,9 +1195,7 @@ mod tests {
             ] {
                 assert!(
                     need.met(words, ground),
-                    "{role} {} on {} {theme:?} {look:?}",
-                    words.hex(),
-                    ground.hex()
+                    "{role} {words} on {ground} {theme:?} {look:?}"
                 );
             }
         }
@@ -1070,25 +1211,116 @@ mod tests {
         }
     }
 
+    /// The least distance between two colours that tell two things apart, in `OKLab`.
+    const APART: f64 = 0.10;
+
+    /// Severity 1.0 of Machado, Oliveira and Fernandes (2009), on linear sRGB: as each of the four eyes sees.
+    const EYES: [(&str, [[f64; 3]; 3]); 4] = [
+        ("all", [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]),
+        (
+            "protanopia",
+            [
+                [0.152_286, 1.052_583, -0.204_868],
+                [0.114_503, 0.786_281, 0.099_216],
+                [-0.003_882, -0.048_116, 1.051_998],
+            ],
+        ),
+        (
+            "deuteranopia",
+            [
+                [0.367_322, 0.860_646, -0.227_968],
+                [0.280_085, 0.672_501, 0.047_413],
+                [-0.011_820, 0.042_940, 0.968_881],
+            ],
+        ),
+        (
+            "tritanopia",
+            [
+                [1.255_528, -0.076_749, -0.178_779],
+                [-0.078_411, 0.930_809, 0.147_602],
+                [0.004_733, 0.691_367, 0.303_900],
+            ],
+        ),
+    ];
+
+    /// The `OKLab` place of `colour` as the eye of `sees` has it.
+    fn seen(colour: Colour, sees: [[f64; 3]; 3]) -> [f64; 3] {
+        let linear = colour.linear();
+        let [r, g, b] = sees.map(|row| {
+            (0..3)
+                .map(|n| row[n] * linear[n])
+                .sum::<f64>()
+                .clamp(0.0, 1.0)
+        });
+        let long = (0.412_221_470_8 * r + 0.536_332_536_3 * g + 0.051_445_992_9 * b).cbrt();
+        let medium = (0.211_903_498_2 * r + 0.680_699_545_1 * g + 0.107_396_956_6 * b).cbrt();
+        let short = (0.088_302_461_9 * r + 0.281_718_837_6 * g + 0.629_978_700_5 * b).cbrt();
+        [
+            0.210_454_255_3 * long + 0.793_617_785_0 * medium - 0.004_072_046_8 * short,
+            1.977_998_495_1 * long - 2.428_592_205_0 * medium + 0.450_593_709_9 * short,
+            0.025_904_037_1 * long + 0.782_771_766_2 * medium - 0.808_675_766_0 * short,
+        ]
+    }
+
+    /// Any two of `colours` are [`APART`] for every eye.
+    fn apart(colours: &[(&str, Colour)], about: &str) {
+        for (eye, sees) in EYES {
+            for (n, &(a, one)) in colours.iter().enumerate() {
+                for &(b, other) in &colours[n + 1..] {
+                    let (x, y) = (seen(one, sees), seen(other, sees));
+                    let far = (0..3).map(|i| (x[i] - y[i]).powi(2)).sum::<f64>().sqrt();
+                    assert!(
+                        far >= APART,
+                        "{a} {one} and {b} {other}, {far:.3} to {eye}, {about}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Each kind stands off every ground, and the kinds, and held against failed, are apart for every eye.
+    fn tells_apart(look: &Look, theme: Theme) {
+        let p = palette(look, theme);
+        let about = format!("{theme:?} {look:?}");
+        for (n, kind) in p.kinds.into_iter().enumerate() {
+            for ground in [p.ground, p.sheet, p.raised, p.fill, p.chosen] {
+                assert!(
+                    kind.wcag(ground) >= STANDS,
+                    "kind {n} {kind} on {ground}, {about}"
+                );
+            }
+        }
+        let names = ["1", "2", "3", "4", "5", "6"];
+        let kinds: [(&str, Colour); KINDS] = std::array::from_fn(|n| (names[n], p.kinds[n]));
+        apart(&kinds, &about);
+        apart(&[("held", p.held), ("danger", p.danger)], &about);
+    }
+
     #[test]
     fn the_two_looks_read() {
         for look in [PLAIN, WARM] {
             reads(&look, Theme::Light);
             reads(&look, Theme::Dark);
+            tells_apart(&look, Theme::Light);
+            tells_apart(&look, Theme::Dark);
         }
     }
 
     /// The published values of both measures: <https://github.com/Myndex/apca-w3> for APCA.
     #[test]
     fn contrast_is_the_published_measure() {
-        let (white, grey, black) = (Srgb([255; 3]), Srgb([0x88; 3]), Srgb([0; 3]));
-        let (dark, light) = (Srgb([0x11, 0x22, 0x33]), Srgb([0xdd, 0xee, 0xff]));
+        let grey_of = |x| Colour([x, x, x, 255]);
+        let (white, grey, black) = (grey_of(255), grey_of(0x88), grey_of(0));
+        let (dark, light) = (
+            Colour([0x11, 0x22, 0x33, 255]),
+            Colour([0xdd, 0xee, 0xff, 255]),
+        );
         for (words, ground, lc) in [
             (grey, white, 63.056),
             (white, grey, 68.541),
             (black, white, 106.040),
-            (black, Srgb([0xaa; 3]), 58.146),
-            (Srgb([0xaa; 3]), black, 56.241),
+            (black, grey_of(0xaa), 58.146),
+            (grey_of(0xaa), black, 56.241),
             (dark, light, 91.668),
             (light, dark, 93.067),
         ] {
@@ -1106,9 +1338,10 @@ mod tests {
     fn the_shared_tones_are_those_of_typst_design() {
         for tones in TONES {
             let quiet = |theme| {
-                [FILL, RULE, LINE].map(|t| tones.ramp.quiet(t, theme, PAPER_DARK).shown().hex())
+                [FILL, RULE, LINE]
+                    .map(|t| tones.ramp.quiet(t, theme, PAPER_DARK).shown().to_string())
             };
-            assert_eq!(tones.ramp.strong().shown().hex(), tones.strong);
+            assert_eq!(tones.ramp.strong().shown().to_string(), tones.strong);
             assert_eq!(quiet(Theme::Light), tones.day);
             assert_eq!(quiet(Theme::Dark), tones.night);
         }
@@ -1121,6 +1354,8 @@ mod tests {
         fn any_look_reads(look in look()) {
             reads(&look, Theme::Light);
             reads(&look, Theme::Dark);
+            tells_apart(&look, Theme::Light);
+            tells_apart(&look, Theme::Dark);
         }
     }
 
