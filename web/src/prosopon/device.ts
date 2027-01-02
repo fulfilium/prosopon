@@ -47,8 +47,8 @@ export namespace device {
   export type Change = Omit<Extract<In, { readonly type: "Changed" }>, "type" | "ask">
 
   // Adds the roots and takes away those whose place they take, all or nothing, and answers when it is done or cannot be. Things
-  // of the person's are named to `writes`. `Lacks`: a thing that was only named is not held, so nothing was done; keep
-  // again and bring them all.
+  // of the person's are named to `writes`: a name is told once its keep is answered; if it was kept, `caughtUp` on this
+  // set finds it. `Lacks`: a thing that was only named is not held, so nothing was done; keep again and bring them all.
   type Keep = {
     (roots: readonly Root[]): Promise<Keeping>
     (roots: readonly Naming[]): Promise<Keeping | "Lacks">
@@ -278,8 +278,8 @@ export namespace device {
   // The name of the object that a box keeps for a thing: the thing's name, in hex.
   const objectOf = (name: Name): string => hex(bytes(name).buffer)
 
-  // Names what the person keeps, so what a box or another source holds of it lets in what waited. After the write is
-  // asked for, which the pages that hear the name must not delay.
+  // Names what the person keeps, so what a box or another source holds of it lets in what waited. A write that the device
+  // refused is named too: `line.ts` sends it all the same, and a box answers it.
   const wrote = (roots: readonly Naming[]): void => {
     for (const of of persons(roots)) writes.wrote(objectOf(nameOf(of)))
   }
@@ -287,10 +287,11 @@ export namespace device {
   // A page that can keep nothing: a private window of some browsers, an address that is neither https nor localhost, or a
   // device too full to make the database.
   const barred = (why: Unkept, name: string, restart: () => void): T => {
-    const keep = (roots: readonly Naming[]): Promise<Unkept> => {
-      wrote(roots)
-      return Promise.resolve(why)
-    }
+    const keep = (roots: readonly Naming[]): Promise<Unkept> =>
+      Promise.resolve(why).then(refusal => {
+        wrote(roots)
+        return refusal
+      })
     // Nothing was read, but an earlier visit may have left something, so the database is removed, which needs no room.
     // A removal that fails is reported if the database is there. Where the browser does not say which databases there
     // are, only a full device may have one.
@@ -413,7 +414,9 @@ export namespace device {
       void stirred()
     }
 
-    const write = async (roots: readonly Naming[]): Promise<Keeping | "Lacks"> => {
+    function keep(roots: readonly Root[]): Promise<Keeping>
+    function keep(roots: readonly Naming[]): Promise<Keeping | "Lacks">
+    async function keep(roots: readonly Naming[]): Promise<Keeping | "Lacks"> {
       if (roots.length === 0) return "Kept"
       const all = roots.flatMap(({ thing, rests }) => [thing, ...rests])
       const gone = roots.flatMap(({ instead }) => instead)
@@ -427,6 +430,7 @@ export namespace device {
         }
         tx.addEventListener("complete", () => {
           for (const { thing, whose, rests } of roots) for (const of of [thing, ...rests]) ours.set(nameOf(of), whose)
+          wrote(roots)
         })
         await changed(tx, gone.length > 0, relation => {
           for (const root of gone) relation.delete(under(mark, root))
@@ -434,6 +438,7 @@ export namespace device {
         })
         return "Kept"
       } catch (x) {
+        wrote(roots)
         return refused(x)
       }
     }
@@ -455,14 +460,6 @@ export namespace device {
         return refused(x)
       }
     }
-    function keep(roots: readonly Root[]): Promise<Keeping>
-    function keep(roots: readonly Naming[]): Promise<Keeping | "Lacks">
-    function keep(roots: readonly Naming[]): Promise<Keeping | "Lacks"> {
-      const kept = write(roots)
-      wrote(roots)
-      return kept
-    }
-
     const forget: T["forget"] = async () => {
       try {
         const tx = await writing()
