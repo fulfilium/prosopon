@@ -14,6 +14,7 @@ use crate::node::{Attr, Element, Moment, Node, On, Picked, Place};
 use crate::paint::Painter;
 use crate::patch::Patch;
 use crate::program::Program;
+use crate::slid::Slid;
 use crate::stroke::{Stroke, Struck};
 
 /// A press that answers nothing: where its handler stands, what it is called, and which model it was found in.
@@ -148,6 +149,13 @@ fn samples<M>(on: On, e: &Element<M>) -> Vec<String> {
                     moment: Moment(0),
                 }
                 .print()
+            })
+            .to_vec(),
+        // An end, and where the browser puts it for a slider that names none.
+        On::Slide => [(Attr::Min, 0), (Attr::Max, 100)]
+            .map(|(end, unnamed)| {
+                let at = attr(e, end).and_then(|n| n.parse().ok());
+                Slid::Moves(at.unwrap_or(unnamed)).print()
             })
             .to_vec(),
         On::Files => vec![Picked::print(&[Picked {

@@ -5,6 +5,7 @@ import files from "./files"
 import { code } from "./code"
 import { instant } from "./instant"
 import leaving from "./leaving"
+import { slid } from "./slide"
 import { listen, pressed, strokes, touched } from "./press"
 import stay from "./stay"
 
@@ -317,6 +318,11 @@ export namespace painter {
             }
             if (name === "fingers") {
               heard.set(`${id}:${name}`, touched(e, words => void report(id, on, words, null)))
+              break
+            }
+            if (name === "slide") {
+              if (!(e instanceof HTMLInputElement)) throw new Error(`node ${id} is no slider`)
+              heard.set(`${id}:${name}`, slid(e, words => void report(id, on, words, null)))
               break
             }
             if (name === "stroke") {

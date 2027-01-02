@@ -34,6 +34,7 @@ pub mod reads;
 pub mod replica;
 #[cfg(feature = "host")]
 pub mod scroll;
+pub mod slid;
 pub mod state;
 pub mod still;
 pub mod stroke;
@@ -62,6 +63,7 @@ pub use presses::{Silent, silent_presses, silent_presses_by};
 pub use program::{Covered, Frame, Hearing, Program, Runtime, Sealed, Source, Stepped, Whose};
 #[cfg(feature = "host")]
 pub use scroll::Scroll;
+pub use slid::Slid;
 pub use still::{News, Path, Still, Window, still};
 pub use stroke::{Beat, Stroke, Struck};
 pub use subpatch::SubPatch;

@@ -9,6 +9,7 @@ use std::rc::Rc;
 
 use crate::finger::Finger;
 use crate::part::{Names, PAGE};
+use crate::slid::Slid;
 use crate::stroke::{Stroke, Struck};
 
 /// Closed: no `script`, `iframe` or `style`. The wire number is the index in `ALL`.
@@ -221,6 +222,8 @@ pub enum Attr {
     Pattern,
     /// A control that is shown but does nothing now, which a screen reader says.
     AriaDisabled,
+    /// The number a slider stands at, in words, which a screen reader says for it.
+    AriaValuetext,
     /// `true` on a part whose content is still being written, written as `aria-busy` in the page. Never on a control:
     /// a control that waits is `components::button_waiting`, and a press that waits is the painter's mark.
     Unfinished,
@@ -292,6 +295,7 @@ impl Attr {
             Attr::Required => "required".to_owned(),
             Attr::Pattern => "pattern".to_owned(),
             Attr::AriaDisabled => "aria-disabled".to_owned(),
+            Attr::AriaValuetext => "aria-valuetext".to_owned(),
             Attr::Unfinished => "aria-busy".to_owned(),
             Attr::Controls => "controls".to_owned(),
             Attr::Autoplay => "autoplay".to_owned(),
@@ -329,11 +333,13 @@ pub enum On {
     Stroke,
     /// A finger on the element, reported as `Finger::print`.
     Fingers,
+    /// The knob of an `input[type=range]`, reported as `Slid::print`.
+    Slide,
 }
 
 impl On {
     /// In the order of their codes.
-    pub const ALL: [On; 11] = [
+    pub const ALL: [On; 12] = [
         On::Click,
         On::Input,
         On::Submit,
@@ -345,6 +351,7 @@ impl On {
         On::Down,
         On::Stroke,
         On::Fingers,
+        On::Slide,
     ];
 
     #[must_use]
@@ -361,6 +368,7 @@ impl On {
             On::Down => "down",
             On::Stroke => "stroke",
             On::Fingers => "fingers",
+            On::Slide => "slide",
         }
     }
 
@@ -378,6 +386,7 @@ impl On {
             On::Down => 8,
             On::Stroke => 9,
             On::Fingers => 10,
+            On::Slide => 11,
         }
     }
 
@@ -395,6 +404,7 @@ impl On {
             8 => Some(On::Down),
             9 => Some(On::Stroke),
             10 => Some(On::Fingers),
+            11 => Some(On::Slide),
             _ => None,
         }
     }
@@ -445,6 +455,8 @@ pub enum Listener<M> {
     Stroke(Handler<Struck, Option<M>>),
     /// Each finger that lands on the element, from its landing to its end. A control inside it keeps its own fingers.
     Fingers(Handler<Finger, M>),
+    /// Each number a person moves a slider to, and the one they leave it at.
+    Slide(Handler<Slid, M>),
 }
 
 /// What makes a message of an event: a value beside a function that holds nothing, so two can be compared. Every
@@ -556,6 +568,7 @@ impl<M: Clone> Listener<M> {
             Listener::Press(_, f) => Moment::read(&words).map(|m| f.call(m)),
             Listener::Stroke(f) => Struck::read(&words).and_then(|s| f.call(s)),
             Listener::Fingers(f) => Finger::read(&words).map(|finger| f.call(finger)),
+            Listener::Slide(f) => Slid::read(&words).map(|slid| f.call(slid)),
         }
     }
 }
@@ -574,6 +587,7 @@ impl<M: 'static> Listener<M> {
             Listener::Intent(h) => Listener::Intent(h.then(g)),
             Listener::Press(when, h) => Listener::Press(when, h.then(g)),
             Listener::Fingers(h) => Listener::Fingers(h.then(g)),
+            Listener::Slide(h) => Listener::Slide(h.then(g)),
         }
     }
 }
@@ -787,6 +801,7 @@ impl<M> Listener<M> {
             Listener::Press(When::Down, _) => On::Down,
             Listener::Stroke(_) => On::Stroke,
             Listener::Fingers(_) => On::Fingers,
+            Listener::Slide(_) => On::Slide,
         }
     }
 
