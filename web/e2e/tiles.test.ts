@@ -627,11 +627,9 @@ const CUT = `(() => {
       return b.height > 0 && (b.top < held.top - 0.5 || b.bottom > held.bottom + 0.5 || held.bottom > innerHeight + 0.5 || b.left < held.left - 0.5 || b.right > held.right + 0.5);
     }).map((part) => button.textContent + " cuts " + part.textContent));
 })()`;
-// The height of the row, and whether a key is named.
-const STANDS = `(() => {
-  const row = document.querySelector("#bar .prosopon-bottom-row");
-  return { tall: row.getBoundingClientRect().height, keyed: getComputedStyle(row.querySelector(".prosopon-key")).display !== "none" };
-})()`;
+// The height of the row alone, which a line with no key has too, and with it whether its key is named.
+const TALL = `document.querySelector("#bar .prosopon-bottom-row").getBoundingClientRect().height`;
+const STANDS = `({ tall: ${TALL}, keyed: getComputedStyle(document.querySelector("#bar .prosopon-bottom-row .prosopon-key")).display !== "none" })`;
 // The height of the row, and where each window begins and ends.
 const EDGES = `[document.querySelector("#bar .prosopon-bottom-row").getBoundingClientRect().height,
   ...[...document.querySelectorAll("#view > .prosopon-tile")].map((t) => [t.getBoundingClientRect().top, t.getBoundingClientRect().bottom])]`;
@@ -658,7 +656,7 @@ for (const [width, height] of [[360, 515], [412, 860], [1440, 900]] as const) {
         // The second has no reason under its arrows.
         await page.click(line("Next"));
         await page.waitFor(`!document.querySelector('${ARROW_UP}')?.textContent.includes("First")`);
-        assert.deepEqual([await page.evaluate(CUT), await page.evaluate(`${STANDS}.tall`)], [[], before.tall], kind);
+        assert.deepEqual([await page.evaluate(CUT), await page.evaluate(TALL)], [[], before.tall], kind);
 
         // Two windows, one above the other where the screen is narrow. The letter's page offers fewer actions than
         // the todo's, and Home over the windows offers none.
@@ -677,7 +675,7 @@ for (const [width, height] of [[360, 515], [412, 860], [1440, 900]] as const) {
         if (width < 900) {
           await page.click(`#bar button[aria-label="Home"]`);
           await page.waitFor(`document.querySelector("#bar [data-over]") !== null`);
-          assert.equal(await page.evaluate(`${STANDS.replace('row.querySelector(".prosopon-key")', "row")}.tall`), before.tall, kind);
+          assert.equal(await page.evaluate(TALL), before.tall, kind);
         }
       } finally {
         await page.touchscreen(false);
