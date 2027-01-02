@@ -36,7 +36,7 @@ missing_docs = "allow"
 [profile.test.package.prosopon-balancingpole]
 opt-level = 3
 
-# Its laws run 500 random circuits each: two minutes, and nine without this.
+# Its laws run 500 random circuits each.
 [profile.test.package.circuits]
 opt-level = 3
 

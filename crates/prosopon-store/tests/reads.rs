@@ -404,7 +404,7 @@ impl<P: Pages> World<P> {
     }
 
     /// A holder of every object that `names` rest on, with them, and of the writes `own` with their proofs.
-    /// `all` is [`all`](Self::all), which is read once for each step: every text is parsed and named for it.
+    /// `all` is [`all`](Self::all), read once and handed down, as every text is parsed and named for it.
     fn holder(
         all: &Dag<Kind>,
         names: impl IntoIterator<Item = Hash>,

@@ -57,8 +57,8 @@ jobs:
               cargo clippy --workspace --all-targets --features typeset/pixels,typeset/pdf -- -D warnings
               # The browser half of the one worked page that no flake build compiles for the browser.
               cargo check --target wasm32-unknown-unknown -p components --example shared_list
-          # The laws of `circuits` take as long as the other crates' tests together, and cargo runs one test program after
-          # another. The two parts are the workspace: a new crate falls under the first.
+          # cargo runs one test program after another, and the laws of `circuits` run for minutes, so they have a part of
+          # their own. The two parts are the workspace: a new crate falls under the first.
           - &tests
             name: rust tests
             run: cargo test --workspace --exclude circuits --features typeset/pixels,typeset/pdf

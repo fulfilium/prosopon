@@ -532,9 +532,9 @@ fn chosen_owners() -> Circuit<Numbers, Summed> {
     )
 }
 
-/// The sum of places that a truth of their owner chooses is the choice on that truth of their sum, bit for bit, where the
-/// other side is `-0.0`, a sum of no terms. The module gives the bits of the run while it asks each truth, two of them one
-/// inside the other.
+/// The sum of places that a truth of their owner chooses is the choice on that truth of their sum, bit for bit but for a
+/// NaN, where the other side is `-0.0`, a sum of no terms. The module gives what the run gives while it asks each truth,
+/// two of them one inside the other.
 #[test]
 fn a_sum_of_chosen_places_is_the_choice_of_the_sum() {
     let places = chosen_places();

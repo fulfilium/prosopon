@@ -179,9 +179,9 @@ proptest! {
         let (module, other) = (circuit.compile(), opened.compile());
         prop_assert_eq!((&module.state, &module.kept), (&other.state, &other.kept));
         let clocks = clocks(&order);
-        modules_give_what_was_heard(&[(0, module, written)], &[], &plain, &clocks, &lengths)?;
-        let written = opened.written_out();
-        modules_give_what_was_heard(&[(0, other, written)], &[], &with, &clocks, &lengths)?;
+        for (module, written, heard) in [(module, written, plain), (other, opened.written_out(), with)] {
+            modules_give_what_was_heard(&[(0, module, written)], &[], &heard, &clocks, &lengths)?;
+        }
     }
 
     #[test]
