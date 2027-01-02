@@ -404,8 +404,12 @@ impl<P: Pages> World<P> {
     }
 
     /// A holder of every object that `names` rest on, with them, and of the writes `own` with their proofs.
-    fn holder(&self, names: impl IntoIterator<Item = Hash>, own: &BTreeSet<Hash>) -> Store<P> {
-        let all = self.all();
+    /// `all` is [`all`](Self::all), which is read once for each step: every text is parsed and named for it.
+    fn holder(
+        all: &Dag<Kind>,
+        names: impl IntoIterator<Item = Hash>,
+        own: &BTreeSet<Hash>,
+    ) -> Store<P> {
         let key = |name: &Hash| matches!(all.get(name), Some(Envelope::KeyAdded(_)));
         let proves = |object: &Envelope<Kind>| {
             matches!(object, Envelope::Signed(signed)
@@ -441,41 +445,61 @@ impl<P: Pages> World<P> {
         holder
     }
 
-    /// What `F` is at the heads where the page has it, with those of `own` that these do not cover.
-    fn means<F: Folded<Open, P>>(&self, own: &[Hash], part: &KnownPart<F>) -> Option<F::Value> {
-        let all = self.all();
-        let covered = all.closure(hashes(part.at.as_ref()?));
-        // A page that folds counts a write of its own before there is a proof of it.
+    /// A holder at the heads `at`, with those writes of `own` that these cover. A page that folds counts a write of its
+    /// own before there is a proof of it.
+    fn holder_at(all: &Dag<Kind>, own: &[Hash], at: &Heads) -> Store<P> {
+        let covered = all.closure(hashes(at));
         let mine = own.iter().filter(|name| covered.contains(name));
-        let holder = self.holder(hashes(part.at.as_ref()?), &mine.copied().collect());
+        Self::holder(all, hashes(at), &mine.copied().collect())
+    }
+
+    /// What `F` is where `holder` stands, which is at the heads `at`, with those of `own` that these do not cover.
+    fn means<F: Folded<Open, P>>(
+        all: &Dag<Kind>,
+        holder: &Store<P>,
+        own: &[Hash],
+        at: &Heads,
+    ) -> F::Value {
+        let covered = all.closure(hashes(at));
         let mut value = F::read(&holder.read()).expect("reads");
         for name in own.iter().filter(|name| !covered.contains(name)) {
             let event = all.get(name).and_then(Envelope::event);
             F::apply(&mut value, &event.and_then(Open::event).expect("a write"));
         }
-        Some(value)
+        value
     }
 
-    fn agrees(&self, page: &Live<P::State>) -> Result<(), TestCaseError> {
+    fn agrees(all: &Dag<Kind>, page: &Live<P::State>) -> Result<(), TestCaseError> {
         let ((open, count), own) = (parts::<P>(page), own::<P>(page));
-        if let Some(value) = self.means(&own, open) {
-            prop_assert_eq!(&open.value, &value);
+        let holder = |at| Self::holder_at(all, &own, at);
+        // The two parts mostly stand at the same heads, and one holder says what both are there.
+        let of_open = open.at.as_ref().map(|at| (at, holder(at)));
+        if let Some((at, holder)) = &of_open {
+            prop_assert_eq!(&open.value, &Self::means::<Open>(all, holder, &own, at));
         }
-        if let Some(value) = self.means(&own, count) {
-            prop_assert_eq!(count.value, value);
+        if let Some(at) = &count.at {
+            let other;
+            let holder = match &of_open {
+                Some((open, holder)) if *open == at => holder,
+                Some(_) | None => {
+                    other = holder(at);
+                    &other
+                }
+            };
+            prop_assert_eq!(count.value, Self::means::<Count>(all, holder, &own, at));
         }
         Ok(())
     }
 
     /// What a page folds that opens with no network on the device is what the server had at one moment, or at several
     /// where it came back from a copy, with the person's own writes.
-    fn agrees_offline(&self) -> Result<(), TestCaseError> {
+    fn agrees_offline(&self, all: &Dag<Kind>) -> Result<(), TestCaseError> {
         let page = P::folds(shelf(201, Of::Here, &self.device));
-        self.agrees(&page)?;
+        Self::agrees(all, &page)?;
         let Some(at) = &parts::<P>(&page).0.at else {
             return Ok(());
         };
-        let (all, own) = (self.all(), own::<P>(&page));
+        let own = own::<P>(&page);
         let others = |names: BTreeSet<Hash>| -> BTreeSet<Hash> {
             let object = |name: &Hash| match all.get(name) {
                 Some(Envelope::Signed(signed)) => signed.object,
@@ -506,10 +530,11 @@ impl<P: Pages> World<P> {
         }
         // The page says nothing of what the person did not see: it does not know that there is something.
         let at = open.at.iter().flat_map(hashes);
-        let seen = Open::read(&self.holder(at, &BTreeSet::new()).read()).expect("reads");
+        let all = self.all();
+        let seen = Open::read(&Self::holder(&all, at, &BTreeSet::new()).read()).expect("reads");
         let done = self.act(thing, closes);
         let before = own::<P>(&self.page);
-        let mut whole = self.holder(hashes(&saw), &before.iter().copied().collect());
+        let mut whole = Self::holder(&all, hashes(&saw), &before.iter().copied().collect());
         let named = hash(
             &whole
                 .seal(&done, self.ms, Over::Screen(&saw))
@@ -652,10 +677,11 @@ impl<P: Pages> World<P> {
             }
         }
         self.keep_all();
+        let all = self.all();
         if !self.unplaced {
-            self.agrees(&self.page)?;
+            Self::agrees(&all, &self.page)?;
         }
-        self.agrees_offline()
+        self.agrees_offline(&all)
     }
 }
 
