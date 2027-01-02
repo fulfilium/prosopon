@@ -627,7 +627,7 @@ const CUT = `(() => {
       return b.height > 0 && (b.top < held.top - 0.5 || b.bottom > held.bottom + 0.5 || held.bottom > innerHeight + 0.5 || b.left < held.left - 0.5 || b.right > held.right + 0.5);
     }).map((part) => button.textContent + " cuts " + part.textContent));
 })()`;
-// The height of the row, and that with whether a key is named, where the line offers one.
+// The height of the row alone, which a line with no key has too, and with it whether its key is named.
 const TALL = `document.querySelector("#bar .prosopon-bottom-row").getBoundingClientRect().height`;
 const STANDS = `({ tall: ${TALL}, keyed: getComputedStyle(document.querySelector("#bar .prosopon-bottom-row .prosopon-key")).display !== "none" })`;
 // The height of the row, and where each window begins and ends.
