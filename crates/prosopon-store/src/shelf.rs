@@ -577,16 +577,9 @@ pub(crate) fn named(names: impl IntoIterator<Item = Hash>) -> Heads {
     BTreeMap::from([("store".to_owned(), names)])
 }
 
-/// The text of [`Hash::to_hex`]. A page is given the names of all that its person wrote at each step, and `to_hex` goes
-/// through a formatter for each byte.
+/// The key of the object that `name` names.
 fn key_of(name: Hash) -> ObjectKey {
-    let digit = |half: u8| char::from(b"0123456789abcdef"[usize::from(half)]);
-    let bytes = name.to_digest().into_iter();
-    ObjectKey(
-        bytes
-            .flat_map(|byte| [digit(byte >> 4), digit(byte & 15)])
-            .collect(),
-    )
+    ObjectKey(name.to_hex())
 }
 
 /// The names of `heads` that are hashes, which are all the shelf ever writes.
