@@ -279,8 +279,8 @@
         # checked and bundled with it, so the application gets the types its framework revision was tested with.
         # `wasm` is the application's `wasmOf` build, `module` the name it gave its module, and `assets` what else the page
         # serves (the typesetter and fonts of `typeset`, for instance). `components.css`, the look of `components`' parts, which `prosopon-ts` holds,
-        # is served beside the page for it to link, with the `tokens.css` of `src` or else the default one and the default `look.typ`, and `serve.mjs`, the file server, to serve it. `index.html` asks
-        # early for the typefaces that `tokens.css` names.
+        # is served beside the page for it to link, with the `tokens.css` of `src` or else the default one and the default `look.typ`, and `serve.mjs`, the file server, to serve it. Each `.html` file at
+        # the top of the page asks early for the typefaces that `tokens.css` names: the build writes the links.
         outsidePageOf = { name, src, wasm, module ? name, assets ? pkgs.emptyDirectory }:
           pkgs.stdenv.mkDerivation {
             pname = "${name}-page";
@@ -357,6 +357,28 @@
                 pkgs.emptyFile);
           typst-design = pkgs.runCommand "typst-design-is-current" { } ''
             diff -u ${./crates/components/src/typst_design.rs} ${typstDesign} || { echo "Run: nix run .#typst-design" >&2; exit 1; }
+            touch $out
+          '';
+          # `web/preload.sh` reads CSS with esbuild, and the pages it writes to may be written in any way HTML allows.
+          preload = pkgs.runCommand "pages-ask-early-for-their-typefaces" { nativeBuildInputs = [ pkgs.esbuild ]; } ''
+            mkdir site
+            cat > site/tokens.css <<'END'
+            :root { --glob: "src/*"; } /* url(none.woff2) */
+            @font-face { font-family: A; src: url("a.woff2") format("woff2"), url(a.woff); }
+            @FONT-FACE { src: local(B), URL( 'b.woff2' ); }
+            @font-face { src: url(c.woff2) }
+            END
+            links="$(printf '<link rel="preload" href="%s.woff2" as="font" crossorigin>\n' a b c)"
+            # Each page is what stands before the links and what stands after them.
+            page() { printf '%s%s' "$2" "$3" > site/$1.html; printf '%s%s%s' "$2" "$links" "$3" > $1.expected; }
+            page usual $'<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n' $'<link rel="stylesheet" href="tokens.css">\n'
+            page other $'<!-- a > b -->\n<!DOCTYPE HTML>\n<meta content="a>b">\n' "<LINK HREF='./tokens.css' REL=stylesheet>"
+            page bare "" $'<h1>No link</h1>\n<!-- not closed'
+            bash ${./web/preload.sh} site
+            for name in usual other bare; do cmp $name.expected site/$name.html; done
+            echo '@font-face { src: url("a.woff2) }' > site/tokens.css
+            if bash ${./web/preload.sh} site 2> said; then exit 1; fi
+            grep -q 'site/tokens.css' said
             touch $out
           '';
         };
