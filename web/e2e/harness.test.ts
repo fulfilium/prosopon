@@ -27,7 +27,7 @@ scene("a request that is no address is answered, and the server goes on", async 
 });
 
 scene("the page of a directory opens without the last stroke of its address", async () => {
-  await page.navigate(`${address}below?a=1`);
+  await page.navigate(`${address}below?a=1`, `location.pathname === "/below/"`);
   assert.deepEqual(await page.evaluate("[document.title, location.pathname + location.search]"), ["below", "/below/?a=1"]);
 });
 
