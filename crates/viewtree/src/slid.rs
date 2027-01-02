@@ -1,7 +1,7 @@
 //! A slider's knob under a person's finger or keys.
 
-/// Where a person put the knob. A finger says `Moves` at each new number and `Rests` once, as it lets go, with the number
-/// it showed last. A key says both at once.
+/// Where a person put the knob. A finger says `Moves` at each new number, and `Rests` as it lets go on another number than
+/// it found. A key says both at once. A finger that scrolls the page after all says both with the number it found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Slid {
     Moves(i32),

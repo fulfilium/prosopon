@@ -92,7 +92,7 @@ writeFileSync(
     window.said = []
     const painted = painter.create(document.getElementById("root"), () => new Text(""), painter.PLAIN, (id, on, words) => said.push(words) > 0)
     painted.apply(new Uint8Array([OP.Element, 1, 0, 0, TAGS.indexOf("input"), OP.Listen, 1, EVENTS.indexOf("slide")]))
-    Object.assign(painted.node(1), { type: "range", max: "10", value: "2" }).style.width = "300px"
+    Object.assign(painted.node(1), { type: "range", max: "10", defaultValue: "2" }).style.width = "300px"
   }
   window.region = () => {
     window.said = []
@@ -534,9 +534,19 @@ scene("a slider says each number that the finger shows, and the last one again w
   await page.pointer("Move", [x + wide * 1.1, y], "Finger");
   await page.pointer("Up", [x + wide * 1.1, y], "Finger");
   assert.deepEqual(await heard(), ["Moves 5", "Moves 10", "Rests 10"]);
+  const at = `document.querySelector("input").value`;
+  assert.equal(await page.evaluate(at), "2", "a program that takes no number keeps the knob");
   await page.evaluate(`document.querySelector("input").focus()`);
   await page.press("ArrowLeft");
-  assert.deepEqual(await heard(), ["Moves 9", "Rests 9"]);
+  assert.deepEqual(await heard(), ["Moves 1", "Rests 1"]);
+  // A finger that lands on the line to scroll the page.
+  await page.evaluate(`void (document.body.style.height = "3000px")`);
+  await page.touch("Start", [[1, x + wide * 0.3, y]]);
+  for (let n = 1; n < 8; n++) await page.touch("Move", [[1, x + wide * 0.3, y - 8 * n]]);
+  await page.touch("End", []);
+  await page.waitFor(`scrollY > 0`);
+  assert.equal((await heard()).at(-1) ?? "Rests 2", "Rests 2");
+  assert.equal(await page.evaluate(at), "2", "it moved nothing");
 });
 
 scene("a region hears each of its fingers, and its end also when it is cancelled, the region leaves or the window loses the focus", async () => {

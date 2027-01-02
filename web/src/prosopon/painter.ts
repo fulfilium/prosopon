@@ -209,6 +209,8 @@ export namespace painter {
       if (name.startsWith(PROP) && e instanceof HTMLElement) e.style.setProperty(`--${name.slice(PROP.length)}`, value)
       if (name === "value" && field(e)) {
         if (e.value !== value) e.value = value
+        // Where the program has the knob, for when a finger leaves it somewhere else (`slide.ts`).
+        if (e instanceof HTMLInputElement && e.type === "range") e.defaultValue = value
       } else if (name === "checked" && e instanceof HTMLInputElement) {
         e.checked = true
       } else if (name === "muted" && e instanceof HTMLMediaElement) {
