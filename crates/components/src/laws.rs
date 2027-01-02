@@ -9,7 +9,7 @@ use partnames::gap::{Mark, STILL_TRYING, TRY_AGAIN};
 use partnames::node::{Element, Kids, On, Place};
 use partnames::optic::{Draw, Optic, Prism, Put, Then, over};
 use partnames::part::LIBRARY;
-use partnames::{Attr, Moment, Node, Painter, Patch, view};
+use partnames::{Attr, Moment, Node, Painter, Patch, Slid, view};
 
 use crate::disclosure::Fold;
 use crate::field::{AnyKind, Case, Keyed, Said};
@@ -316,6 +316,38 @@ pub fn every_form_has_the_mark<M>(view: &Node<M>, forms: usize) {
         .collect();
     assert_eq!(drawn.len(), forms, "the forms");
     assert!(drawn.windows(2).all(|two| two[0] == two[1]), "two marks");
+}
+
+/// A slider tells only numbers of its track.
+///
+/// It stands on one too. Each it tells is the one that is the nearest to what the browser said.
+#[doc(alias = "slider")]
+#[doc(alias = "Track")]
+pub fn slider_keeps_to_its_track(view: &Node<Slid>, (low, high, step): (i32, i32, u32), said: i32) {
+    let on_track = |n: i32| (low..=high).contains(&n) && low.abs_diff(n).is_multiple_of(step);
+    let mut stands = Vec::new();
+    view.elements(&mut |_, e| {
+        stands.extend(
+            e.attrs
+                .iter()
+                .filter(|(a, _)| *a == Attr::Value)
+                .map(|(_, v)| v.clone()),
+        );
+    });
+    let [at] = stands.as_slice() else {
+        panic!("a slider has one knob, not {}", stands.len())
+    };
+    assert!(at.parse().is_ok_and(on_track), "the knob stands at {at}");
+    for slid in [Slid::Moves(said), Slid::Rests(said)] {
+        let heard = view.answers(&slid.print());
+        let [told] = heard.as_slice() else {
+            panic!("{} messages for one move", heard.len())
+        };
+        assert!(on_track(told.at()), "{slid:?} is told as {told:?}");
+        assert_eq!(*told, slid.map(|_| told.at()), "a move is told as a rest");
+        let off = said.clamp(low, high).abs_diff(told.at());
+        assert!(off <= step - off, "{told:?} is not the nearest to {said}");
+    }
 }
 
 /// A film is a box with its shape before anything loads. In it is the one part that draws it, named by its source, with

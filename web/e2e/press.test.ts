@@ -88,6 +88,12 @@ writeFileSync(
     box.remove()
   }
   window.OP = OP
+  window.slider = () => {
+    window.said = []
+    const painted = painter.create(document.getElementById("root"), () => new Text(""), painter.PLAIN, (id, on, words) => said.push(words) > 0)
+    painted.apply(new Uint8Array([OP.Element, 1, 0, 0, TAGS.indexOf("input"), OP.Listen, 1, EVENTS.indexOf("slide")]))
+    Object.assign(painted.node(1), { type: "range", max: "10", defaultValue: "2" }).style.width = "300px"
+  }
   window.region = () => {
     window.said = []
     window.painted = painter.create(document.getElementById("root"), () => new Text(""), painter.PLAIN, (id, on, words) => said.push(words) > 0)
@@ -516,6 +522,32 @@ const fingersHeard = async (): Promise<Heard[]> =>
     if (!ids.includes(id)) ids.push(id);
     return [ids.indexOf(id) + 1, ...rest];
   });
+
+scene("a slider says each number that the finger shows, and the last one again when it lets go", async () => {
+  await page.navigate(`${address}painted.html`);
+  await page.waitFor(`window.slider !== undefined`);
+  await page.evaluate(`slider()`);
+  const [x, y, wide] = await page.evaluate<[number, number, number]>(`(({ x, y, width, height }) => [x, y + height / 2, width])(document.querySelector("input").getBoundingClientRect())`);
+  const heard = async (): Promise<string[]> => (await page.evaluate<string[]>(`said.splice(0)`)).map(words => words.replace("\0", " "));
+  await page.pointer("Down", [x + wide * 0.2, y], "Finger");
+  await page.pointer("Move", [x + wide * 0.5, y], "Finger");
+  await page.pointer("Move", [x + wide * 1.1, y], "Finger");
+  await page.pointer("Up", [x + wide * 1.1, y], "Finger");
+  assert.deepEqual(await heard(), ["Moves 5", "Moves 10", "Rests 10"]);
+  const at = `document.querySelector("input").value`;
+  assert.equal(await page.evaluate(at), "2", "a program that takes no number keeps the knob");
+  await page.evaluate(`document.querySelector("input").focus()`);
+  await page.press("ArrowLeft");
+  assert.deepEqual(await heard(), ["Moves 1", "Rests 1"]);
+  // A finger that lands on the line to scroll the page.
+  await page.evaluate(`void (document.body.style.height = "3000px")`);
+  await page.touch("Start", [[1, x + wide * 0.3, y]]);
+  for (let n = 1; n < 8; n++) await page.touch("Move", [[1, x + wide * 0.3, y - 8 * n]]);
+  await page.touch("End", []);
+  await page.waitFor(`scrollY > 0`);
+  assert.equal((await heard()).at(-1) ?? "Rests 2", "Rests 2");
+  assert.equal(await page.evaluate(at), "2", "it moved nothing");
+});
 
 scene("a region hears each of its fingers, and its end also when it is cancelled, the region leaves or the window loses the focus", async () => {
   await openFingers();

@@ -29,16 +29,18 @@ impl Shape {
     }
 }
 
-/// A silent film that plays by itself.
+/// A silent film.
 ///
-/// Short, and it starts again at its end. It is as wide as its place and has its shape
-/// before it loads, and `label` says what it shows to a person who does not see it. For a person who asked for less motion
-/// it stands at its first picture until they press "Play". When they leave its place and come back, it goes on from where
-/// it was. `source` is a path that the page's door owns.
+/// Short, it starts by itself, and again at its end. It is as wide as its place, and its picture has its shape before it loads; `label`
+/// says what it shows to a person who does not see it. A tap on the picture stops it and lets it go on. Under the picture
+/// are that press again, a line that a finger moves through the film with, one picture back and one on, a quarter of the
+/// speed, and the whole screen; a narrow film has the steps and the speed on the whole screen alone. For a person who
+/// asked for less motion it starts stopped. When they leave its place and come back, it is as they left it: where it was,
+/// stopped or not, slow or not. `source` is a path that the page's door owns.
 ///
 /// ```
 /// use components::{Shape, film};
-/// let row = Shape::of(16, 9).map(|shape| film::<()>("/films/tide.mp4", "The tide comes in", shape));
+/// let row = Shape::of(16, 9).map(|shape| film::<()>("/tide.mp4", "The tide comes in", shape));
 /// ```
 #[must_use]
 pub fn film<A: Clone + 'static>(source: &str, label: &str, shape: Shape) -> Node<A> {
