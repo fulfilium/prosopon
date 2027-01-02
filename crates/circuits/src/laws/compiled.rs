@@ -100,7 +100,6 @@ pub(super) fn a_compiled_circuit_gives_the_bits_of_the_run(
     lengths: &[u32],
 ) -> Result<(), TestCaseError> {
     let heard = history_changed(circuit, changes, order, ports);
-    let clocks = clocks(order);
     let first = (0, circuit.compile(), circuit.written_out());
     let renewed = changes.iter().map(|(from, change)| {
         let Change { new, .. } = change;
@@ -108,13 +107,36 @@ pub(super) fn a_compiled_circuit_gives_the_bits_of_the_run(
     });
     let circuits: Vec<_> = [first].into_iter().chain(renewed).collect();
     let rows: Vec<_> = changes.iter().map(|(_, change)| change.rows()).collect();
+    modules_give_what_was_heard(&circuits, &rows, &heard, &clocks(order), lengths)
+}
+
+/// A circuit that plays from a tick on: the tick, its module, and the circuit written out.
+pub(super) type Stage = (
+    usize,
+    Compiled<Numbers, Two<Numbers>>,
+    Circuit<Numbers, Two<Numbers>>,
+);
+
+/// The same, of modules and of what a run gave that the caller has already. `rows` is what each stage after the first
+/// takes from the state of the one before.
+pub(super) fn modules_give_what_was_heard(
+    circuits: &[Stage],
+    rows: &[Vec<(Range<usize>, Range<usize>)>],
+    heard: &[Heard<Numbers>],
+    clocks: &[ClockName],
+    lengths: &[u32],
+) -> Result<(), TestCaseError> {
+    let loaded: Vec<_> = circuits
+        .iter()
+        .map(|(_, compiled, _)| Plays::new(compiled))
+        .collect();
     for played in [Played::Alone, Played::Blocks, Played::Moved] {
         let mut lengths = Tape::new(lengths);
         let mut old = vec![];
         for (at, (from, compiled, circuit)) in circuits.iter().enumerate() {
             let row =
                 |id: Id, memory: &[u8]| row(lane(circuit, id), circuit.layer(id).places, memory);
-            let mut plays = Plays::new(compiled);
+            let mut plays = loaded[at].fresh();
             prop_assert_eq!(plays.state(), &compiled.state[..]);
             if let Some(change) = at.checked_sub(1) {
                 plays.take(&rows[change], &old);
@@ -419,12 +441,13 @@ fn wide() -> Spans<96, 32> {
     Spans::new("key", [3; 32]).expect("ninety-six places")
 }
 
-/// Runs a circuit and its module side by side, and gives the bits of what both gave at each tick.
-fn bits_of<F>(
+/// Runs a circuit and its module side by side, and gives what both gave at each tick, compared as the other laws
+/// compare numbers: bit for bit, but one NaN for all, as neither Rust nor WebAssembly says which NaN an operation gives.
+fn gave_by_both<F>(
     circuit: &Circuit<Numbers, F>,
     given: &[Owned],
-    bits: impl Fn(F::Output) -> Vec<u32>,
-) -> Result<Vec<Vec<u32>>, TestCaseError>
+    numbers: impl Fn(F::Output) -> Vec<f32>,
+) -> Result<Vec<Vec<Told>>, TestCaseError>
 where
     F: Face<Numbers, grow::Sound, Only, Input = Owned>,
 {
@@ -432,6 +455,12 @@ where
     let (mut run, mut plays) = (circuit.start(), Plays::new(&compiled));
     let mut sound = Runner::new(grow::Sound);
     let mut gave = vec![];
+    let told = |numbers: Vec<f32>| {
+        numbers
+            .iter()
+            .map(Drawn::<Numbers>::told)
+            .collect::<Vec<_>>()
+    };
     // Blocks of several ticks, so that a loop finds what an earlier tick of the block left.
     for block in given.chunks(3) {
         let clock = &compiled.clocks[0];
@@ -441,8 +470,8 @@ where
         }
         let out = plays.block(0, &bytes, block.len());
         for (input, record) in block.iter().zip(out.chunks(clock.outputs.size)) {
-            let read = bits(compiled.read::<grow::Sound, Only>(record));
-            let ran = bits(run.step(sound.tick(), *input));
+            let read = told(numbers(compiled.read::<grow::Sound, Only>(record)));
+            let ran = told(numbers(run.step(sound.tick(), *input)));
             prop_assert_eq!(&read, &ran);
             gave.push(ran);
         }
@@ -503,9 +532,9 @@ fn chosen_owners() -> Circuit<Numbers, Summed> {
     )
 }
 
-/// The sum of places that a truth of their owner chooses is the choice on that truth of their sum, bit for bit, where the
-/// other side is `-0.0`, a sum of no terms. The module gives the bits of the run while it asks each truth, two of them one
-/// inside the other.
+/// The sum of places that a truth of their owner chooses is the choice on that truth of their sum, bit for bit but for a
+/// NaN, where the other side is `-0.0`, a sum of no terms. The module gives what the run gives while it asks each truth,
+/// two of them one inside the other.
 #[test]
 fn a_sum_of_chosen_places_is_the_choice_of_the_sum() {
     let places = chosen_places();
@@ -528,16 +557,16 @@ fn a_sum_of_chosen_places_is_the_choice_of_the_sum() {
     let given = prop::collection::vec((row(), truths(), truths(), any::<bool>()), 1..12);
     TestRunner::new(ProptestConfig::with_cases(100))
         .run(&given, |given| {
-            let four = |four: [f32; 4]| four.map(f32::to_bits).to_vec();
-            let sums = bits_of(&places, &given, |(nested, (plus, kept), (whole, later))| {
+            let four = |four: [f32; 4]| four.to_vec();
+            let sums = gave_by_both(&places, &given, |(nested, (plus, kept), (whole, later))| {
                 let (nested, sum) = nested;
                 let mut all = four(sum);
-                all.extend(nested.map(f32::to_bits));
+                all.extend(nested);
                 all.extend([plus, kept, whole].into_iter().flat_map(four));
-                all.extend(later.map(f32::to_bits));
+                all.extend(later);
                 all
             })?;
-            let chosen = bits_of(&owners, &given, four)?;
+            let chosen = gave_by_both(&owners, &given, four)?;
             for (sums, chosen) in sums.iter().zip(&chosen) {
                 prop_assert_eq!(&sums[..4], &chosen[..]);
             }
