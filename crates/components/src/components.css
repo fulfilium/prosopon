@@ -1905,8 +1905,8 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
 }
 
 /* The line at the bottom (`bottom_line`): one row of one height, whatever the page in focus offers, so the foot never
-   moves what stands above it. Where it is short of room the name goes first, then the place in the list, and then the
-   row scrolls, with a shade at the edge behind which there is more. */
+   moves what stands above it. Where it is narrow it names no key. Where it is short of room the name goes first, then
+   the place in the list, and then the row scrolls, with a shade at the edge behind which there is more. */
 .bottom {
   position: relative;
   container-type: inline-size;
@@ -1956,15 +1956,21 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
   min-width: 7rem;
 }
 
-/* An arrow is as wide when it cannot be used, with the reason under it, as when it can. */
+/* An arrow is as wide when it cannot be used, with the reason under it, as when it can. Its key stands beside it, so
+   that with the reason it is two lines and no more. */
 .bottom-row > .button:has(> .bottom-arrow) {
   width: calc(var(--tap) + var(--s-with));
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0;
+  flex-flow: row wrap;
+  place-content: center;
+  align-items: baseline;
+  gap: 0 var(--s-near);
   padding-inline: 0;
   line-height: 1.1;
+}
+
+.bottom-row > .button:has(> .bottom-arrow) > .why {
+  width: 100%;
+  text-align: center;
 }
 
 /* A name on the button up is cut where the row is short of room, and has what a wide row can spare. */
@@ -2008,7 +2014,7 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
   text-overflow: ellipsis;
 }
 
-/* A key is named where there is a keyboard to press it. */
+/* A key is named where there is a keyboard to press it and the line is wide. */
 .bottom-row .key {
   display: none;
   font: var(--t-note);
@@ -2016,8 +2022,17 @@ body:has(#view.tiled) > [data-foot="bar"][data-foot] {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .bottom-row .key {
-    display: inline;
+  @container (width >= 40rem) {
+    .bottom-row .key {
+      display: inline;
+    }
+  }
+}
+
+/* The narrowest line has no room between its buttons: their own padding parts the words. */
+@container (width < 24rem) {
+  .bottom-row {
+    gap: 0;
   }
 }
 

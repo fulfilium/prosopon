@@ -43,6 +43,9 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   one action, `button_as` draws it with a picture or has it act as the finger lands, `presses` gives it to an area,
   `line` is the line at the foot, and `rows` is every action for a palette or a menu. A key and a button go one way, so
   both do the action or both say why not.
+  - A program that hears keys itself, with no page, asks the list: `offers.answer(stroke)` gives the action, or why
+    it cannot be done now, or `None` where nothing answers the key, and a page acts by the same reading. Its list is
+    `Offers<Command, ()>`, since it is told no instant of a press.
   - `near.then(far)` joins two lists: a key that both have is the near one's, and the far action stays in the sheet
     without it. `offers.map(Msg::Part)` lifts a part's list as `Node::map` lifts its view.
   - `Verb::NEXT`, `Verb::SEARCH`, `Verb::UNDO` and the others are the common actions, with the same keys in every
@@ -67,9 +70,9 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   the screen (`over`), with a press that the caller decides. Each name and thing is a link.
 - `mention(words, leads, behind)` is one link that says what is behind it; with `Leads::Nowhere` it takes no press.
 - `bottom_line(&keys, here)` is one row at the foot for the page in focus: `‹`, ↑, ↓, the place in the list, the name, the
-  page's own actions, Take out and Fill, each there while `keys` offers it. It keeps one height. Where it is short of room
-  the name goes first, then the place, and then the row scrolls. `crates/tileshost` adds the desktop's verbs to the
-  page's with `Offers::then`.
+  page's own actions, Take out and Fill, each there while `keys` offers it. It keeps one height. Where it is short of
+  room the keys go first, then the name and the place, and then the row scrolls. `crates/tileshost` adds the desktop's
+  verbs to the page's with `Offers::then`.
 - What is chosen, lit, ticked or on has one ground, `--chosen`, and its words are ink, or a note's tone in a
   list's finished row; the chosen option has the edge of a control as well. While a press on an option, a toggle or a
   checkbox waits, its state stays drawn and it dims; a button shows a ring instead.

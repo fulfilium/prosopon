@@ -21,14 +21,14 @@ const DRAWN = `location.href.startsWith(${JSON.stringify(BASE)}) && document.que
 
 // A new document on a device that keeps no desktop. It is forgotten while no document runs: one that still runs would
 // keep it again.
-const open = async (address: string): Promise<void> => {
-  await app.page.navigate("about:blank");
-  await app.page.forget(new URL(BASE).origin);
-  await app.page.navigate(`${BASE}#${encodeURIComponent(address)}`, DRAWN);
+const open = async (address: string, page = app.page): Promise<void> => {
+  await page.navigate("about:blank");
+  await page.forget(new URL(BASE).origin);
+  await page.navigate(`${BASE}#${encodeURIComponent(address)}`, DRAWN);
   // The bar is drawn after the windows, and they are arranged again for the room it leaves within two frames. A press
   // before that places a window as in the taller room.
-  await app.page.waitFor(`document.querySelector("#bar button, #bar a") !== null`);
-  await frame();
+  await page.waitFor(`document.querySelector("#bar button, #bar a") !== null`);
+  await frame(page);
 };
 
 // A todo, the letter it came from, that letter's event, and the talk about the todo.
@@ -75,7 +75,7 @@ const handle = async (): Promise<[number, number]> => {
 const widths = (): Promise<number[]> =>
   app.page.evaluate<number[]>(`[...document.querySelectorAll("#view > .prosopon-tile")].map((t) => Math.round(t.getBoundingClientRect().width))`);
 // A finger's move reaches the page with the next frame.
-const frame = (): Promise<unknown> => app.page.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`);
+const frame = (page = app.page): Promise<unknown> => page.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`);
 
 for (const [size, pages] of [
   [[412, 860], [["Todos"], [TODO], [LETTER], [EVENT]]],
@@ -614,6 +614,78 @@ app.scene("on a tiled page a notice stands in the tile it answers, and one that 
   await app.page.screenshot(join(SHOTS, "tiles-notice-window.png"));
   await app.page.viewport(...WIDE);
 });
+
+// The arrow up: its name goes on with why it is pale.
+const ARROW_UP = `#bar button[aria-label^="Previous"]`;
+// What a button of the line, or a part of it, shows outside the button's row, which clips it, or outside the window.
+const CUT = `(() => {
+  const row = document.querySelector("#bar .prosopon-bottom-row");
+  const held = row.getBoundingClientRect();
+  return [...row.querySelectorAll(":scope > .prosopon-button")].flatMap((button) =>
+    [button, ...button.querySelectorAll("*")].filter((part) => {
+      const b = part.getBoundingClientRect();
+      return b.height > 0 && (b.top < held.top - 0.5 || b.bottom > held.bottom + 0.5 || held.bottom > innerHeight + 0.5 || b.left < held.left - 0.5 || b.right > held.right + 0.5);
+    }).map((part) => button.textContent + " cuts " + part.textContent));
+})()`;
+// The height of the row, and whether a key is named.
+const STANDS = `(() => {
+  const row = document.querySelector("#bar .prosopon-bottom-row");
+  return { tall: row.getBoundingClientRect().height, keyed: getComputedStyle(row.querySelector(".prosopon-key")).display !== "none" };
+})()`;
+// The height of the row, and where each window begins and ends.
+const EDGES = `[document.querySelector("#bar .prosopon-bottom-row").getBoundingClientRect().height,
+  ...[...document.querySelectorAll("#view > .prosopon-tile")].map((t) => [t.getBoundingClientRect().top, t.getBoundingClientRect().bottom])]`;
+
+// A computer with a mouse, where the line names its keys. The browser of the other scenes says it has no pointer.
+const mouse = await suite("tiles-mouse", WIDE, ["--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4"]);
+
+for (const [width, height] of [[360, 515], [412, 860], [1440, 900]] as const) {
+  app.scene(`at ${width} px nothing in the line at the bottom is cut, with a mouse and on a touch screen, and it keeps one height`, async () => {
+    for (const touch of [false, true]) {
+      const page = touch ? app.page : mouse.page;
+      const kind = touch ? "touch" : "mouse";
+      await page.viewport(width, height);
+      await page.touchscreen(touch);
+      try {
+        // The first of the todos, so the arrow up says why it is pale.
+        await open("/todos/0", page);
+        await page.waitFor(`document.querySelector('${ARROW_UP}')?.textContent.includes("First")`);
+        assert.deepEqual(await page.evaluate(CUT), [], kind);
+        const before = await page.evaluate<{ tall: number; keyed: boolean }>(STANDS);
+        // Where the line is narrow it names no key, also with a mouse.
+        assert.equal(before.keyed, !touch && width > 900, kind);
+        await page.screenshot(join(SHOTS, `tiles-line-${width}-${kind}.png`));
+        // The second has no reason under its arrows.
+        await page.click(line("Next"));
+        await page.waitFor(`!document.querySelector('${ARROW_UP}')?.textContent.includes("First")`);
+        assert.deepEqual([await page.evaluate(CUT), await page.evaluate(`${STANDS}.tall`)], [[], before.tall], kind);
+
+        // Two windows, one above the other where the screen is narrow. The letter's page offers fewer actions than
+        // the todo's, and Home over the windows offers none.
+        await page.viewport(width, width > 900 ? height : 1400);
+        await open("/todos/0", page);
+        await page.evaluate(`[...document.querySelectorAll(".prosopon-tile a")].find((a) => a.textContent.startsWith("The mail it came from")).click(); true`);
+        await page.waitFor(`document.querySelector('${line("Done")}') === null && document.querySelectorAll("#view > .prosopon-tile").length === 2`);
+        await page.still();
+        await frame(page);
+        const edges = await page.evaluate<unknown[]>(EDGES);
+        await page.click("#view > .prosopon-tile h1");
+        await page.waitFor(`document.querySelector('${line("Done")}') !== null`);
+        await page.still();
+        await frame(page);
+        assert.deepEqual(await page.evaluate(EDGES), edges, kind);
+        if (width < 900) {
+          await page.click(`#bar button[aria-label="Home"]`);
+          await page.waitFor(`document.querySelector("#bar [data-over]") !== null`);
+          assert.equal(await page.evaluate(`${STANDS.replace('row.querySelector(".prosopon-key")', "row")}.tall`), before.tall, kind);
+        }
+      } finally {
+        await page.touchscreen(false);
+      }
+    }
+    await app.page.viewport(...WIDE);
+  });
+}
 
 // A button that a scene puts at the head of the page `from`, which leads to `to` at its click, by the same `lead` as a page's `Place.go`.
 const leadingButton = (from: string, title: string, to: string): Promise<unknown> =>

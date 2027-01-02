@@ -73,18 +73,19 @@ impl Verb {
     }
 }
 
-/// Whether an action can be done now.
+/// Whether an action can be done now. `At` is what the host tells of the instant of a press: a page has the browser's
+/// [`Moment`], and a program that is told none has `()`.
 #[derive(Clone, Debug)]
-pub enum Can<M> {
+pub enum Can<M, At = Moment> {
     /// It can, and this makes its message of the instant of the press.
-    Now(Handler<Moment, M>),
+    Now(Handler<At, M>),
     /// It cannot, in words that a person reads.
     Not(String),
     /// A second key says which.
-    Then(Offers<M>),
+    Then(Offers<M, At>),
 }
 
-impl<M: Clone + 'static> Can<M> {
+impl<M: Clone + 'static, At: 'static> Can<M, At> {
     #[must_use]
     pub fn now(m: M) -> Self {
         Can::Now(always(m))
@@ -92,64 +93,67 @@ impl<M: Clone + 'static> Can<M> {
 }
 
 /// Makes `m`, whatever the instant.
-fn always<M: Clone + 'static>(m: M) -> Handler<Moment, M> {
-    Handler::new((), |(), at| at).map(move |_: Moment| m.clone())
+fn always<At: 'static, M: Clone + 'static>(m: M) -> Handler<At, M> {
+    Handler::new((), |(), at| at).map(move |_: At| m.clone())
 }
 
-impl<M> Can<M> {
+impl<M, At> Can<M, At> {
     #[must_use]
     pub fn not(why: impl Into<String>) -> Self {
         Can::Not(why.into())
     }
 }
 
-impl<M: Clone + 'static> From<Result<M, String>> for Can<M> {
+impl<M: Clone + 'static, At: 'static> From<Result<M, String>> for Can<M, At> {
     fn from(can: Result<M, String>) -> Self {
         can.map_or_else(Can::Not, Can::now)
     }
 }
 
-impl<M> From<Offers<M>> for Can<M> {
-    fn from(then: Offers<M>) -> Self {
+impl<M, At> From<Offers<M, At>> for Can<M, At> {
+    fn from(then: Offers<M, At>) -> Self {
         Can::Then(then)
     }
 }
 
 #[derive(Clone, Debug)]
-struct Offer<M> {
+struct Offer<M, At = Moment> {
     verb: Verb,
     /// The keys of `verb` that no nearer action has.
     keys: Vec<Stroke>,
-    can: Can<M>,
+    can: Can<M, At>,
 }
 
 /// What can be done here, the nearest first. A key stands at one action of it at most. [`offers!`](crate::offers!)
 /// writes one.
+///
+/// A list means what each key does: [`Offers::answer`] reads it. A page's [`Keys`] reads it the same way, and adds
+/// what only a page has: a second key that is waited for, a key that is held, the sheet, and single letters turned off.
 #[derive(Clone, Debug)]
-pub struct Offers<M>(Vec<Offer<M>>);
+pub struct Offers<M, At = Moment>(Vec<Offer<M, At>>);
 
 /// One action as a palette, a menu or the sheet of keys shows it.
 #[derive(Debug)]
-pub struct Row<'a, M> {
+pub struct Row<'a, M, At = Moment> {
     /// Its words, after those of the action that its first key stands at: "Go to Inbox".
     pub words: String,
     /// Each way to press it: one key, or the keys to press one after another.
     pub keys: Vec<Vec<Stroke>>,
     /// What makes its message, or why it cannot be done now.
-    pub can: Result<&'a Handler<Moment, M>, &'a str>,
+    pub can: Result<&'a Handler<At, M>, &'a str>,
 }
 
-impl<M> Default for Offers<M> {
+impl<M, At> Default for Offers<M, At> {
     fn default() -> Self {
         Self(Vec::new())
     }
 }
 
-impl<M> Offers<M> {
+impl<M, At> Offers<M, At> {
     /// What [`offers!`](crate::offers!) calls once it has checked the keys.
     #[doc(hidden)]
     #[must_use]
-    pub fn checked(offers: Vec<(Verb, Can<M>)>) -> Self {
+    pub fn checked(offers: Vec<(Verb, Can<M, At>)>) -> Self {
         let offer = |(verb, can): (Verb, _)| Offer {
             verb,
             keys: verb.keys.to_vec(),
@@ -164,19 +168,38 @@ impl<M> Offers<M> {
     pub fn then(mut self, outer: Self) -> Self {
         for mut offer in outer.0 {
             if self.at(offer.verb).is_none() {
-                offer.keys.retain(|&key| self.on(key).is_none());
+                offer.keys.retain(|&key| self.answer(key).is_none());
                 self.0.push(offer);
             }
         }
         self
     }
 
-    fn at(&self, verb: Verb) -> Option<&Offer<M>> {
+    fn at(&self, verb: Verb) -> Option<&Offer<M, At>> {
         self.0.iter().find(|offer| offer.verb == verb)
     }
 
-    fn on(&self, key: Stroke) -> Option<&Offer<M>> {
-        self.0.iter().find(|offer| offer.keys.contains(&key))
+    /// The action that `key` stands at, and whether it can be done now, or the list that a next key chooses from;
+    /// `None` where nothing answers this key. It is the whole meaning of a list to a program that hears keys itself:
+    /// it makes no page, keeps nothing between keys, and asks the list of a [`Can::Then`] for the next one. A chord that
+    /// the second list lacks is no second key: a page asks the first list for it.
+    ///
+    /// ```
+    /// use components::{Can, Offers, Verb, offers};
+    /// use viewtree::Stroke::{Char, Escape};
+    ///
+    /// let keys: Offers<&str, ()> = offers![Verb::CLOSE => Can::now("quit"), Verb::UNDO => Can::not("Nothing to undo")];
+    /// match keys.answer(Escape) {
+    ///     Some((_, Can::Now(does))) => assert_eq!(does.call(()), "quit"),
+    ///     other => panic!("{other:?}"),
+    /// }
+    /// assert!(matches!(keys.answer(Char('u')), Some((Verb::UNDO, Can::Not(_)))));
+    /// assert!(keys.answer(Char('x')).is_none());
+    /// ```
+    #[must_use]
+    pub fn answer(&self, key: Stroke) -> Option<(Verb, &Can<M, At>)> {
+        let offer = self.0.iter().find(|offer| offer.keys.contains(&key))?;
+        Some((offer.verb, &offer.can))
     }
 
     /// The same actions without these keys, which the page leaves to the browser: the arrows of a page that they scroll.
@@ -200,13 +223,13 @@ impl<M> Offers<M> {
         self
     }
 
-    fn rows(&self) -> Vec<Row<'_, M>> {
+    fn rows(&self) -> Vec<Row<'_, M, At>> {
         self.0.iter().flat_map(Offer::rows).collect()
     }
 }
 
-impl<M> Offer<M> {
-    fn rows(&self) -> Vec<Row<'_, M>> {
+impl<M, At> Offer<M, At> {
+    fn rows(&self) -> Vec<Row<'_, M, At>> {
         let row = |can| Row {
             words: self.verb.says.to_owned(),
             keys: self.keys.iter().map(|&key| vec![key]).collect(),
@@ -235,10 +258,10 @@ impl<M> Offer<M> {
     }
 }
 
-impl<M: 'static> Offers<M> {
+impl<M: 'static, At: 'static> Offers<M, At> {
     /// The same actions, each message told as `f` of it: a part's list in the page around the part.
     #[must_use]
-    pub fn map<N: 'static>(self, f: impl Fn(M) -> N + Clone + 'static) -> Offers<N> {
+    pub fn map<N: 'static>(self, f: impl Fn(M) -> N + Clone + 'static) -> Offers<N, At> {
         self.told(&[], move |_, m| f(m))
     }
 
@@ -247,8 +270,8 @@ impl<M: 'static> Offers<M> {
         self,
         path: &[Verb],
         f: impl Fn(&[Verb], M) -> N + Clone + 'static,
-    ) -> Offers<N> {
-        let offer = |offer: Offer<M>| {
+    ) -> Offers<N, At> {
+        let offer = |offer: Offer<M, At>| {
             let to = [path, &[offer.verb]].concat();
             let f = f.clone();
             Offer {
@@ -269,27 +292,27 @@ impl<M: 'static> Offers<M> {
 /// the list that its second key chooses from.
 ///
 /// ```
-/// use components::{Can, Verb, offers};
+/// use components::{Can, Offers, Verb, offers};
 /// use viewtree::Stroke::Char;
 /// const GO_TO: Verb = Verb::new("Go to", &[Char('g')]);
 /// const INBOX: Verb = Verb::new("Inbox", &[Char('i')]);
-/// let here = offers![Verb::NEXT => Can::now("next"), GO_TO => offers![INBOX => Can::now("inbox")]];
+/// let here: Offers<&str> = offers![Verb::NEXT => Can::now("next"), GO_TO => offers![INBOX => Can::now("inbox")]];
 /// ```
 ///
 /// One key at two actions does not compile, and neither does a key that no keyboard sends in that form:
 ///
 /// ```compile_fail
-/// use components::{Can, Verb, offers};
+/// use components::{Can, Offers, Verb, offers};
 /// use viewtree::Stroke::Char;
 /// const JUMP: Verb = Verb::new("Jump", &[Char('j')]);
-/// let twice = offers![Verb::NEXT => Can::now(1), JUMP => Can::now(2)];
+/// let twice: Offers<u32> = offers![Verb::NEXT => Can::now(1), JUMP => Can::now(2)];
 /// ```
 ///
 /// ```compile_fail
-/// use components::{Can, Verb, offers};
+/// use components::{Can, Offers, Verb, offers};
 /// use viewtree::Stroke::Ctrl;
 /// const KEEP: Verb = Verb::new("Keep", &[Ctrl('S')]); // `Ctrl('s')`
-/// let capital = offers![KEEP => Can::now(1)];
+/// let capital: Offers<u32> = offers![KEEP => Can::now(1)];
 /// ```
 #[macro_export]
 macro_rules! offers {
@@ -595,7 +618,10 @@ impl<M: Clone + 'static> Keys<M> {
     #[must_use]
     pub fn presses(&self, el: El<M>, verb: Verb) -> El<M> {
         match self.offers.at(verb) {
-            Some(offer) => el.on(Listener::Press(When::Release, self.does(&[], offer))),
+            Some(offer) => el.on(Listener::Press(
+                When::Release,
+                self.does(&[], verb, &offer.can),
+            )),
             None => el,
         }
     }
@@ -749,24 +775,24 @@ impl<M: Clone + 'static> Keys<M> {
                     return None;
                 };
                 let (&verb, before) = path.split_last()?;
-                let offer = self.under(before)?.on(stroke)?;
-                (offer.verb == verb && verb.held == Held::GoesOn)
-                    .then(|| self.does(before, offer).call(at))
+                let (heard, can) = self.under(before)?.answer(stroke)?;
+                (heard == verb && verb.held == Held::GoesOn)
+                    .then(|| self.does(before, verb, can).call(at))
             }
             Beat::First if self.keyboard.now == Now::Help => {
-                let help = |offer: &Offer<M>| offer.verb == Verb::HELP;
-                (stroke == Stroke::Escape || self.offers.on(stroke).is_some_and(help))
+                let help = |(verb, _)| verb == Verb::HELP;
+                (stroke == Stroke::Escape || self.offers.answer(stroke).is_some_and(help))
                     .then(|| self.turned(Now::REST))
             }
             Beat::First => {
                 let Here { path, offers } = self.here();
-                match (offers.on(stroke), path, stroke) {
-                    (Some(offer), _, _) => Some(self.does(path, offer).call(at)),
+                match (offers.answer(stroke), path, stroke) {
+                    (Some((verb, can)), _, _) => Some(self.does(path, verb, can).call(at)),
                     (None, [], _) => None,
                     // A chord is no second key: it is the page's own, or the browser's.
                     (None, _, Stroke::Ctrl(_)) => {
-                        let offer = self.offers.on(stroke)?;
-                        Some(self.does(&[], offer).call(at))
+                        let (verb, can) = self.offers.answer(stroke)?;
+                        Some(self.does(&[], verb, can).call(at))
                     }
                     (None, _, _) => Some(self.turned(Now::REST)),
                 }
@@ -774,13 +800,13 @@ impl<M: Clone + 'static> Keys<M> {
         }
     }
 
-    /// What a press of `offer`, in the list that `path` leads to, makes, by its key and by its button alike.
-    fn does(&self, path: &[Verb], offer: &Offer<M>) -> Handler<Moment, M> {
-        match &offer.can {
+    /// What a press of `verb`, in the list that `path` leads to, makes, by its key and by its button alike.
+    fn does(&self, path: &[Verb], verb: Verb, can: &Can<M>) -> Handler<Moment, M> {
+        match can {
             Can::Now(does) => does.clone(),
-            Can::Then(_) => always(self.turned(Now::After([path, &[offer.verb]].concat()))),
+            Can::Then(_) => always(self.turned(Now::After([path, &[verb]].concat()))),
             Can::Not(why) => {
-                let words = format!("{}: {why}", offer.verb.says);
+                let words = format!("{}: {why}", verb.says);
                 let nth = match self.keyboard.now {
                     Now::Refused { nth, .. } => nth.wrapping_add(1),
                     Now::After(_) | Now::Did(_) | Now::Help => 0,
@@ -804,7 +830,7 @@ impl<M: Clone + 'static> Keys<M> {
         match &offer.can {
             Can::Not(why) => crate::button_unavailable(shows, why.as_str()),
             Can::Now(_) | Can::Then(_) => {
-                let go = Go::Press(when, self.does(path, offer));
+                let go = Go::Press(when, self.does(path, offer.verb, &offer.can));
                 Tone::Quiet.tap(&shows.into(), go, |e| e.shortcuts(&offer.keys))
             }
         }

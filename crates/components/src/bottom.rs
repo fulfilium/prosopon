@@ -40,8 +40,8 @@ const PLACED: [Verb; 7] = [
 ];
 
 /// One row, always there and of one height: `‹`, ↑, ↓, the place in the list, the name, the actions of the page, Take out
-/// and Fill. Each is there while the page offers it. Where the row is short of room the name goes first, then the place in
-/// the list, and then the row scrolls.
+/// and Fill. Each is there while the page offers it. Where the row is short of room the keys go first, then the name and
+/// the place in the list, and then the row scrolls.
 ///
 /// The arrows keep their width when they cannot be used, so a finger that presses ↓ again finds ↓.
 ///
