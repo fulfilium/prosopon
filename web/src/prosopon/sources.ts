@@ -148,23 +148,33 @@ export namespace sources {
     return stop
   }
 
+  // What the server's answer says.
+  const answered = async (response: Response, ask: Handle): Promise<Stored> => {
+    if (!effects.reached(response.status)) return { type: "Unreached", ask }
+    if (!response.ok) {
+      const said = (await response.text()).trim()
+      return { type: "Refused", ask, words: said === "" ? `${response.status} ${response.statusText}`.trim() : said }
+    }
+    return { type: "Stored", ask, body: new Uint8Array(await response.arrayBuffer()), at: Date.now(), whose: "Outside" }
+  }
+
   // A conversation with a server: `request` is made, its answer told, and made again a while after each answer, which is how
-  // the page hears what another device wrote. A server's answer may hold what others wrote, so it is told as theirs. A source that is stopped before its answer tells nothing.
+  // the page hears what another device wrote. A server's answer may hold what others wrote, so it is told as theirs. A source that is stopped tells nothing and asks nothing.
   const converse = (request: (signal: AbortSignal) => Promise<Response>, ask: Handle, send: (input: Stored) => void): (() => void) => {
     const stop = new AbortController()
     let rested = (): void => {}
+    // The next asking is set before the word is told: the word may end the source, which cancels it.
+    const tell = (word: Stored): void => {
+      if (stop.signal.aborted) return
+      rested()
+      if (word.type === "Stored") rested = later(once)
+      send(word)
+    }
     const once = (): void => {
       request(stop.signal)
-        .then(async response => {
-          if (!effects.reached(response.status)) return send({ type: "Unreached", ask })
-          if (!response.ok) {
-            const said = (await response.text()).trim()
-            return send({ type: "Refused", ask, words: said === "" ? `${response.status} ${response.statusText}`.trim() : said })
-          }
-          send({ type: "Stored", ask, body: new Uint8Array(await response.arrayBuffer()), at: Date.now(), whose: "Outside" })
-          rested = later(once)
-        })
-        .catch(() => stop.signal.aborted || send({ type: "Unreached", ask }))
+        .then(response => answered(response, ask))
+        .then(tell)
+        .catch(() => tell({ type: "Unreached", ask }))
     }
     once()
     return () => (stop.abort(), rested())
