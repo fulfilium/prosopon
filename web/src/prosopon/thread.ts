@@ -111,6 +111,8 @@ export namespace thread {
       return begins
     }
 
+    // The thread holds a letter until it has something for it (`prosopon_store::keeper`), yet its line rests. An answer
+    // that leaves the page's letter as it was is given again to the same letter at once, so no rest would spin.
     return sources.over((body, signal) =>
       new Promise((answer, fail) => {
         const letter = ++letters
