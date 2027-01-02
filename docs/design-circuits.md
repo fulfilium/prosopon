@@ -545,6 +545,12 @@ off, and then their films are let go. `web/src/prosopon/held.ts` does this for a
 at once, and those of the place just left always are; a film that was let go starts from its beginning, as on a first visit.
 Two films of one source at one place may come back each with the other's time. In a frame with an origin of its own
 (`sandbox` without `allow-same-origin`) the browser names no place, and there every film starts from its beginning.
+What a person does to a film is part of its past: where it stands, whether it goes, and how fast. Its meaning is a function
+from time to picture, and the place a value: the browser's `video` is the clock that moves it, stopping holds it and a
+finger on the line sets it. So `web/src/prosopon/film.ts` has no clock of its own: the knob stands at the `video`'s
+time, or at the place a finger asked for while the browser looks for its picture. A program hears none of this. One that must, such as a page that opens a film at a moment, would
+need the place in its state, and no page does yet.
+
 The library draws `film` in every mount, so a page names nothing for it, and the door's `owns` says which films are the
 application's. `?page=films` of the example has two.
 

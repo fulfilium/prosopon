@@ -3656,14 +3656,29 @@ body {
   height: 100%;
 }
 
-/* A film (`film`) has its shape before it loads, and all that `web/src/prosopon/film.ts` puts in the box lies in that
- * shape, so nothing it says moves the page. */
+/* A film (`film`): its picture, which has its shape before it loads, and under it the strip that moves through it. What
+ * `web/src/prosopon/film.ts` puts in the box lies in these two rows, so nothing it says moves the page. */
 .film {
   position: relative;
+  container-type: inline-size;
   width: 100%;
+  padding: 0;
+  color: var(--ink);
+}
+
+.film::before {
+  content: "";
+  display: block;
   aspect-ratio: var(--shape);
-  overflow: hidden;
+  margin-block-end: var(--tap);
   background: var(--fill);
+}
+
+/* The picture is round where the place of the film is, at its upper end. */
+.film::before,
+.film-picture {
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
 }
 
 /* A film's own edge divides it from the rows beside it. */
@@ -3672,21 +3687,103 @@ body {
   content: none;
 }
 
-.film :is(video, canvas) {
+.film-box {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) var(--tap);
+  border-radius: inherit;
+}
+
+.film-picture {
+  position: relative;
+  overflow: hidden;
+  touch-action: manipulation; /* Two quick taps are two, and not a zoom. */
+  cursor: pointer;
+}
+
+.film-picture > * {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  outline: 0;
+}
+
+.film-strip {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+
+/* Quieter than a slider of a form, because it moves while nobody touches it. */
+.film-strip > .slide {
+  --knob: 1rem;
+  --knob-ink: var(--note);
+  flex: 1;
 }
 
 .film-press {
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  width: fit-content;
-  height: fit-content;
-  background: var(--raised);
+  flex: none;
+  display: grid;
+  place-content: center;
+  box-sizing: border-box;
+  min-width: var(--tap);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-control);
+  background: none;
+  color: var(--note);
+  font: var(--t-note);
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.film-press[aria-pressed="true"] {
+  background: var(--fill);
+  color: var(--ink);
+  font: var(--t-strong);
+}
+
+.film-press > svg {
+  width: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* In a narrow place, as in a list on a phone, the line keeps its length, and what looks closely waits for the whole
+   screen. A slow film says that it is. */
+@container (width < 24rem) {
+  .film-box:not(:fullscreen, :popover-open) .film-closely:not([aria-pressed="true"]) {
+    display: none;
+  }
+}
+
+/* On the whole screen nothing of the picture is cut. */
+.film-box:fullscreen,
+.film-box:popover-open {
+  position: fixed;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  border: 0;
+  border-radius: 0;
+  background: var(--ground);
+  color: var(--ink);
+  touch-action: pinch-zoom; /* The page under it does not scroll. */
+}
+
+.film-box:is(:fullscreen, :popover-open) .film-picture > * {
+  object-fit: contain;
 }
 
 .film-refused {
@@ -3697,6 +3794,8 @@ body {
   margin: 0;
   padding: var(--s-with);
   overflow: auto;
+  border-radius: inherit;
+  background: var(--fill);
   color: var(--note);
   text-align: center;
   text-wrap: balance;

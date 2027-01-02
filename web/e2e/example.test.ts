@@ -764,21 +764,176 @@ app.scene("a place that can no longer be gone back to holds no film", async () =
   assert.deepEqual(await app.page.evaluate(`[kept.hasAttribute("src"), kept.networkState]`), [false, 0], "it holds nothing");
 });
 
-app.scene("for a person who asked for less motion a film stands at its first picture until it is pressed", async () => {
+// What the first film is: whether it stands, its time in hundredths, what its first press says, and its knob's.
+const first = `(() => {
+  const film = document.querySelector("prosopon-film");
+  const [video, slider] = [film.querySelector("video"), film.querySelector("input")];
+  const hundredths = (time) => Math.round(time * 100);
+  return { stands: video.paused, at: hundredths(video.currentTime), press: film.querySelector("button").ariaLabel, knob: hundredths(slider.valueAsNumber) };
+})()`;
+// The number of the picture on the screen, of 30 a second, once nothing is on its way.
+const pictures = `(async () => {
+  const video = document.querySelector("video");
+  const frame = () => new Promise(requestAnimationFrame);
+  let last = -1, same = 0;
+  while (same < 12) { await frame(); same = !video.seeking && video.currentTime === last ? same + 1 : 0; last = video.currentTime; }
+  return Math.floor(last * 30 + 0.01);
+})()`;
+type First = { stands: boolean; at: number; press: string; knob: number };
+const filmIs = (): Promise<First> => app.page.evaluate<First>(first);
+const middle = (selector: string): Promise<[number, number]> =>
+  app.page.evaluate(`(({ x, y, width, height }) => [x + width / 2, y + height / 2])(document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect())`);
+
+const tapPicture = async (): Promise<void> => app.page.drag([await middle("video")], "Finger");
+
+app.scene("a tap on the picture stops a film and another lets it go on, and it opens nothing", async () => {
+  await openFilms("no-preference");
+  await app.page.waitFor(`${loaded} && ${times}[0] > 0.3`);
+  const place = await app.page.evaluate(boxes);
+  await tapPicture();
+  const stood = await filmIs();
+  assert.equal(stood.stands, true);
+  assert.equal(stood.press, "Play");
+  await app.page.evaluate(`new Promise((done) => setTimeout(done, 400))`);
+  assert.deepEqual(await filmIs(), stood, "a stopped film shows one picture");
+  assert.equal(await app.page.evaluate(`${videos}[1].paused`), false, "the other goes on");
+  await app.page.screenshot(join(SHOTS, "film-4-stopped.png"));
+  await tapPicture();
+  await app.page.waitFor(`${times}[0] > ${stood.at / 100 + 0.2}`);
+  assert.equal((await filmIs()).press, "Stop");
+  assert.deepEqual([await app.page.evaluate(`location.hash`), await app.page.evaluate(boxes)], ["", place], "nothing moved");
+});
+
+app.scene("a finger on the line moves through a film, and the film stays where it let go", async () => {
+  await openFilms("no-preference");
+  await app.page.waitFor(`${loaded} && ${times}[0] > 0.3`);
+  const line = ".prosopon-film .prosopon-slide";
+  const [x, y] = await middle(line);
+  const knob = await app.page.evaluate<number>(`(({ x, width }) => x + 22 + (width - 44) * document.querySelector("video").currentTime / 8)(document.querySelector("${line}").getBoundingClientRect())`);
+  await app.page.pointer("Down", [knob, y], "Finger");
+  await app.page.pointer("Move", [(knob + x) / 2, y], "Finger");
+  await app.page.pointer("Move", [x, y], "Finger");
+  await app.page.waitFor(`document.querySelector("video").currentTime > 3.3`);
+  const held = await filmIs();
+  assert.equal(held.stands, true, "it stands under the finger");
+  await app.page.pointer("Up", [x, y], "Finger");
+  const after = await app.page.evaluate<number>(pictures);
+  const left = await filmIs();
+  assert.equal(left.stands, true);
+  assert.equal(left.at, left.knob, "the knob is where the film is");
+  assert.ok(Math.abs(left.at - 400) < 40, `the middle of the line is the middle of the film, not ${left.at}`);
+  await app.page.evaluate(`new Promise((done) => setTimeout(done, 300))`);
+  assert.equal(await app.page.evaluate(pictures), after, "it stays");
+  await app.page.screenshot(join(SHOTS, "film-6-moved.png"));
+
+  // A finger that lands on the line to scroll the page moves nothing, and a film that went goes on.
+  await tapPicture();
+  await app.page.waitFor(`!document.querySelector("video").paused`);
+  await app.page.touch("Start", [[1, x + 60, y]]);
+  for (let n = 1; n < 8; n++) await app.page.touch("Move", [[1, x + 60, y - 8 * n]]);
+  await app.page.touch("End", []);
+  await app.page.waitFor(`scrollY > 0 && !document.querySelector("video").paused`);
+  const on = await filmIs();
+  assert.ok(on.at < 560, `it is not at the finger, but at ${on.at}`);
+
+  // Past both ends.
+  for (const [to, end] of [[2000, 800], [-2000, 0]] as const) {
+    await app.page.evaluate(`((e) => { e.value = ${to}; e.dispatchEvent(new Event("input", { bubbles: true })) })(document.querySelector("${line}"))`);
+    await app.page.evaluate(pictures);
+    assert.ok(Math.abs((await filmIs()).at - end) < 2, `it stands at the end, ${end}`);
+  }
+});
+
+app.scene("a film goes one picture on and one back, by its presses and by the arrows they show", async () => {
+  await app.page.viewport(...WIDE);
+  await openFilms("no-preference");
+  await app.page.waitFor(`${loaded} && ${times}[0] > 1`);
+  const press = (says: string): Promise<void> => app.page.click(`[aria-label="${says}"]`);
+  await press("One picture forward");
+  const at = await app.page.evaluate<number>(pictures);
+  assert.equal((await filmIs()).stands, true, "a step stops it");
+  const ways: readonly [() => Promise<void>, number][] = [
+    [() => press("One picture forward"), 1],
+    [() => press("One picture back"), 0],
+    [() => press("One picture back"), -1],
+    [() => app.page.press("ArrowRight"), 0],
+    [() => app.page.press("ArrowLeft"), -1],
+    [async () => { for (let n = 0; n < 5; n++) await app.page.press("ArrowRight"); }, 4],
+  ];
+  for (const [move, by] of ways) {
+    await move();
+    assert.equal(await app.page.evaluate(pictures), at + by);
+  }
+  // The line's own keys are the same.
+  await app.page.evaluate(`document.querySelector(".prosopon-film .prosopon-slide").focus()`);
+  await app.page.press("ArrowRight");
+  assert.equal(await app.page.evaluate(pictures), at + 5);
+  await app.page.press(" ");
+  await app.page.waitFor(`!document.querySelector("video").paused`);
+  await app.page.press(" ");
+  assert.equal((await filmIs()).stands, true, "Space stops it and lets it go");
+  // Out of the film the keys are the page's.
+  const stood = await filmIs();
+  await app.page.evaluate(`document.activeElement.blur()`);
+  await app.page.press("ArrowRight");
+  await app.page.evaluate(pictures);
+  assert.deepEqual(await filmIs(), stood);
+  await app.page.viewport(...PHONE);
+});
+
+app.scene("a film fills the screen, where it can go slowly, and is stopped and slow when the person comes back to it", async () => {
+  await openFilms("no-preference");
+  await app.page.waitFor(`${loaded} && ${times}[0] > 0.5`);
+  const shows = `getComputedStyle(document.querySelector("[aria-label='Slow']")).display !== "none"`;
+  assert.equal(await app.page.evaluate(shows), false, "in a list on a phone the line has the room");
+  await app.page.click(`[aria-label="Whole screen"]`);
+  await app.page.waitFor(`document.fullscreenElement !== null && document.querySelector("[aria-label='Leave the whole screen']") !== null`);
+  await app.page.click(`[aria-label="Slow"]`);
+  assert.equal(await app.page.evaluate(`document.querySelector("video").playbackRate`), 0.25);
+  await app.page.screenshot(join(SHOTS, "film-9-whole.png"));
+  await tapPicture();
+  await app.page.click(`[aria-label="Leave the whole screen"]`);
+  await app.page.waitFor(`document.fullscreenElement === null`);
+  assert.equal(await app.page.evaluate(shows), true, "a slow film says so");
+  const left = await filmIs();
+  assert.equal(left.stands, true);
+
+  await app.page.evaluate(moves(`document.querySelector("a[href='#tide']").click()`));
+  await app.page.waitFor(`${videos}.length === 1`);
+  await app.page.evaluate(moves(`history.back()`));
+  await app.page.evaluate(pictures);
+  assert.deepEqual(await filmIs(), left, "it stands where it stood");
+  assert.equal(await app.page.evaluate(`document.querySelector("video").playbackRate`), 0.25);
+});
+
+app.scene("where the browser gives no part of a page the screen, a film fills the window", async () => {
+  await openFilms("no-preference");
+  await app.page.waitFor(loaded);
+  const place = await app.page.evaluate(boxes);
+  await app.page.evaluate(`Object.defineProperty(document, "fullscreenEnabled", { value: false }) && 0`);
+  const room = `(({ x, y, width, height }) => [x, y, width, height])(document.querySelector("prosopon-film").getBoundingClientRect())`;
+  const [inPage, window] = [await app.page.evaluate(room), await app.page.evaluate(`[0, 0, innerWidth, innerHeight]`)];
+  for (const leave of [() => app.page.click(`[aria-label="Leave the whole screen"]`), () => app.page.press("Escape")]) {
+    await app.page.click(`[aria-label="Whole screen"]`);
+    assert.deepEqual(await app.page.evaluate(room), window);
+    await leave();
+    await app.page.waitFor(`!document.querySelector("prosopon-film").hasAttribute("popover")`);
+    assert.deepEqual([await app.page.evaluate(room), await app.page.evaluate(boxes)], [inPage, place], "it is in its place again");
+  }
+});
+
+app.scene("for a person who asked for less motion a film stands at its first picture until they let it go", async () => {
   await openFilms("reduce");
   await app.page.waitFor(loaded);
   const [before, place] = [await app.page.evaluate(times), await app.page.evaluate(boxes)];
   await app.page.evaluate(`new Promise((done) => setTimeout(done, 400))`);
   assert.deepEqual(await app.page.evaluate(times), before, "both stand");
-  assert.equal(await app.page.evaluate(`document.querySelector("button.prosopon-film-press").ariaLabel`), "Play: The tide comes in");
   await app.page.screenshot(join(SHOTS, "film-3-less-motion.png"));
 
-  await app.page.click("button.prosopon-film-press");
+  await app.page.click(`[aria-label="Play"]`);
   await app.page.waitFor(`${times}[0] > 0.6`);
   assert.equal(await app.page.evaluate(`${videos}[1].paused`), true, "the other one stands still");
-  assert.equal(await app.page.evaluate(`document.querySelectorAll("button.prosopon-film-press").length`), 1, "the press is gone");
   assert.deepEqual(await app.page.evaluate(boxes), place);
-  await app.page.screenshot(join(SHOTS, "film-4-pressed.png"));
 });
 
 app.scene("a film has its shape before it loads, and one that is refused says so there", async () => {
@@ -787,7 +942,9 @@ app.scene("a film has its shape before it loads, and one that is refused says so
   await app.page.untilHeld(1);
   await app.page.waitFor(`${videos}.length === 2`);
   const shape = await app.page.evaluate<[number, number, number][]>(boxes);
-  assert.deepEqual(shape.map(([, width, height]) => Math.round((100 * width) / height)), [178, 80]);
+  const shown = await app.page.evaluate<number[]>(`[...document.querySelectorAll(".prosopon-film-picture")].map((n) => Math.round(100 * n.clientWidth / n.clientHeight))`);
+  assert.deepEqual(shown, [178, 80]);
+  assert.equal(await app.page.evaluate(`document.querySelector(".prosopon-film .prosopon-slide").disabled`), true, "there is nothing to move through yet");
   await app.page.screenshot(join(SHOTS, "film-1-before.png"));
 
   await app.page.failRequests([".mp4"]);

@@ -148,9 +148,13 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - `code(&code, words)` draws a `Code`, a text as a square of dark and light modules that a phone's camera reads, as a
   picture that `words` names. `Code::of(text)` refuses a text too long for one. It is dark on white in both themes.
 - `film(source, label, shape)` draws a short film as a part of a page: without sound, from edge to edge, by itself and again
-  at its end, in a box that has its `Shape` before it loads. `source` is a path the page's door owns. It goes on where it was
-  when the person comes back to its place. For a person who asked for less motion it stands at its first picture until they
-  press "Play", and one that cannot load says so in its box.
+  at its end. Its picture has its `Shape` before it loads, and under it is a strip as high as a tap. `source` is a path the
+  page's door owns. A tap on the picture stops the film and lets it go on. The strip has the same press, a line over the
+  film's time, one picture back, one on, "Slow", which is a quarter of the speed, and the whole screen; nothing ever covers
+  the picture. A film narrower than 24rem, as in a list on a phone, has the steps and "Slow" only on the whole screen, and
+  "Slow" also while it is slow. With the focus in the film, Space stops it and the arrows go one picture back and on. It is
+  as the person left it when they come back to its place. For a person who asked for less motion it starts stopped, and one
+  that cannot load says so in its box.
 - `field(&field, act)` draws a `Field` and turns what the control hears, `Heard` or `Typed` by its kind, into the caller's
   message with `act`. `entry(&field, act, remove)` is one of several that the person can take away, with the button beside it.
 - `Settle` moves a `Share` to a new one over a time, as a circuit on the event clock that hears each frame. `shown(at)` of its
