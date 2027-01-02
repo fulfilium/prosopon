@@ -326,7 +326,7 @@ That is the price of §2, and it is what to look at when judging how this reads.
 
 ## 7. What was tried
 
-These are tests of `crates/circuits`, and `cargo test -p circuits` runs them. Numbers are compared bit for bit. Each law but
+These are tests of `crates/circuits`, and `cargo test -p circuits` runs them. Numbers are compared bit for bit, but one NaN for all. Each law but
 those of the hammer and of the compiler is tested over two sets: the numbers of §5, and texts, with `after`, which puts one
 text after another, `joined`, which does so with all places, and `empty`, which gives a truth. A text is not a number, Rust
 does not copy it by itself, and `after` hears the order of its parts. The second set is a file of the tests and three lines

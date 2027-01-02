@@ -57,9 +57,14 @@ jobs:
               cargo clippy --workspace --all-targets --features typeset/pixels,typeset/pdf -- -D warnings
               # The browser half of the one worked page that no flake build compiles for the browser.
               cargo check --target wasm32-unknown-unknown -p components --example shared_list
+          # The laws of `circuits` take as long as the other crates' tests together, and cargo runs one test program after
+          # another. The two parts are the workspace: a new crate falls under the first.
           - &tests
             name: rust tests
-            run: cargo test --workspace --features typeset/pixels,typeset/pdf
+            run: cargo test --workspace --exclude circuits --features typeset/pixels,typeset/pdf
+          - &circuits
+            name: rust tests of circuits
+            run: cargo test -p circuits
           # The flake's checks (the catalogue builds, so its rules hold), and the TypeScript over the types the pages are built with.
           - &flake
             name: flake checks and typescript
@@ -171,7 +176,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [ *clippy, *tests, *flake ]
+        include: [ *clippy, *tests, *circuits, *flake ]
     steps: *steps
 
   # The README's first command on a machine with Nix and nothing of ours: no restored cache, and no dev shell, which
@@ -190,7 +195,7 @@ jobs:
           grep -q "Add another" crates/prosopon-counter/src/lib.rs
           echo "measure quickstart_edit_seconds $(scripts/served.sh counter_bg.wasm .#prosopon-counter)"
 
-  # The merge gate reads this name. It does not run on a draft, whose three parts are its answer.
+  # The merge gate reads this name. It does not run on a draft, whose four parts are its answer.
   check:
     needs: [part, quickstart]
     if: ${{ !cancelled() && !github.event.pull_request.draft }}
