@@ -419,12 +419,13 @@ fn wide() -> Spans<96, 32> {
     Spans::new("key", [3; 32]).expect("ninety-six places")
 }
 
-/// Runs a circuit and its module side by side, and gives the bits of what both gave at each tick.
-fn bits_of<F>(
+/// Runs a circuit and its module side by side, and gives what both gave at each tick, compared as the other laws
+/// compare numbers: bit for bit, but one NaN for all, as neither Rust nor WebAssembly says which NaN an operation gives.
+fn gave_by_both<F>(
     circuit: &Circuit<Numbers, F>,
     given: &[Owned],
-    bits: impl Fn(F::Output) -> Vec<u32>,
-) -> Result<Vec<Vec<u32>>, TestCaseError>
+    numbers: impl Fn(F::Output) -> Vec<f32>,
+) -> Result<Vec<Vec<Told>>, TestCaseError>
 where
     F: Face<Numbers, grow::Sound, Only, Input = Owned>,
 {
@@ -432,6 +433,12 @@ where
     let (mut run, mut plays) = (circuit.start(), Plays::new(&compiled));
     let mut sound = Runner::new(grow::Sound);
     let mut gave = vec![];
+    let told = |numbers: Vec<f32>| {
+        numbers
+            .iter()
+            .map(Drawn::<Numbers>::told)
+            .collect::<Vec<_>>()
+    };
     // Blocks of several ticks, so that a loop finds what an earlier tick of the block left.
     for block in given.chunks(3) {
         let clock = &compiled.clocks[0];
@@ -441,8 +448,8 @@ where
         }
         let out = plays.block(0, &bytes, block.len());
         for (input, record) in block.iter().zip(out.chunks(clock.outputs.size)) {
-            let read = bits(compiled.read::<grow::Sound, Only>(record));
-            let ran = bits(run.step(sound.tick(), *input));
+            let read = told(numbers(compiled.read::<grow::Sound, Only>(record)));
+            let ran = told(numbers(run.step(sound.tick(), *input)));
             prop_assert_eq!(&read, &ran);
             gave.push(ran);
         }
@@ -528,16 +535,16 @@ fn a_sum_of_chosen_places_is_the_choice_of_the_sum() {
     let given = prop::collection::vec((row(), truths(), truths(), any::<bool>()), 1..12);
     TestRunner::new(ProptestConfig::with_cases(100))
         .run(&given, |given| {
-            let four = |four: [f32; 4]| four.map(f32::to_bits).to_vec();
-            let sums = bits_of(&places, &given, |(nested, (plus, kept), (whole, later))| {
+            let four = |four: [f32; 4]| four.to_vec();
+            let sums = gave_by_both(&places, &given, |(nested, (plus, kept), (whole, later))| {
                 let (nested, sum) = nested;
                 let mut all = four(sum);
-                all.extend(nested.map(f32::to_bits));
+                all.extend(nested);
                 all.extend([plus, kept, whole].into_iter().flat_map(four));
-                all.extend(later.map(f32::to_bits));
+                all.extend(later);
                 all
             })?;
-            let chosen = bits_of(&owners, &given, four)?;
+            let chosen = gave_by_both(&owners, &given, four)?;
             for (sums, chosen) in sums.iter().zip(&chosen) {
                 prop_assert_eq!(&sums[..4], &chosen[..]);
             }
