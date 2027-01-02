@@ -1,31 +1,38 @@
 # A page asks early for the typefaces of its look, so that its first words can stand in them: each document at the top of
-# the built page "$1" gets a `preload` link for each font that an `@font-face` of `tokens.css` names. The links go at the
-# end of the document, where a browser takes them however the rest is written, so nothing in it is looked for.
+# the built page "$1" gets, for each `@font-face` of `tokens.css`, a `preload` link to its first `url()`.
+#
+# The links go after the document's opening: a byte order mark, space, comments, the doctype and the `html`, `head`, `meta`
+# and `base` tags. A document may have any of these or none, so nothing has to be found. The links then stand in the head,
+# where a browser holds the first paint for them.
 set -euo pipefail
 site="$1"
 
-css="$(sed -z 's#/\*[^*]*\*\+\([^/*][^*]*\*\+\)*/##g' "$site/tokens.css")"
-face='@font-face[[:space:]]*\{([^}]*)\}(.*)'
-url="url\([[:space:]]*(\"[^\"]*\"|'[^']*'|[^\"'()[:space:]]+)[[:space:]]*\)"
+stop() {
+  echo "$site/tokens.css: $1, here: ${2:0:60}" >&2
+  echo "Write each font as src: url(\"name.woff2\"), so that the pages can ask early for it." >&2
+  exit 1
+}
+
+# A CSS string is matched before a comment, so a `/*` inside one stays.
+string="\"[^\"]*\"|'[^']*'"
+css="$(sed -z -E "s#($string)|/\*[^*]*\*+([^/*][^*]*\*+)*/#\1#g" "$site/tokens.css")"
+block="^[[:space:]]*\{(($string|[^}\"'])*)\}"
+url="^url\([[:space:]]*(\"[^\"]*\"|'[^']*'|[^\"'()[:space:]]+)[[:space:]]*\)"
 amp='&amp;' quot='&quot;'
-links=()
+links=
 shopt -s nocasematch nullglob
-while [[ $css =~ $face ]]; do
-  block=${BASH_REMATCH[1]} css=${BASH_REMATCH[2]}
-  while [[ $block =~ url\((.*) ]]; do
-    block=${BASH_REMATCH[1]}
-    if ! [[ "url($block" =~ ^$url ]]; then
-      echo "$site/tokens.css: an @font-face has a url( that cannot be read, here: url(${block%%;*}" >&2
-      echo "Write it as url(\"name.woff2\"), so that the pages can ask early for that font." >&2
-      exit 1
-    fi
-    href=${BASH_REMATCH[1]#[\"\']}
-    href=${href%[\"\']}
-    href=${href//&/"$amp"}
-    links+=("<link rel=\"preload\" href=\"${href//\"/"$quot"}\" as=\"font\" crossorigin>")
-  done
+while [[ $css =~ @font-face(.*) ]]; do
+  css=${BASH_REMATCH[1]}
+  [[ $css =~ $block ]] || stop "an @font-face has a quote or a { that is not closed" "@font-face$css"
+  [[ ${BASH_REMATCH[1]} =~ url\(.* ]] || continue
+  from=${BASH_REMATCH[0]}
+  [[ $from =~ $url ]] || stop "a url( cannot be read" "$from"
+  href=${BASH_REMATCH[1]#[\"\']}
+  href=${href%[\"\']}
+  href=${href//&/"$amp"}
+  links+="<link rel=\"preload\" href=\"${href//\"/"$quot"}\" as=\"font\" crossorigin>"
 done
-((${#links[@]})) || exit 0
+[[ $links ]] || exit 0
 
 pages=("$site"/*.html)
 if ((${#pages[@]} == 0)); then
@@ -33,6 +40,12 @@ if ((${#pages[@]} == 0)); then
   echo "Put the page's HTML, such as index.html, at the top of the files that the page serves." >&2
   exit 1
 fi
+opening="^([[:space:]]+|"$'\xef\xbb\xbf'"|<!doctype[^>]*>|<!--([^-]|-[^-]|--+[^->])*--+>|<(html|head|meta|base)([[:space:]/]([^\"'>]|$string)*)?>)"
 for page in "${pages[@]}"; do
-  printf '%s\n' "${links[@]}" >>"$page"
+  IFS= read -r -d '' html <"$page" || true
+  rest=$html
+  while [[ $rest =~ $opening ]]; do rest=${rest:${#BASH_REMATCH[0]}}; done
+  # A new file, moved over the page: a page that is a link to a file elsewhere leaves that file as it is.
+  printf '%s%s%s' "${html:0:${#html}-${#rest}}" "$links" "$rest" >"$page.new"
+  mv "$page.new" "$page"
 done

@@ -362,17 +362,23 @@
           # `web/preload.sh` reads CSS, and the pages it writes to may be written in any way HTML allows.
           preload = pkgs.runCommand "pages-ask-early-for-their-typefaces" { } ''
             mkdir site
-            cp --no-preserve=mode ${./web/looks/warm/tokens.css} site/tokens.css
-            echo "<link href='./tokens.css' rel=stylesheet>" > site/quoted.html
-            echo '<LINK REL=stylesheet HREF=tokens.css>' > site/upper.html
-            echo '<title>No link</title>' > site/none.html
+            cat > site/tokens.css <<'END'
+            :root { --glob: "src/*"; } /* url(none.woff2) */
+            @font-face { font-family: "A}B"; src: url("a.woff2") format("woff2"), url(a.woff); }
+            @FONT-FACE { src: local(B), URL( 'b.woff2' ); }
+            @font-face { src: url(c.woff2) }
+            END
+            links='<link rel="preload" href="a.woff2" as="font" crossorigin><link rel="preload" href="b.woff2" as="font" crossorigin><link rel="preload" href="c.woff2" as="font" crossorigin>'
+            # Each page is what stands before the links and what stands after them.
+            page() { printf '%s%s' "$2" "$3" > site/$1.html; printf '%s%s%s' "$2" "$links" "$3" > $1.expected; }
+            page usual $'<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n' $'<link rel="stylesheet" href="tokens.css">\n'
+            page other $'<!-- a > b -->\n<!DOCTYPE HTML>\n<meta content="a>b">\n' "<LINK HREF='./tokens.css' REL=stylesheet>"
+            page bare "" $'<h1>No link</h1>\n<!-- not closed'
             bash ${./web/preload.sh} site
-            for page in site/*.html; do
-              [[ $(grep -c '^<link rel="preload" href="[a-z-]*\.woff2" as="font" crossorigin>$' $page) == 3 ]]
-            done
+            for name in usual other bare; do cmp $name.expected site/$name.html; done
             echo '@font-face { src: url("a.woff2) }' > site/tokens.css
-            ! bash ${./web/preload.sh} site 2> said
-            grep -q 'cannot be read' said
+            if bash ${./web/preload.sh} site 2> said; then exit 1; fi
+            grep -q 'site/tokens.css: an @font-face' said
             touch $out
           '';
         };
