@@ -5,7 +5,7 @@
 
 import { createServer } from "node:http"
 import { readFile } from "node:fs/promises"
-import { extname, join, normalize, resolve, sep } from "node:path"
+import { basename, extname, join, normalize, resolve, sep } from "node:path"
 
 const [dir, address = "8788"] = process.argv.slice(2)
 const listening = /^(?:(?<host>[^:[\]]+|\[[^\]]+\]):)?(?<port>\d+)$/.exec(address)?.groups
@@ -83,7 +83,9 @@ createServer(async (request, response) => {
     if (whole) return void response.writeHead(200, headers).end(body)
     if (start >= end) return void response.writeHead(416, { "content-range": `bytes */${body.length}` }).end()
     response.writeHead(206, { ...headers, "content-range": `bytes ${start}-${end - 1}/${body.length}` }).end(body.subarray(start, end))
-  } catch {
+  } catch (lost) {
+    // A page in a directory is asked for without its last `/`. The files it names are beside it, so the browser has to ask again with one.
+    if (lost.code === "EISDIR") return void response.writeHead(308, { location: `${encodeURIComponent(basename(file))}/${new URL(request.url, "http://localhost").search}` }).end()
     response.writeHead(404).end("not found")
   }
 }).listen(Number(port), host.replace(/^\[(.*)\]$/, "$1"), function () {

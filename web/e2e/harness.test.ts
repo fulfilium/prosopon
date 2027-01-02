@@ -2,7 +2,7 @@
 // server, which answers a request that is no address; and a refusal that a scene makes of another server's.
 
 import assert from "node:assert/strict";
-import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -11,6 +11,8 @@ import { serveSite, served, suite } from "../harness/harness";
 const site = mkdtempSync(join(tmpdir(), "prosopon-harness-"));
 copyFileSync("web/serve.mjs", join(site, "serve.mjs"));
 writeFileSync(join(site, "index.html"), `<!doctype html><meta charset="utf-8"><title>here</title>`);
+mkdirSync(join(site, "below"));
+writeFileSync(join(site, "below", "index.html"), `<!doctype html><meta charset="utf-8"><title>below</title>`);
 
 const address = await serveSite(site);
 const elsewhere = await serveSite(site);
@@ -22,6 +24,11 @@ scene("a request that is no address is answered, and the server goes on", async 
   assert.equal(await status("//?again"), 400);
   assert.equal(await status("/%"), 400);
   assert.equal(await status("/"), 200);
+});
+
+scene("the page of a directory opens without the last stroke of its address", async () => {
+  await page.navigate(`${address}below?a=1`, `location.pathname === "/below/"`);
+  assert.deepEqual(await page.evaluate("[document.title, location.pathname + location.search]"), ["below", "/below/?a=1"]);
 });
 
 scene("a server that is stopped leaves its port to the next one", async () => {
