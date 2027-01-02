@@ -21,7 +21,7 @@
         craneLib = crane.mkLib pkgs;
 
         # The workspace, and nothing of the page's TypeScript.
-        rustFiles = lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./crates ./scripts/wire.sh ./web/src/prosopon/tokens.css ./web/looks ];
+        rustFiles = lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./crates ./scripts/wire.sh ./web/src/prosopon/tokens.css ./web/src/prosopon/look.typ ./web/looks ];
         rustSrc = lib.fileset.toSource { root = ./.; fileset = rustFiles; };
         layersOf = import ./nix/layers.nix { inherit lib pkgs craneLib; };
         commonOf = src: {
@@ -279,7 +279,7 @@
         # checked and bundled with it, so the application gets the types its framework revision was tested with.
         # `wasm` is the application's `wasmOf` build, `module` the name it gave its module, and `assets` what else the page
         # serves (the typesetter and fonts of `typeset`, for instance). `components.css`, the look of `components`' parts, which `prosopon-ts` holds,
-        # is served beside the page for it to link, with the `tokens.css` of `src` or else the default one, and `serve.mjs`, the file server, to serve it. `index.html` asks
+        # is served beside the page for it to link, with the `tokens.css` of `src` or else the default one and the default `look.typ`, and `serve.mjs`, the file server, to serve it. `index.html` asks
         # early for the typefaces that `tokens.css` names.
         outsidePageOf = { name, src, wasm, module ? name, assets ? pkgs.emptyDirectory }:
           pkgs.stdenv.mkDerivation {
@@ -304,6 +304,7 @@
                     "--external:./${module}.js" --outfile="$out/$script.js"
               done
               cp --no-preserve=mode ${./web/src/prosopon/tokens.css} "$out/tokens.css"
+              cp --no-preserve=mode ${./web/src/prosopon/look.typ} "$out/look.typ"
               find . -type f ! -name '*.ts' -exec cp --parents --no-preserve=mode -t "$out" {} +
               cp ${wasm}/web/${module}.js ${wasm}/web/${module}_bg.wasm "$out/"
               cp ${prosopon-ts}/components.css "$out/components.css"
