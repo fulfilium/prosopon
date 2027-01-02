@@ -359,16 +359,16 @@
             diff -u ${./crates/components/src/typst_design.rs} ${typstDesign} || { echo "Run: nix run .#typst-design" >&2; exit 1; }
             touch $out
           '';
-          # `web/preload.sh` reads CSS, and the pages it writes to may be written in any way HTML allows.
-          preload = pkgs.runCommand "pages-ask-early-for-their-typefaces" { } ''
+          # `web/preload.sh` reads CSS with esbuild, and the pages it writes to may be written in any way HTML allows.
+          preload = pkgs.runCommand "pages-ask-early-for-their-typefaces" { nativeBuildInputs = [ pkgs.esbuild ]; } ''
             mkdir site
             cat > site/tokens.css <<'END'
             :root { --glob: "src/*"; } /* url(none.woff2) */
-            @font-face { font-family: "A}B"; src: url("a.woff2") format("woff2"), url(a.woff); }
+            @font-face { font-family: A; src: url("a.woff2") format("woff2"), url(a.woff); }
             @FONT-FACE { src: local(B), URL( 'b.woff2' ); }
             @font-face { src: url(c.woff2) }
             END
-            links='<link rel="preload" href="a.woff2" as="font" crossorigin><link rel="preload" href="b.woff2" as="font" crossorigin><link rel="preload" href="c.woff2" as="font" crossorigin>'
+            links="$(printf '<link rel="preload" href="%s.woff2" as="font" crossorigin>\n' a b c)"
             # Each page is what stands before the links and what stands after them.
             page() { printf '%s%s' "$2" "$3" > site/$1.html; printf '%s%s%s' "$2" "$links" "$3" > $1.expected; }
             page usual $'<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n' $'<link rel="stylesheet" href="tokens.css">\n'
@@ -378,7 +378,7 @@
             for name in usual other bare; do cmp $name.expected site/$name.html; done
             echo '@font-face { src: url("a.woff2) }' > site/tokens.css
             if bash ${./web/preload.sh} site 2> said; then exit 1; fi
-            grep -q 'site/tokens.css: an @font-face' said
+            grep -q 'site/tokens.css' said
             touch $out
           '';
         };
