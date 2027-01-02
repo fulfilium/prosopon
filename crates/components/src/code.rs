@@ -17,7 +17,7 @@ const EDGE: i32 = 4;
 /// ```
 /// use components::Code;
 /// assert!(Code::of("https://example.test/").is_ok());
-/// assert!(Code::of(&"a".repeat(3_000)).is_err());
+/// # assert!(Code::of(&"a".repeat(3_000)).is_err());
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Code {

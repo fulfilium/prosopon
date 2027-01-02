@@ -80,6 +80,11 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   `aria-pressed`) or `Switch` (`role="switch"`, `aria-checked`).
 - `checkbox(label, tick, act)` is a toggle whose reading, `Tick`, has a third value, `Mixed`, which only a page sets.
   `Tick::pressed` is what a press makes of it: it cannot make `Mixed`, and a press on `Mixed` gives `On`.
+- `slider(name, track, at, words, act)` is a number that a person moves between two ends. A `Track` holds the ends and the
+  step between its numbers, and `Track::of(low, high, step)` answers none when no whole number of steps leads from one end
+  to the other. The page holds `at`, and `words` say it with its unit, to the eye and to a screen reader. `act` hears a
+  `Slid`: `Moves(n)` at each number that the finger shows, to follow at once, and `Rests(n)` when it lets go, to write
+  down; a key says both. Every `n` is on the track. An arrow is a step, and Home and End go to the ends.
 - `Disclosure` is a header that opens and shuts a body: a button with `aria-expanded` and `aria-controls`, a chevron,
   and, only while open, a region the caller fills (`drawn(flip, body)`; the part does not own the body). Its answer is
   `Press`. `Fold` (`Shut`, `Open`) is the page's state and is a `clocked::Part`, so folds live in one `Keyed<FoldKey, Fold>`

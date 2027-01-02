@@ -7,8 +7,8 @@ use components::laws::{
     instant_is_its_moment, item_keeps_its_title_and_taps, layout_absent_is_nothing,
     layout_associates, layout_unit, mention_is_one_link, pile_says_why, places,
     required_is_lit_once, section_names_its_body, seen_once_and_heard_once,
-    sentence_reads_in_order, steps_cut_in_two_is_one_line, talk_is_its_messages,
-    the_line_offers_what_the_page_does, thumb_size, waiting_is_the_button,
+    sentence_reads_in_order, slider_keeps_to_its_track, steps_cut_in_two_is_one_line,
+    talk_is_its_messages, the_line_offers_what_the_page_does, thumb_size, waiting_is_the_button,
 };
 use components::{Above, Can, Here, Keyboard, Offers, Verb, bottom_line};
 use components::{Answered, Empty, column, grouped, list, row, rows, waiting};
@@ -25,6 +25,7 @@ use components::{
 };
 use components::{Places, Share, Sign, Steps, item, steps};
 use components::{Sentence, Telling, link, sentence};
+use components::{Track, slider};
 use proptest::prelude::*;
 use proptest::test_runner::TestCaseError;
 use std::collections::BTreeMap;
@@ -1019,6 +1020,24 @@ proptest! {
         let picture = || components::seen_only::<()>(el(Tag::Span).child(word.as_str()));
         for heard in [components::heard_only(word.as_str()), components::heard_news(word.as_str())] {
             seen_once_and_heard_once(&el(Tag::Div).child(picture()).child(heard).node(), &word);
+        }
+    }
+}
+
+fn number() -> impl Strategy<Value = i32> {
+    prop_oneof![any::<i32>(), -20..20, Just(i32::MIN), Just(i32::MAX)]
+}
+
+proptest! {
+    #[test]
+    fn a_slider_keeps_to_its_track(low in number(), high in number(), step in prop_oneof![any::<u32>(), 0u32..6], at in number(), said in number()) {
+        let long = i64::from(high) - i64::from(low);
+        match Track::of(low, high, step) {
+            None => prop_assert!(step == 0 || long <= 0 || long % i64::from(step) != 0),
+            Some(track) => {
+                let view = || slider("Loudness", track, at, "some", |slid| slid);
+                slider_keeps_to_its_track(&view(), (low, high, step), said);
+            }
         }
     }
 }

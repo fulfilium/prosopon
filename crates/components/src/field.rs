@@ -56,7 +56,7 @@ impl Date {
 /// use components::{Date, Days};
 /// let (first, last) = (Date::parse("2026-03-01").unwrap(), Date::parse("2026-03-31").unwrap());
 /// assert!(Days::between(first, last).is_some());
-/// assert_eq!(Days::between(last, first), None);
+/// # assert_eq!(Days::between(last, first), None);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Days {

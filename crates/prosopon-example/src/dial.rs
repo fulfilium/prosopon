@@ -6,30 +6,17 @@
 use std::convert::Infallible;
 use std::str::FromStr;
 
-use components::{Back, Go, button, column, label, page as shell, row};
+use components::{Back, Track, column, label, page as shell, row, slider};
 use scene::{Affine, Item, Rect, Scene};
 use viewtree::node::{Never, foreign};
 use viewtree::{Node, Program, view};
 
-/// How many marks stand round the dial, from one to [`Marks::MOST`]. Its text is what the picture is drawn from.
+/// How many marks stand round the dial: a number on [`MARKS`]. Its text is what the picture is drawn from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Marks(u8);
+pub struct Marks(i32);
 
-impl Marks {
-    const ONE: Marks = Marks(1);
-    const MOST: u8 = 12;
-
-    fn more(self) -> Option<Marks> {
-        (self.0 < Marks::MOST).then_some(Marks(self.0 + 1))
-    }
-
-    fn words(self) -> String {
-        match self.0 {
-            1 => "1 mark".to_owned(),
-            n => format!("{n} marks"),
-        }
-    }
-}
+const MOST: Marks = Marks(12);
+const MARKS: Track = Track::of(1, MOST.0, 1).unwrap();
 
 impl FromStr for Marks {
     type Err = String;
@@ -37,9 +24,9 @@ impl FromStr for Marks {
     fn from_str(text: &str) -> Result<Marks, String> {
         text.parse()
             .ok()
-            .filter(|n| (1..=Marks::MOST).contains(n))
+            .filter(|n| (1..=MOST.0).contains(n))
             .map(Marks)
-            .ok_or_else(|| format!("{text} is no count of marks from 1 to {}", Marks::MOST))
+            .ok_or_else(|| format!("{text} is no count of marks from 1 to {}", MOST.0))
     }
 }
 
@@ -79,9 +66,11 @@ pub fn dial(
         round: broad / 2.0,
         rgba,
     };
-    let mut scene = Scene::with_capacity(usize::from(marks.0) + 1, 0);
+    #[expect(clippy::cast_precision_loss, reason = "a few marks")]
+    let part = |n: i32| n as f32 / marks.0 as f32;
+    let mut scene = Scene::with_capacity(0, 0);
     scene.items.extend((0..marks.0).map(|n| {
-        let turns = f32::from(n) / f32::from(marks.0);
+        let turns = part(n);
         // Half a turn away is 1, and at the mark is 0.
         let away = 2.0 * ((turns - hand + 0.5).rem_euclid(1.0) - 0.5).abs();
         let near = (1.0 - 4.0 * away).max(0.0);
@@ -116,10 +105,6 @@ impl Program for Dial {
     }
 
     fn view(marks: &Marks) -> Node<Msg> {
-        let (says, next) = match marks.more() {
-            Some(more) => ("Add a mark", more),
-            None => ("Start again with one", Marks::ONE),
-        };
         let dial = |name: &'static str, marks: Marks, says: &str| {
             column([
                 (
@@ -137,12 +122,16 @@ impl Program for Dial {
                     "dials",
                     row([
                         ("dial", dial("dial", *marks, "For show")),
-                        ("clock", dial("clock", Marks(Marks::MOST), "A clock")),
+                        ("clock", dial("clock", MOST, "A clock")),
                         ("rest", dial("rest", *marks, "At rest")),
                     ]),
                 ),
-                ("marks", label(marks.words())),
-                ("next", button(says, Go::Act(Msg::To(next)))),
+                (
+                    "marks",
+                    slider("Marks", MARKS, marks.0, &marks.0.to_string(), |slid| {
+                        Msg::To(Marks(slid.at()))
+                    }),
+                ),
             ]),
         )
     }

@@ -72,6 +72,70 @@
   cursor: pointer;
 }
 
+/* A number between two ends (`slider`): its name and its words over the line that its knob moves along. */
+.slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: var(--s-apart);
+  min-width: 0;
+  color: var(--ink);
+  font: var(--t-control);
+}
+
+.slider > :nth-child(2) {
+  color: var(--note);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The box of the knob is a whole tap, because an iPhone moves it only when the finger lands on it. The line ends where
+   the middle of the knob does, and the sides of the box that stay clear reach over the edge of the words. A finger
+   that goes up or down scrolls the page. */
+.slide {
+  --knob: 1.25rem;
+  --knob-box: var(--tap);
+  --knob-ink: var(--act);
+  --line-ink: var(--edge);
+  appearance: none;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: var(--knob-box);
+  margin: 0;
+  border-radius: var(--r-control);
+  background: linear-gradient(var(--line-ink), var(--line-ink)) center / calc(100% - var(--knob-box)) 3px no-repeat;
+  touch-action: pan-y;
+  cursor: pointer;
+}
+
+.slider > .slide {
+  grid-column: 1 / -1;
+  width: auto;
+  margin-inline: calc((var(--knob) - var(--knob-box)) / 2);
+}
+
+.slide::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--knob-box);
+  height: var(--knob-box);
+  background: radial-gradient(circle, var(--knob-ink) calc(var(--knob) / 2 - 0.5px), transparent calc(var(--knob) / 2));
+}
+
+.slide::-moz-range-thumb {
+  width: var(--knob-box);
+  height: var(--knob-box);
+  border: 0;
+  background: radial-gradient(circle, var(--knob-ink) calc(var(--knob) / 2 - 0.5px), transparent calc(var(--knob) / 2));
+}
+
+/* Forced colours leave a gradient as it is. */
+@media (forced-colors: active) {
+  .slide {
+    --knob-ink: Highlight;
+    --line-ink: ButtonText;
+  }
+}
+
 .label .count {
   margin-inline-start: 0.4em;
   font: var(--t-note);

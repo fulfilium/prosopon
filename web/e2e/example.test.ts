@@ -583,6 +583,11 @@ const [show, clock] = [picture(0), picture(1)];
 // The pictures have been drawn, and two more frames have passed.
 const frames = `new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))))`;
 
+const addMark = async (): Promise<void> => {
+  await app.page.evaluate(`document.querySelector(".prosopon-slide").focus()`);
+  await app.page.press("ArrowRight");
+};
+
 app.scene("for a person who asked for less motion the dial for show stands until a mark is added, and the clock goes on", async () => {
   await app.page.navigate(`${BASE}?page=dial`);
   await app.page.waitFor(`[...document.querySelectorAll(".dial canvas")].filter(box => box.width > 0).length === 3`);
@@ -597,8 +602,8 @@ app.scene("for a person who asked for less motion the dial for show stands until
   await app.page.waitFor(`${clock} !== ${then}`);
   await new Promise(done => setTimeout(done, 300));
   assert.equal(await app.page.evaluate(show), still, "the hand for show stands");
-  await app.page.click(".prosopon-layout-column > .prosopon-button");
-  await app.page.waitFor(`[...document.querySelectorAll(".prosopon-label")].some(label => label.textContent === "4 marks")`);
+  await addMark();
+  await app.page.waitFor(`document.querySelector(".prosopon-slider > :nth-child(2)").textContent === "4"`);
   await app.page.evaluate(frames);
   const four = await app.page.evaluate(show);
   assert.notEqual(four, still, "the new mark is drawn");
@@ -639,7 +644,7 @@ app.scene("a picture at rest is drawn again only when what it is made from chang
       await settles();
       assert.equal(await app.page.evaluate(rest), drawn, `it stands after ${what}`);
     };
-    await drawnAgain("new props", () => app.page.click(".prosopon-layout-column > .prosopon-button"));
+    await drawnAgain("new props", addMark);
     await drawnAgain("a new size", () => app.page.viewport(...WIDE));
     await app.page.viewport(...PHONE);
     await settles();
