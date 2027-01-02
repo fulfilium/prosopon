@@ -6,7 +6,7 @@ use std::sync::Arc;
 use clocked::Runner;
 use proptest::prelude::*;
 
-use super::compiled::{a_compiled_circuit_gives_the_bits_of_the_run, order_in_runs};
+use super::compiled::{modules_give_what_was_heard, order_in_runs};
 use super::grow::{self, Calls, Drawn, Frame, Sound, Tape, Told, Two};
 use super::{Row, TICKS, choices, clocks, history, order};
 use crate::circuit::{Circuit, ClockName, Definition, Faces, On};
@@ -178,9 +178,10 @@ proptest! {
         // So the module of either gives the run's bits, and they keep the same state.
         let (module, other) = (circuit.compile(), opened.compile());
         prop_assert_eq!((&module.state, &module.kept), (&other.state, &other.kept));
-        for circuit in [&circuit, &opened] {
-            a_compiled_circuit_gives_the_bits_of_the_run(circuit, &[], &order, &ports, &lengths)?;
-        }
+        let clocks = clocks(&order);
+        modules_give_what_was_heard(&[(0, module, written)], &[], &plain, &clocks, &lengths)?;
+        let written = opened.written_out();
+        modules_give_what_was_heard(&[(0, other, written)], &[], &with, &clocks, &lengths)?;
     }
 
     #[test]

@@ -35,9 +35,14 @@ impl<'a, S: Set, F: Faces<S>> Plays<'a, S, F> {
         }
     }
 
+    /// A new instance of this module, which is not translated again.
+    pub fn fresh(&self) -> Self {
+        Self::instance(self.compiled, self.module.clone())
+    }
+
     /// A fresh instance that has been given the state of this one.
     pub fn moved(&self) -> Self {
-        let mut fresh = Self::instance(self.compiled, self.module.clone());
+        let mut fresh = self.fresh();
         let state = 0..self.compiled.state.len();
         fresh.take(&[(state.clone(), state)], self.state());
         fresh

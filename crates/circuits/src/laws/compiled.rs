@@ -100,7 +100,6 @@ pub(super) fn a_compiled_circuit_gives_the_bits_of_the_run(
     lengths: &[u32],
 ) -> Result<(), TestCaseError> {
     let heard = history_changed(circuit, changes, order, ports);
-    let clocks = clocks(order);
     let first = (0, circuit.compile(), circuit.written_out());
     let renewed = changes.iter().map(|(from, change)| {
         let Change { new, .. } = change;
@@ -108,13 +107,36 @@ pub(super) fn a_compiled_circuit_gives_the_bits_of_the_run(
     });
     let circuits: Vec<_> = [first].into_iter().chain(renewed).collect();
     let rows: Vec<_> = changes.iter().map(|(_, change)| change.rows()).collect();
+    modules_give_what_was_heard(&circuits, &rows, &heard, &clocks(order), lengths)
+}
+
+/// A circuit that plays from a tick on: the tick, its module, and the circuit written out.
+pub(super) type Stage = (
+    usize,
+    Compiled<Numbers, Two<Numbers>>,
+    Circuit<Numbers, Two<Numbers>>,
+);
+
+/// The same, of modules and of what a run gave that the caller has already. `rows` is what each stage after the first
+/// takes from the state of the one before.
+pub(super) fn modules_give_what_was_heard(
+    circuits: &[Stage],
+    rows: &[Vec<(Range<usize>, Range<usize>)>],
+    heard: &[Heard<Numbers>],
+    clocks: &[ClockName],
+    lengths: &[u32],
+) -> Result<(), TestCaseError> {
+    let loaded: Vec<_> = circuits
+        .iter()
+        .map(|(_, compiled, _)| Plays::new(compiled))
+        .collect();
     for played in [Played::Alone, Played::Blocks, Played::Moved] {
         let mut lengths = Tape::new(lengths);
         let mut old = vec![];
         for (at, (from, compiled, circuit)) in circuits.iter().enumerate() {
             let row =
                 |id: Id, memory: &[u8]| row(lane(circuit, id), circuit.layer(id).places, memory);
-            let mut plays = Plays::new(compiled);
+            let mut plays = loaded[at].fresh();
             prop_assert_eq!(plays.state(), &compiled.state[..]);
             if let Some(change) = at.checked_sub(1) {
                 plays.take(&rows[change], &old);
