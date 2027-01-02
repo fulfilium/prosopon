@@ -2,6 +2,10 @@
 // server, and the thread answers as the server does (`prosopon_store::keeper`). `serve` is the worker's half, and
 // `over` is the thread as a holder of a page's store. A worker that says other things too gives the thread a port of its
 // own.
+//
+// A thread that also answers for what a page kept on the device calls `caughtUp` of its `device.T` before it answers a
+// question asked after a new write, because the device's word of the write can come after the question. The letters of
+// the store need no such call: each brings what the page writes (`Thread::asked` in `prosopon_store`).
 
 import type { Answered, Asked, LetGo, Letter } from "../wire/generated/prosopon"
 import type { Handle, Holder, SubPatch, Telling } from "../wire/generated/viewtree"

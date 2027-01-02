@@ -60,6 +60,16 @@ browser.scene("what is kept as the person's is heard in `writes` under the name 
   assert.deepEqual(await browser.page.evaluate("writes.recent()"), [object]);
 });
 
+browser.scene("after a keep in one tab, `caughtUp` in another finds it before the word between them has come", async () => {
+  const other = await browser.tab();
+  await opens(browser.page, "behind");
+  await opens(other, "behind");
+  await browser.page.evaluate("BroadcastChannel.prototype.postMessage = () => {}");
+  assert.equal(await keep(browser.page, ["a note"]), "Kept");
+  assert.deepEqual(await other.evaluate("kept.caughtUp().then(() => [...told])"), ["a note"]);
+  await other.close();
+});
+
 browser.scene("any order and repeat of adds from three tabs is one set, and each tab hears each thing once", async () => {
   const tabs = [browser.page, await browser.tab(), await browser.tab()];
   for (const seed of [1, 2, 3, 4, 5]) {

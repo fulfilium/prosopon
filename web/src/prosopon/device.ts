@@ -75,6 +75,11 @@ export namespace device {
     // Tells how what is held differs from `held`, and then each change, until it is stopped. A thing that became the
     // person's is told again.
     readonly hear: (more: (change: Change) => void) => () => void
+    // Resolves once each who `hear`s knows, from `held` or from what it was told, all that was kept before the call, in this
+    // tab or another, and is still held. One who has not begun to `hear` is told nothing by it, and it waits while this
+    // tab writes without a pause. A thread that answers for what a page kept calls it first: the word of the page's `keep`
+    // may still be on its way.
+    readonly caughtUp: () => Promise<void>
     // The listener of the source `Sub::Device`.
     readonly listen: (ask: Handle, send: (input: In) => void) => () => void
     readonly performs: Pick<host.Handlers<In, Out, unknown>, "Keep" | "Forget">
@@ -307,7 +312,7 @@ export namespace device {
       const its = await (pair ??= made())
       return "words" in its ? its : signerOf(its)
     }
-    return { signer, held: { type: "Barred" }, keep, replace: () => Promise.resolve(why), forget, hear: () => () => {}, listen: () => () => {}, performs: performs(keep, forget) }
+    return { signer, held: { type: "Barred" }, keep, replace: () => Promise.resolve(why), forget, hear: () => () => {}, caughtUp: () => Promise.resolve(), listen: () => () => {}, performs: performs(keep, forget) }
   }
 
   // Opens what this device keeps under `name`. Where several people sign in on one device, `name` says which person it is:
@@ -524,6 +529,7 @@ export namespace device {
       replace,
       forget,
       hear,
+      caughtUp: stirred,
       listen: (ask, send) => hear(change => send({ type: "Changed", ask, ...change })),
       performs: performs(keep, forget),
     }
