@@ -128,6 +128,8 @@ export namespace sources {
   export type Stored = { readonly type: "Stored"; readonly ask: Handle; readonly body: Uint8Array; readonly at: number; readonly whose: Whose } | { readonly type: "Refused"; readonly ask: Handle; readonly words: string } | { readonly type: "Unkept"; readonly ask: Handle; readonly why: Unkept } | { readonly type: "Unreached" | "Online"; readonly ask: Handle }
 
   // When a server answers a letter: at once, or when it has news for the page, holding the letter back until then.
+  // `over` takes "AtOnce" where nothing is said: left unsaid, a server that waits is only heard late, and no server is
+  // asked without a pause.
   export type Answers = "AtOnce" | "WhenNews"
 
   // How long a page waits with no word from a server.
