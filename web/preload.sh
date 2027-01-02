@@ -42,7 +42,11 @@ if ((${#pages[@]} == 0)); then
 fi
 opening="^([[:space:]]+|"$'\xef\xbb\xbf'"|<!doctype[^>]*>|<!--([^-]|-[^-]|--+[^->])*--+>|<(html|head|meta|base)([[:space:]/]([^\"'>]|$string)*)?>)"
 for page in "${pages[@]}"; do
-  IFS= read -r -d '' html <"$page" || true
+  # `read` ends well only where it meets a NUL byte, and the page would be cut short there.
+  if IFS= read -r -d '' html <"$page"; then
+    echo "$page has a NUL byte, so it is not UTF-8 text. Save it as UTF-8." >&2
+    exit 1
+  fi
   rest=$html
   while [[ $rest =~ $opening ]]; do rest=${rest:${#BASH_REMATCH[0]}}; done
   # A new file, moved over the page: a page that is a link to a file elsewhere leaves that file as it is.
