@@ -279,8 +279,8 @@
         # checked and bundled with it, so the application gets the types its framework revision was tested with.
         # `wasm` is the application's `wasmOf` build, `module` the name it gave its module, and `assets` what else the page
         # serves (the typesetter and fonts of `typeset`, for instance). `components.css`, the look of `components`' parts, which `prosopon-ts` holds,
-        # is served beside the page for it to link, with the `tokens.css` of `src` or else the default one and the default `look.typ`, and `serve.mjs`, the file server, to serve it. `index.html` asks
-        # early for the typefaces that `tokens.css` names.
+        # is served beside the page for it to link, with the `tokens.css` of `src` or else the default one and the default `look.typ`, and `serve.mjs`, the file server, to serve it. Each `.html` file at
+        # the top of the page asks early for the typefaces that `tokens.css` names: the build writes the links.
         outsidePageOf = { name, src, wasm, module ? name, assets ? pkgs.emptyDirectory }:
           pkgs.stdenv.mkDerivation {
             pname = "${name}-page";
@@ -357,6 +357,22 @@
                 pkgs.emptyFile);
           typst-design = pkgs.runCommand "typst-design-is-current" { } ''
             diff -u ${./crates/components/src/typst_design.rs} ${typstDesign} || { echo "Run: nix run .#typst-design" >&2; exit 1; }
+            touch $out
+          '';
+          # `web/preload.sh` reads CSS, and the pages it writes to may be written in any way HTML allows.
+          preload = pkgs.runCommand "pages-ask-early-for-their-typefaces" { } ''
+            mkdir site
+            cp --no-preserve=mode ${./web/looks/warm/tokens.css} site/tokens.css
+            echo "<link href='./tokens.css' rel=stylesheet>" > site/quoted.html
+            echo '<LINK REL=stylesheet HREF=tokens.css>' > site/upper.html
+            echo '<title>No link</title>' > site/none.html
+            bash ${./web/preload.sh} site
+            for page in site/*.html; do
+              [[ $(grep -c '^<link rel="preload" href="[a-z-]*\.woff2" as="font" crossorigin>$' $page) == 3 ]]
+            done
+            echo '@font-face { src: url("a.woff2) }' > site/tokens.css
+            ! bash ${./web/preload.sh} site 2> said
+            grep -q 'cannot be read' said
             touch $out
           '';
         };
