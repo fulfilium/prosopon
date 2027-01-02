@@ -50,6 +50,22 @@ opt-level = 3
 [profile.dev.package.sha2]
 opt-level = 3
 
+# The laws of a compiled circuit play each module in wasmi, which is where most of their time goes.
+[profile.dev.package.wasmi]
+opt-level = 3
+
+[profile.dev.package.wasmi_collections]
+opt-level = 3
+
+[profile.dev.package.wasmi_core]
+opt-level = 3
+
+[profile.dev.package.wasmi_ir]
+opt-level = 3
+
+[profile.dev.package.wasmparser]
+opt-level = 3
+
 # The browser's builds: small, whole-program LTO, and a panic aborts. `z` over `s` takes 9% off the typesetter's module and
 # slows a compile of the deck by a fifth.
 [profile.wasm-release]
